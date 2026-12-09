@@ -1,0 +1,244 @@
+# Project setup guide
+
+Follow steps 1–6 to run the app on your computer. Steps 7 and 8 cover optional features and deployment.
+
+## 1. What you need
+
+| Need | Why |
+| --- | --- |
+| Node.js 20.9+ and npm | Runs the app |
+| PostgreSQL database | Stores users and notebooks |
+| [CloudHike](https://cloudhike.dev) project with Auth and Storage | Sign-in and file uploads |
+| [Gemini API key](https://aistudio.google.com/apikey) | Powers the AI agent |
+
+CloudHike can also host the PostgreSQL database.
+
+## 2. Install
+
+```bash
+git clone https://github.com/rrs301/ai-gentic-notebook-yt.git
+cd ai-gentic-notebook-yt
+npm ci
+```
+
+## 3. Create your settings file
+
+```bash
+cp .env.example .env
+```
+
+Use `.env`, not `.env.local`: the database commands do not read `.env.local`. Git ignores `.env`, so your keys stay private.
+
+## 4. Fill in the required values
+
+### App and database
+
+| Variable | Value |
+| --- | --- |
+| `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` |
+| `DATABASE_URL` | Your PostgreSQL connection string |
+| `DIRECT_URL` | Direct (non-pooled) connection, used for migrations. With one connection string, use it for both. |
+
+If a password contains special characters, URL-encode it. For example, `@` becomes `%40`.
+
+### Sign-in
+
+Copy these from CloudHike Auth.
+
+| Variable | Value |
+| --- | --- |
+| `AUTH_URL` | Auth service address |
+| `AUTH_PUBLISHABLE_KEY` | Publishable key |
+| `AUTH_SECRET_KEY` | Secret key. Listed in `.env.example`, but the code does not use it yet. |
+
+Google sign-in also has to be turned on in CloudHike Auth. The app's return page is `http://localhost:3000/auth/callback`.
+
+### File storage
+
+Copy these from CloudHike Storage.
+
+| Variable | Value |
+| --- | --- |
+| `S3_ENDPOINT` | Storage address |
+| `S3_REGION` | Region |
+| `S3_BUCKET` | Bucket name |
+| `S3_ACCESS_KEY_ID` | Access key |
+| `S3_SECRET_ACCESS_KEY` | Secret key |
+
+Uploads go straight from the browser to storage. Add your app's address under **Storage → Settings → Allowed upload domains**.
+
+### AI
+
+Pick one provider.
+
+**Gemini (default)**
+
+```env
+AI_PROVIDER=gemini
+GEMINI_API_KEY=your_key
+GEMINI_MODEL_FAST=gemini-2.5-flash
+GEMINI_MODEL_SMART=gemini-2.5-pro
+```
+
+**CloudHike AI gateway (Claude models)**
+
+```env
+AI_PROVIDER=cloudhike
+AI_BASE_URL=your_gateway_url
+AI_API_KEY=your_key
+```
+
+Restart the server after changing `AI_PROVIDER`.
+
+## 5. Create the database tables
+
+```bash
+npm run db:migrate
+```
+
+Use `db:migrate` every time. `db:push` changes tables without recording a migration, so mixing the two can make later migrations fail.
+
+After changing `db/schema.ts`, run `npm run db:generate`, then `npm run db:migrate`.
+
+## 6. Run and check
+
+```bash
+npm run dev
+```
+
+Open <http://localhost:3000> and check that you can:
+
+1. Sign up and sign in.
+2. Create a notebook and add text.
+3. Upload an image.
+4. Send a message to the AI agent.
+
+Free accounts get 2 notebooks and 5 AI uses. To lift the AI limit while developing, add this to `.env`:
+
+```env
+AI_LIMITS_PAUSED=true
+```
+
+It only works with `npm run dev`.
+
+## 7. Optional features
+
+Without these values, only the matching feature is off.
+
+### Cloud browser
+
+Create a key at [Browserbase](https://www.browserbase.com/settings).
+
+| Variable | Value |
+| --- | --- |
+| `BROWSERBASE_API_KEY` | API key |
+| `BROWSERBASE_PROJECT_ID` | Optional. Found from the key if empty. |
+
+### Scheduled tasks
+
+Enable [CloudHike Jobs](https://cloudhike.dev/docs/md/jobs).
+
+| Variable | Value |
+| --- | --- |
+| `JOBS_API_URL` | Jobs address |
+| `JOBS_API_KEY` | Jobs key |
+| `JOBS_TARGET_URL` | Public address of this app. Defaults to `NEXT_PUBLIC_APP_URL`. |
+
+Jobs cannot reach `localhost`. When developing, open a tunnel and use its address:
+
+```bash
+cloudflared tunnel --url http://localhost:3000
+```
+
+Tasks can run every 15 minutes at most. Each run can last up to 5 minutes.
+
+### Share emails
+
+Enable [CloudHike Email](https://cloudhike.dev/docs/md/email), then set `EMAIL_API_URL` and `EMAIL_API_KEY`. Sharing works without email; invited people just don't get a message.
+
+### Voice notes
+
+Set `FISH_AUDIO_API_KEY` from [Fish Audio](https://docs.fish.audio). Browsers only allow the microphone on `localhost` or HTTPS.
+
+### CloudHike Connect
+
+Lets users keep their data on their own CloudHike account. In CloudHike, open **Settings → API & apps → Developer apps** and register this callback:
+
+```text
+http://localhost:3000/api/cloudhike/callback
+```
+
+| Variable | Value |
+| --- | --- |
+| `CLOUDHIKE_CLIENT_ID` | Client ID |
+| `CLOUDHIKE_CLIENT_SECRET` | Client secret |
+| `CONNECT_ENCRYPTION_KEY` | Optional. Encrypts saved tokens; made from the client secret if empty. |
+
+If you change the encryption key, users must connect again. If `CONNECT_ENCRYPTION_KEY` is empty, changing the client secret has the same effect.
+
+### Stripe payments
+
+1. Create two recurring prices: **$5 per month** and **$39.99 per year**.
+2. Turn on the **Customer portal** in Stripe's billing settings.
+3. Add a webhook for `https://your-domain.com/api/stripe/webhook` with these events:
+   - `checkout.session.completed`
+   - `customer.subscription.created`, `.updated`, `.deleted`, `.paused` and `.resumed`
+   - `invoice.paid`
+   - `invoice.payment_failed`
+4. Fill in the values:
+
+| Variable | Value |
+| --- | --- |
+| `STRIPE_SECRET_KEY` | Secret key |
+| `STRIPE_WEBHOOK_SECRET` | Webhook signing secret |
+| `STRIPE_PRICE_MONTHLY` | Monthly price ID |
+| `STRIPE_PRICE_YEARLY` | Yearly price ID |
+
+To test on your computer, run this and use the secret it prints as `STRIPE_WEBHOOK_SECRET`:
+
+```bash
+stripe listen --forward-to localhost:3000/api/stripe/webhook
+```
+
+### Advanced overrides
+
+Most people never need these. They are not in `.env.example`.
+
+| Variable | Use |
+| --- | --- |
+| `GEMINI_BASE_URL` | Use a different Gemini-compatible address |
+| `CLOUDHIKE_URL` | Use a different CloudHike address |
+
+## 8. Deploy to Vercel
+
+1. Import the repository into Vercel.
+2. Add your environment variables. Set `NEXT_PUBLIC_APP_URL` to your HTTPS address with no slash at the end.
+3. Leave out `JOBS_TARGET_URL`, or set it to the same address.
+4. Run `npm run db:migrate` against the production database. The build does not do this for you.
+5. Replace `localhost` with your domain in CloudHike Auth, Storage and Connect, and in Stripe.
+6. Deploy, then repeat the checks in step 6.
+
+Agent and scheduled task routes can run for 300 seconds. Make sure your Vercel plan allows that.
+
+Before deploying, run:
+
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `AI is not configured` | Set the key named in the message, then restart |
+| `AUTH_URL and AUTH_PUBLISHABLE_KEY must be set` | Fill in both values |
+| `relation "..." does not exist` | Run `npm run db:migrate` |
+| Migration cannot connect | Check `DIRECT_URL`, and use `.env` |
+| Upload fails with a CORS error | Add your address to the allowed upload domains |
+| Scheduled task never starts | Set `JOBS_TARGET_URL` to a public address |
+| Task returns `Bad signature` | Make sure `JOBS_API_KEY` belongs to the same Jobs service |
+| Stripe returns `Invalid signature` | Use the secret from the running webhook or `stripe listen` |
+| PDF has no readable text | Scanned PDFs without a text layer are not supported |
+| Changed `.env`, nothing happened | Restart the server |

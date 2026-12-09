@@ -1,0 +1,1 @@
+ALTER TABLE "backend_connections" ADD COLUMN "data_progress" text;

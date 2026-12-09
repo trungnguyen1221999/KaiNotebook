@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>You're offline · Agentic Notebook</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; min-height: 100svh; display: grid; place-items: center; font-family: system-ui, sans-serif; background: light-dark(#fff, #0a0a0a); color: light-dark(#0a0a0a, #fafafa); }
+      main { max-width: 22rem; padding: 1.5rem; text-align: center; }
+      h1 { margin: 1.25rem 0 0.5rem; font-size: 1.375rem; letter-spacing: -0.02em; }
+      p { margin: 0 0 1.5rem; line-height: 1.5; color: light-dark(#666, #a3a3a3); }
+      button { border: 0; border-radius: 0.625rem; padding: 0.625rem 1.25rem; font: inherit; font-weight: 500; cursor: pointer; background: light-dark(#171717, #e5e5e5); color: light-dark(#fafafa, #171717); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" width="72" height="72" />
+      <h1>You're offline</h1>
+      <p>Agentic Notebook needs an internet connection. This page will reload when you're back online.</p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+    <script>
+      addEventListener("online", () => location.reload());
+    </script>
+  </body>
+</html>

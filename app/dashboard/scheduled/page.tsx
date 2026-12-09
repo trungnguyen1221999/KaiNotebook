@@ -1,0 +1,103 @@
+import type { Metadata } from "next";
+import { CalendarClock, Newspaper, Sparkles, TrendingUp, Youtube } from "lucide-react";
+
+import { AskAgentButton } from "@/components/dashboard/dashboard-agent";
+import { NewTaskButton } from "@/components/scheduler/new-task-button";
+import { SetupNotice } from "@/components/scheduler/setup-notice";
+import { AutoRefresh, TaskCard } from "@/components/scheduler/task-parts";
+import { BrandIcon } from "@/components/ui/brand-icon";
+import { requireUser } from "@/lib/auth/session";
+import { failStaleRuns, listTasks, notebookOptions, schedulingProblemFor } from "@/lib/scheduler/service";
+
+export const metadata: Metadata = { title: "Scheduled tasks · Kai NoteBook" };
+
+const IDEAS = [
+  {
+    icon: TrendingUp,
+    title: "Morning trends",
+    prompt: "Every morning at 8 AM, find trending Google topics and YouTube videos in my niche and write them into a notebook.",
+  },
+  {
+    icon: Newspaper,
+    title: "Weekly news digest",
+    prompt: "Every Monday at 9 AM, summarize the past week's most important news about a topic I choose, with sources.",
+  },
+  {
+    icon: Youtube,
+    title: "Competitor watch",
+    prompt: "Every Friday, check what new videos a few YouTube channels I follow published this week and summarize them in a notebook.",
+  },
+];
+
+export default async function ScheduledTasksPage() {
+  const user = await requireUser("/dashboard/scheduled");
+  await failStaleRuns(user.id);
+  const [tasks, notebooks] = await Promise.all([listTasks(user.id), notebookOptions(user.id)]);
+  const problem = await schedulingProblemFor(user.id);
+  const running = tasks.some((t) => t.lastStatus === "running" || t.lastStatus === "queued");
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 pt-8 pb-20 sm:px-6 sm:pt-10">
+      <AutoRefresh when={running} />
+      <section className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Scheduled tasks</h1>
+          <p className="text-sm text-muted-foreground">AI agents that research and write into your notebooks on a schedule.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <AskAgentButton
+            variant="outline"
+            size="lg"
+            className="rounded-xl px-3"
+            prompt="I'd like to schedule a recurring task. Ask me what you need to know."
+          >
+            <Sparkles data-icon="inline-start" className="text-brand-accent" />
+            Schedule with AI
+          </AskAgentButton>
+          <NewTaskButton notebooks={notebooks} size="lg" className="rounded-xl px-3" />
+        </div>
+      </section>
+
+      {problem && (
+        <div className="mt-6">
+          <SetupNotice problem={problem} />
+        </div>
+      )}
+
+      {tasks.length === 0 ? (
+        <section className="relative mt-8 overflow-hidden rounded-3xl border border-dashed bg-muted/30 px-6 py-14 text-center sm:py-16">
+          <BrandIcon className="relative mx-auto size-14 rounded-2xl shadow-xl shadow-brand/30">
+            <CalendarClock className="size-7" />
+          </BrandIcon>
+          <h2 className="relative mt-6 text-xl font-semibold tracking-tight">Put your research on autopilot</h2>
+          <p className="relative mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+            Tell the AI agent what to look for and when. It browses the web, then writes what it finds into a notebook — every day, week or hour.
+          </p>
+          <ul className="relative mx-auto mt-8 grid max-w-3xl gap-3 text-left sm:grid-cols-3">
+            {IDEAS.map(({ icon: Icon, title, prompt }) => (
+              <li key={title}>
+                <AskAgentButton
+                  prompt={prompt}
+                  variant="ghost"
+                  className="flex h-auto w-full flex-col items-start gap-2 rounded-xl bg-background/70 p-3 text-left whitespace-normal ring-1 ring-border hover:bg-background hover:ring-brand-accent/50"
+                >
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-muted">
+                    <Icon className="size-4 text-brand-accent" />
+                  </span>
+                  <span className="text-sm font-medium">{title}</span>
+                  <span className="line-clamp-3 text-xs font-normal text-muted-foreground">{prompt}</span>
+                </AskAgentButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <section aria-label="Your scheduled tasks" className="mt-8 grid gap-4 md:grid-cols-2">
+          {tasks.map((task) => (
+            <TaskCard key={task.id} task={task} notebooks={notebooks} />
+          ))}
+        </section>
+      )}
+    </main>
+  );
+}
