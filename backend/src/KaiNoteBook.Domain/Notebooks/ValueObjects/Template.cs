@@ -1,4 +1,4 @@
-namespace KaiNoteBook.Domain.ValueObjects;
+namespace KaiNoteBook.Domain.Notebooks.ValueObjects;
 
 /// <summary>
 /// A page's background style/guide — ported from the static catalog in

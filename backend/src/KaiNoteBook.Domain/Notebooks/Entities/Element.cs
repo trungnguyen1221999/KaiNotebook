@@ -1,6 +1,7 @@
 using KaiNoteBook.Domain.Common;
+using KaiNoteBook.Domain.Notebooks.Errors;
 
-namespace KaiNoteBook.Domain.Entities.Notebooks;
+namespace KaiNoteBook.Domain.Notebooks.Entities;
 
 /// <summary>
 /// One item placed on a page: text, a sticky note, a shape, an image, a
@@ -41,7 +42,7 @@ public sealed class Element : AuditableEntity
         return new Element
         {
             Id = Guid.NewGuid(),
-            Type = type,
+            Type = type.Trim(),
             X = x,
             Y = y,
             Width = width,

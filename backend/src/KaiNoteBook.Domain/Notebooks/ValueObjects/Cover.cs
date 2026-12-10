@@ -1,7 +1,7 @@
 using KaiNoteBook.Domain.Common;
-using KaiNoteBook.Domain.Entities.Notebooks;
+using KaiNoteBook.Domain.Notebooks.Errors;
 
-namespace KaiNoteBook.Domain.ValueObjects;
+namespace KaiNoteBook.Domain.Notebooks.ValueObjects;
 
 /// <summary>
 /// The 16 preset cover gradients from frontend/lib/notebooks/covers.ts.
@@ -58,7 +58,7 @@ public sealed record Cover
     public static Cover Create(string customImageKey, CoverPreset fallbackPreset = CoverPreset.Indigo)
     {
         if (string.IsNullOrWhiteSpace(customImageKey)) throw new DomainException(NotebookErrors.CoverImageKeyRequired);
-        return new Cover(fallbackPreset, customImageKey);
+        return new Cover(fallbackPreset, customImageKey.Trim());
     }
 
     public static Cover Default => Create(CoverPreset.Indigo);

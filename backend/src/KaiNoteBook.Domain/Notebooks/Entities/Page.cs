@@ -1,7 +1,8 @@
 using KaiNoteBook.Domain.Common;
-using KaiNoteBook.Domain.ValueObjects;
+using KaiNoteBook.Domain.Notebooks.Errors;
+using KaiNoteBook.Domain.Notebooks.ValueObjects;
 
-namespace KaiNoteBook.Domain.Entities.Notebooks;
+namespace KaiNoteBook.Domain.Notebooks.Entities;
 
 /// <summary>
 /// One page (a fixed-size sheet) inside a notebook, ordered by

@@ -1,4 +1,4 @@
-namespace KaiNoteBook.Domain.ValueObjects;
+namespace KaiNoteBook.Domain.Notebooks.ValueObjects;
 
 /// <summary>
 /// What anyone signed in with the notebook's share link may do. Ported from

@@ -1,7 +1,9 @@
 using KaiNoteBook.Domain.Common;
-using KaiNoteBook.Domain.ValueObjects;
+using KaiNoteBook.Domain.Notebooks.Errors;
+using KaiNoteBook.Domain.Notebooks.Events;
+using KaiNoteBook.Domain.Notebooks.ValueObjects;
 
-namespace KaiNoteBook.Domain.Entities.Notebooks;
+namespace KaiNoteBook.Domain.Notebooks.Entities;
 
 /// <summary>
 /// A user's notebook — the "book" that holds pages. Ported from the
@@ -34,24 +36,33 @@ public sealed class Notebook : AuditableEntity
         if (string.IsNullOrWhiteSpace(title)) throw new DomainException(NotebookErrors.TitleRequired);
 
         var now = DateTimeOffset.UtcNow;
-        return new Notebook
+        var notebook = new Notebook
         {
             Id = Guid.NewGuid(),
             OwnerId = ownerId,
-            Title = title,
-            Emoji = emoji,
+            Title = title.Trim(),
+            Emoji = emoji.Trim(),
             Cover = Cover.Default,
             DefaultTemplate = defaultTemplate,
             LinkAccess = LinkAccess.Restricted,
             CreatedAt = now,
             UpdatedAt = now,
         };
+        notebook.AddDomainEvent(new NotebookCreatedEvent(
+            notebook.Id,
+            notebook.OwnerId,
+            notebook.Title,
+            notebook.Emoji,
+            notebook.Cover,
+            notebook.DefaultTemplate,
+            notebook.LinkAccess));
+        return notebook;
     }
 
     public void Rename(string title)
     {
         if (string.IsNullOrWhiteSpace(title)) throw new DomainException(NotebookErrors.TitleRequired);
-        Title = title;
+        Title = title.Trim();
         Touch();
     }
 
@@ -88,11 +99,13 @@ public sealed class Notebook : AuditableEntity
     /// </summary>
     public NotebookShare InviteByEmail(string email, ShareRole role, Guid? invitedBy = null)
     {
-        var share = NotebookShare.Create(Id, email, role, invitedBy);
+        var validatedEmail = Email.Create(email);
+        var share = NotebookShare.Create(Id, validatedEmail, role, invitedBy);
         if (_shares.Any(s => s.Email == share.Email))
-            throw new DomainException(NotebookErrors.EmailAlreadyInvited(share.Email));
+            throw new DomainException(NotebookErrors.EmailAlreadyInvited(share.Email.Value));
 
         _shares.Add(share);
+        AddDomainEvent(new NotebookShareCreatedEvent(share.Id, Id, Title, Emoji, share.Email, role, invitedBy));
         Touch();
         return share;
     }

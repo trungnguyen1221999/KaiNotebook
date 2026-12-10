@@ -1,7 +1,7 @@
 using KaiNoteBook.Domain.Common;
-using KaiNoteBook.Domain.ValueObjects;
+using KaiNoteBook.Domain.Notebooks.ValueObjects;
 
-namespace KaiNoteBook.Domain.Entities.Notebooks;
+namespace KaiNoteBook.Domain.Notebooks.Entities;
 
 /// <summary>
 /// A person invited to a notebook by email — keyed on email (not a user id)
@@ -14,8 +14,8 @@ public sealed class NotebookShare : AuditableEntity
 {
     public Guid NotebookId { get; private set; }
 
-    /// <summary>Lower-cased email of the invited person.</summary>
-    public string Email { get; private set; }
+    /// <summary>Email of the invited person.</summary>
+    public Email Email { get; private set; }
 
     public ShareRole Role { get; private set; }
 
@@ -28,16 +28,14 @@ public sealed class NotebookShare : AuditableEntity
 
     // internal: only code inside the Domain project may call this — from outside
     // (Application, Infrastructure), the only way to create a share is Notebook.InviteByEmail.
-    internal static NotebookShare Create(Guid notebookId, string email, ShareRole role, Guid? invitedBy)
+    internal static NotebookShare Create(Guid notebookId, Email email, ShareRole role, Guid? invitedBy)
     {
-        if (string.IsNullOrWhiteSpace(email)) throw new DomainException(NotebookErrors.ShareEmailRequired);
-
         var now = DateTimeOffset.UtcNow;
         return new NotebookShare
         {
             Id = Guid.NewGuid(),
             NotebookId = notebookId,
-            Email = email.Trim().ToLowerInvariant(),
+            Email = email,
             Role = role,
             InvitedBy = invitedBy,
             CreatedAt = now,

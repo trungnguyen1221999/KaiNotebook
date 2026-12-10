@@ -1,4 +1,4 @@
-namespace KaiNoteBook.Domain.ValueObjects;
+namespace KaiNoteBook.Domain.Notebooks.ValueObjects;
 
 /// <summary>
 /// What an invited person may do with a shared notebook. Narrower than
