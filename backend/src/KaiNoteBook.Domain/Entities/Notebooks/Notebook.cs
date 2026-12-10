@@ -1,0 +1,105 @@
+using KaiNoteBook.Domain.Common;
+using KaiNoteBook.Domain.ValueObjects;
+
+namespace KaiNoteBook.Domain.Entities.Notebooks;
+
+/// <summary>
+/// A user's notebook — the "book" that holds pages. Ported from the
+/// `notebooks` table. Pages are their own aggregate (see <see cref="Page"/>):
+/// a notebook doesn't hold them in memory, only `NotebookId` on <see cref="Page"/>
+/// links back, so loading a notebook never means loading every page and element in it.
+/// </summary>
+public sealed class Notebook : AuditableEntity
+{
+    private readonly List<NotebookShare> _shares = [];
+
+    public Guid OwnerId { get; private set; }
+    public string Title { get; private set; }
+    public string Emoji { get; private set; }
+    public Cover Cover { get; private set; }
+
+    /// <summary>Default template applied to new pages added to this notebook.</summary>
+    public Template DefaultTemplate { get; private set; }
+
+    public LinkAccess LinkAccess { get; private set; }
+
+    public IReadOnlyCollection<NotebookShare> Shares => _shares.AsReadOnly();
+
+#pragma warning disable CS8618 // EF Core materializes entities through this constructor, then sets properties by reflection.
+    private Notebook() { }
+#pragma warning restore CS8618
+
+    public static Notebook Create(Guid ownerId, string title, Template defaultTemplate, string emoji = "📓")
+    {
+        if (string.IsNullOrWhiteSpace(title)) throw new DomainException(NotebookErrors.TitleRequired);
+
+        var now = DateTimeOffset.UtcNow;
+        return new Notebook
+        {
+            Id = Guid.NewGuid(),
+            OwnerId = ownerId,
+            Title = title,
+            Emoji = emoji,
+            Cover = Cover.Default,
+            DefaultTemplate = defaultTemplate,
+            LinkAccess = LinkAccess.Restricted,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+    }
+
+    public void Rename(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) throw new DomainException(NotebookErrors.TitleRequired);
+        Title = title;
+        Touch();
+    }
+
+    public void ChangeCover(Cover cover)
+    {
+        Cover = cover;
+        Touch();
+    }
+
+    public void ChangeDefaultTemplate(Template template)
+    {
+        DefaultTemplate = template;
+        Touch();
+    }
+
+    public void SetLinkAccess(LinkAccess access)
+    {
+        LinkAccess = access;
+        Touch();
+    }
+
+    /// <summary>
+    /// The only way to create a Page from outside the Domain project — Page.Create is
+    /// internal. The Application layer decides <paramref name="position"/> (it queries
+    /// IPageRepository for the notebook's existing pages; Notebook doesn't hold them).
+    /// </summary>
+    public Page AddPage(int position, Template? template = null) =>
+        Page.Create(Id, position, template ?? DefaultTemplate);
+
+    /// <summary>
+    /// Invites someone by email. Throws if that email is already invited —
+    /// mirrors the `notebook_shares_notebook_email_uq` unique constraint.
+    /// The only way to create a NotebookShare — NotebookShare.Create is internal.
+    /// </summary>
+    public NotebookShare InviteByEmail(string email, ShareRole role, Guid? invitedBy = null)
+    {
+        var share = NotebookShare.Create(Id, email, role, invitedBy);
+        if (_shares.Any(s => s.Email == share.Email))
+            throw new DomainException(NotebookErrors.EmailAlreadyInvited(share.Email));
+
+        _shares.Add(share);
+        Touch();
+        return share;
+    }
+
+    public void RemoveShare(Guid shareId)
+    {
+        _shares.RemoveAll(s => s.Id == shareId);
+        Touch();
+    }
+}
