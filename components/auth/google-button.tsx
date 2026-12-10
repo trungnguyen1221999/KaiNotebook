@@ -42,12 +42,18 @@ export function GoogleButton({ next, label = "Continue with Google" }: { next?: 
       }}
       aria-disabled={pending}
       className={cn(
-        buttonVariants({ variant: "outline", size: "lg" }),
-        "h-10 w-full gap-2.5",
+        buttonVariants({ size: "lg" }),
+        "h-11 w-full gap-3 rounded-xl text-base font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary/20 active:translate-y-0",
         pending && "pointer-events-none opacity-70",
       )}
     >
-      {pending ? <Spinner /> : <GoogleIcon />}
+      {pending ? (
+        <Spinner />
+      ) : (
+        <span className="flex size-6 items-center justify-center rounded-full bg-white shadow-sm">
+          <GoogleIcon />
+        </span>
+      )}
       {label}
     </a>
   );

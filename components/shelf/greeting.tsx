@@ -12,6 +12,13 @@ function partOfDay(hour: number | null) {
   return "Good evening";
 }
 
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+});
+
 /** Time-of-day greeting, computed in the viewer's local time (server renders a neutral fallback). */
 export function Greeting({ firstName }: { firstName?: string }) {
   const hour = useSyncExternalStore(
@@ -19,18 +26,27 @@ export function Greeting({ firstName }: { firstName?: string }) {
     () => new Date().getHours(),
     () => null,
   );
+  // Formatted on the client too, so the server's neutral render doesn't show a stale/wrong-timezone date.
+  const today = useSyncExternalStore(
+    subscribe,
+    () => dateFormat.format(new Date()),
+    () => null,
+  );
 
   return (
-    <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-      {partOfDay(hour)}
-      {firstName && (
-        <>
-          ,{" "}
-          <span className="text-brand-accent">
-            {firstName}
-          </span>
-        </>
-      )}
-    </h1>
+    <>
+      {today && <p className="text-sm font-medium text-muted-foreground">{today}</p>}
+      <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+        {partOfDay(hour)}
+        {firstName && (
+          <>
+            ,{" "}
+            <span className="text-brand-accent">
+              {firstName}
+            </span>
+          </>
+        )}
+      </h1>
+    </>
   );
 }

@@ -1,21 +1,12 @@
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { SignUpForm } from "@/components/auth/sign-up-form";
-import { safeRedirect } from "@/lib/auth/constants";
-import { getCurrentUser } from "@/lib/auth/session";
-
-export const metadata: Metadata = { title: "Create account · Kai NoteBook" };
-
+// Account creation now happens through Google sign-in, so this route just
+// forwards visitors to /sign-in (preserving `next`) instead of its own form.
 export default async function SignUpPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
   const { next } = await searchParams;
-  const redirectTo = safeRedirect(next);
-
-  if (await getCurrentUser()) redirect(redirectTo);
-
-  return <SignUpForm next={next ? redirectTo : undefined} />;
+  redirect(next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in");
 }

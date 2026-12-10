@@ -14,7 +14,7 @@ import {
 
 const THEMES = [
   { id: "light", label: "Light", icon: Sun },
-  { id: "dark", label: "Navy", icon: Moon },
+  { id: "dark", label: "Dark", icon: Moon },
   { id: "vintage", label: "Vintage", icon: ScrollText },
   { id: "system", label: "System", icon: Monitor },
 ] as const;

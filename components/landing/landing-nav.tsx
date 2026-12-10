@@ -37,6 +37,9 @@ export function LandingNav() {
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
           <InstallButton />
+          <Button nativeButton={false} variant="ghost" render={<Link href="/sign-in" />} className="h-9 rounded-lg px-3 sm:px-3.5">
+            Sign in
+          </Button>
           <Button nativeButton={false} render={<Link href="/dashboard" />} className="h-9 rounded-lg px-3 sm:px-3.5">
             <span>
               <span className="max-sm:hidden">Open notebooks</span>

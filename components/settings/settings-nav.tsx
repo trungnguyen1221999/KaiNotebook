@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Cloud, CreditCard, Palette, UserRound } from "lucide-react";
+import { Bell, CreditCard, Palette, UserRound } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,6 @@ const SECTIONS = [
   { href: "/dashboard/settings/appearance", label: "Appearance", icon: Palette },
   { href: "/dashboard/settings/notifications", label: "Notifications", icon: Bell },
   { href: "/dashboard/settings/billing", label: "Plan & billing", icon: CreditCard },
-  { href: "/dashboard/settings/connect", label: "CloudHike Connect", icon: Cloud },
 ] as const;
 
 /** Settings sections: a sidebar on wide screens, a scrolling row on phones. */

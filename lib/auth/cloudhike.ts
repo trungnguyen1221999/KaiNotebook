@@ -72,26 +72,6 @@ async function request<T>(
   return data as T;
 }
 
-export function signUpWithEmail(input: {
-  name: string;
-  email: string;
-  password: string;
-  /** Where the email-verification link sends the user back to. */
-  callbackURL?: string;
-}) {
-  return request<{ token: string | null; user: AuthUser }>("/sign-up/email", {
-    method: "POST",
-    body: input,
-  });
-}
-
-export function signInWithEmail(input: { email: string; password: string }) {
-  return request<{ token: string; user: AuthUser }>("/sign-in/email", {
-    method: "POST",
-    body: input,
-  });
-}
-
 /** Returns the session for a token, or null when it is invalid or expired. */
 export async function fetchSession(token: string): Promise<AuthSession | null> {
   try {

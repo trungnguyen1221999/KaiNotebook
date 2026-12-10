@@ -64,27 +64,76 @@ Open <http://localhost:3000>. See [SETUP.md](SETUP.md) for where each value come
 ## Project structure
 
 ```text
-app/                 Pages and API routes
-  (auth)/            Sign-in and sign-up
-  dashboard/         Notebooks, tasks, pricing and settings
-  notebooks/[id]/    Notebook workspace
-  api/               Agent, assets, jobs, Stripe and voice endpoints
-components/          UI, grouped by feature
-db/                  Database connection and schema
-drizzle/             Database migrations
-lib/
-  agent/             AI prompts, tools, skills and the agent loop
-  auth/              Sign-in and sessions
-  backend/           CloudHike Connect
-  billing/           Plans, limits and Stripe
-  browser/           Cloud browser
-  data/              Picks which backend holds a user's data
-  notebooks/         Pages, elements, templates and drawing
-  scheduler/         Scheduled tasks
-  storage/           File storage
-  voice/             Voice note sessions
-public/              Icons, service worker and offline page
-proxy.ts             Sends signed-out visitors to sign-in
+KaiNoteBook/
+├── frontend/                          Next.js (UI only)
+│   ├── app/
+│   │   ├── (auth)/                    sign-in/, sign-up/
+│   │   ├── (user)/
+│   │   │   ├── layout.tsx
+│   │   │   ├── dashboard/             page.tsx (notebooks)
+│   │   │   │   ├── tasks/
+│   │   │   │   ├── pricing/
+│   │   │   │   └── settings/
+│   │   │   └── notebooks/[id]/        Notebook workspace
+│   │   └── (admin)/
+│   │       ├── layout.tsx
+│   │       └── admin/                 page.tsx (overview)
+│   │           ├── revenue/
+│   │           ├── users/             page.tsx, [id]/
+│   │           └── plans/
+│   ├── components/                    ui/, notebooks/, tasks/, agent/,
+│   │                                  voice/, billing/, admin/
+│   ├── lib/
+│   │   ├── api/                       client.ts, notebooks.ts, admin.ts...
+│   │   ├── auth/                      Entra sign-in and sessions
+│   │   └── drawing/                   Browser-side drawing logic
+│   ├── public/                        Icons, service worker, offline page
+│   ├── proxy.ts                       Redirects by sign-in state and role
+│   └── next.config.ts                 Rewrites /api/* to the backend
+│
+├── backend/
+│   ├── KaiNoteBook.sln
+│   ├── src/
+│   │   ├── KaiNoteBook.Domain/
+│   │   │   ├── Common/                Entity, Result, DomainException
+│   │   │   ├── Users/                 User, Role
+│   │   │   ├── Notebooks/             Notebook, Page, Element, Template
+│   │   │   ├── Tasks/                 TaskItem, Schedule
+│   │   │   └── Billing/               Plan, Subscription, Payment, UsageLimit
+│   │   ├── KaiNoteBook.Application/
+│   │   │   ├── Abstractions/          Repositories, ILlmClient, IFileStorage,
+│   │   │   │                          IBrowser, ISpeech, IJobQueue, IPaymentGateway
+│   │   │   ├── Auth/  Notebooks/  Assets/  Tasks/  Voice/  Billing/
+│   │   │   ├── Agent/                 AgentLoop, Prompts/, Tools/, Skills/
+│   │   │   ├── Admin/                 Revenue/, Users/, Plans/
+│   │   │   └── DependencyInjection.cs
+│   │   ├── KaiNoteBook.Infrastructure/
+│   │   │   ├── Persistence/           DbContext, Configurations/,
+│   │   │   │                          Repositories/, Migrations/
+│   │   │   ├── Identity/              Entra External ID, Microsoft Graph
+│   │   │   ├── Storage/               Blob Storage
+│   │   │   ├── Ai/                    Azure OpenAI
+│   │   │   ├── Voice/                 Azure AI Speech
+│   │   │   ├── Browser/               Playwright Workspaces
+│   │   │   ├── Messaging/             Service Bus
+│   │   │   ├── Billing/               Stripe
+│   │   │   └── DependencyInjection.cs
+│   │   └── KaiNoteBook.Api/
+│   │       ├── Controllers/           Notebooks, Tasks, Agent, Assets,
+│   │       │                          Jobs, Voice, Billing, StripeWebhook
+│   │       ├── Controllers/Admin/     Revenue, Users, Plans
+│   │       ├── BackgroundServices/    JobWorker
+│   │       ├── Middleware/            Error handling
+│   │       ├── appsettings.json
+│   │       └── Program.cs
+│   └── tests/
+│       ├── KaiNoteBook.Domain.UnitTests/
+│       └── KaiNoteBook.Application.UnitTests/
+│
+├── infra/                             Bicep: Container Apps, PostgreSQL,
+│                                      Blob, Service Bus, Key Vault, App Insights
+├── .github/workflows/                 Build, unit test, deploy
+└── docker-compose.yml                 Local development
 ```
 
 ## How an AI request works

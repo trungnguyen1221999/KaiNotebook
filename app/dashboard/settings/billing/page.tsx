@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { Cloud, ExternalLink, Receipt } from "lucide-react";
-import Link from "next/link";
+import { ExternalLink, Receipt } from "lucide-react";
 
 import { SearchParamToast } from "@/components/billing/search-param-toast";
 import { PlanCard } from "@/components/settings/plan-card";
@@ -48,15 +47,6 @@ export default async function BillingSettingsPage({ searchParams }: { searchPara
             hint={ownBackend.data ? "Stored on your own CloudHike backend" : notebooks.limit === null ? "Unlimited on your plan" : `${PLANS.free.name} plan limit`}
           />
         </div>
-        {!ownBackend.ai && !ownBackend.data && (
-          <Link
-            href="/dashboard/settings/connect"
-            className="mt-4 flex items-center gap-2 rounded-xl bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <Cloud className="size-4 shrink-0 text-brand-accent" />
-            Connect your own CloudHike backend to lift these limits.
-          </Link>
-        )}
       </SettingsSection>
 
       <SettingsSection title="Invoices" description="Receipts for your payments.">

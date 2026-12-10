@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Check, Cloud, Crown, Database, KeyRound, Sparkles } from "lucide-react";
+import { Check, Crown, Sparkles } from "lucide-react";
 
 import { useCheckout } from "@/components/billing/use-checkout";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -113,50 +113,7 @@ export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
       {!entitlements.billingEnabled && (
         <p className="mt-6 text-center text-sm text-muted-foreground">Payments aren’t set up on this server yet, so upgrades are unavailable.</p>
       )}
-
-      <ConnectCallout entitlements={entitlements} />
     </>
-  );
-}
-
-/** CloudHike Connect: the free way past the platform's limits. */
-function ConnectCallout({ entitlements }: { entitlements: Entitlements }) {
-  const connected = entitlements.ownBackend.ai || entitlements.ownBackend.data;
-  const points = [
-    { icon: Database, text: "Unlimited notebooks on your own database" },
-    { icon: KeyRound, text: "AI on your own key, billed to your CloudHike credits" },
-    { icon: Cloud, text: "Your data, in your account, always" },
-  ];
-  return (
-    <section className="mx-auto mt-16 max-w-5xl overflow-hidden rounded-3xl border bg-gradient-to-br from-muted/60 to-background">
-      <div className="grid gap-6 p-6 sm:p-8 md:grid-cols-[1.2fr_1fr] md:items-center">
-        <div>
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-background px-2.5 py-1 text-xs font-medium ring-1 ring-border">
-            <Cloud className="size-3.5 text-brand-accent" />
-            CloudHike Connect
-          </p>
-          <h2 className="mt-3 text-xl font-semibold tracking-tight">Bring your own backend, skip the limits</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            On any plan, connect your CloudHike.dev workspace and your notebooks, files and AI run on your own backend. The platform’s
-            notebook and AI limits don’t apply to what runs there.
-          </p>
-          <Button className="mt-5 rounded-xl" variant={connected ? "outline" : "default"} nativeButton={false} render={<Link href="/dashboard/settings/connect" />}>
-            {connected ? "Manage your backend" : "Connect your backend"}
-            <ArrowRight data-icon="inline-end" />
-          </Button>
-        </div>
-        <ul className="space-y-3">
-          {points.map(({ icon: Icon, text }) => (
-            <li key={text} className="flex items-center gap-3 rounded-xl bg-background/80 p-3 text-sm ring-1 ring-border">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-accent/10">
-                <Icon className="size-4 text-brand-accent" />
-              </span>
-              {text}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
   );
 }
 
@@ -176,10 +133,6 @@ const FAQ = [
   {
     q: "What happens to my notebooks if I go back to Free?",
     a: "Nothing gets deleted. You can still open and edit every notebook you've got — you just can't create new ones until you're back under the Free plan's 2-notebook limit.",
-  },
-  {
-    q: "How does CloudHike Connect remove limits?",
-    a: "Once you connect it, your notebooks live in your own CloudHike database and the AI runs on your own CloudHike key, billed straight to your account. Since it's your database and your key, we've got no reason to put a ceiling on it.",
   },
 ];
 

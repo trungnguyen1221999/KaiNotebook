@@ -5,7 +5,6 @@ import { Plus } from "lucide-react";
 import { Logo } from "@/components/auth/logo";
 import { BillingProvider } from "@/components/billing/billing-provider";
 import { UpgradeButton } from "@/components/billing/upgrade-button";
-import { CloudHikeConnectButton } from "@/components/dashboard/cloudhike-connect";
 import { AgentToggleButton, DashboardAgentProvider } from "@/components/dashboard/dashboard-agent";
 import { DashboardSearch, DashboardTabs } from "@/components/dashboard/dashboard-tabs";
 import { UserMenu } from "@/components/shelf/user-menu";
@@ -13,6 +12,7 @@ import {
   CreateNotebookButton,
   CreateNotebookProvider,
 } from "@/components/notebooks/create-notebook-dialog";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Toaster } from "@/components/ui/toast";
 import { requireUser } from "@/lib/auth/session";
 import { ensureMoveStarted } from "@/lib/backend/move";
@@ -47,7 +47,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
                 {entitlements.plan === "free" && <UpgradeButton />}
 
-                <CloudHikeConnectButton summary={backend} />
+                <ThemeToggle />
 
                 <AgentToggleButton />
 

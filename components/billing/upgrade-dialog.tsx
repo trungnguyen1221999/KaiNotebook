@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpenText, Check, Cloud, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpenText, Check, Sparkles } from "lucide-react";
 
 import type { UpgradeReason } from "@/components/billing/billing-provider";
 import { useCheckout } from "@/components/billing/use-checkout";
@@ -20,7 +20,7 @@ function copyFor(reason: UpgradeReason, e: Entitlements | null) {
     return {
       icon: BookOpenText,
       title: `The Free plan includes ${PLANS.free.notebookLimit} notebooks`,
-      description: "Upgrade for unlimited notebooks, or connect your own CloudHike backend to store as many as you like.",
+      description: "Upgrade for unlimited notebooks.",
     };
   }
   if (reason === "ai") {
@@ -152,23 +152,6 @@ export function UpgradeDialog({
             <ArrowRight data-icon="inline-end" />
           </Button>
         </div>
-
-        <Link
-          href="/dashboard/settings/connect"
-          onClick={() => onOpenChange(false)}
-          className="group flex items-start gap-3 border-t bg-muted/40 px-6 py-4 outline-none transition-colors hover:bg-muted/70 focus-visible:bg-muted/70"
-        >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background ring-1 ring-border">
-            <Cloud className="size-4 text-brand-accent" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">Or bring your own backend</span>
-            <span className="block text-xs text-muted-foreground">
-              Connect CloudHike to run notebooks and AI on your own account, without platform limits.
-            </span>
-          </span>
-          <ArrowRight className="mt-1 size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-        </Link>
       </DialogContent>
     </Dialog>
   );
