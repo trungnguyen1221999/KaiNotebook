@@ -1,17 +1,18 @@
 # dependencies
-/node_modules
-/.pnp
+# Unanchored (no leading slash) so these match inside frontend/ too, not just the repo root.
+node_modules/
+.pnp
 .pnp.js
 
 # testing
-/coverage
+coverage/
 
 # next.js
-/.next/
-/out/
+.next/
+out/
 
 # production
-/build
+build/
 
 # debug
 npm-debug.log*
@@ -32,3 +33,26 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# .NET (backend/)
+bin/
+obj/
+publish/
+artifacts/
+*.user
+*.userosscache
+*.suo
+*.sln.docstates
+*.binlog
+.vs/
+TestResults/
+[Tt]est[Rr]esult*/
+*.nupkg
+*.snupkg
+# Local-only secrets/overrides; appsettings.json and appsettings.Development.json stay tracked.
+appsettings.*.local.json
+secrets.json
+
+# IDE
+.idea/
+*.DotSettings.user
