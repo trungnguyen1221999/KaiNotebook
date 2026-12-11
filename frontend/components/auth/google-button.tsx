@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { GUEST_TOKEN_STORAGE_KEY, backendUrl } from "@/lib/auth/constants";
 import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -31,14 +32,21 @@ function GoogleIcon() {
 
 export function GoogleButton({ next, label = "Continue with Google" }: { next?: string; label?: string }) {
   const [pending, setPending] = useState(false);
-  const href = next ? `/api/auth/google?next=${encodeURIComponent(next)}` : "/api/auth/google";
 
   return (
     <a
-      href={href}
+      href="#"
       onClick={(e) => {
-        if (pending) e.preventDefault();
+        e.preventDefault();
+        if (pending) return;
         setPending(true);
+
+        const params = new URLSearchParams();
+        const guestToken = window.localStorage.getItem(GUEST_TOKEN_STORAGE_KEY);
+        if (guestToken) params.set("guestToken", guestToken);
+        if (next) params.set("next", next);
+
+        window.location.href = backendUrl(`/api/auth/google/login?${params}`);
       }}
       aria-disabled={pending}
       className={cn(

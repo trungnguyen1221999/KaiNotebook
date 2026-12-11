@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { AlertCircle, UserRound } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
 import { GoogleButton } from "@/components/auth/google-button";
+import { GuestButton } from "@/components/auth/guest-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 
 export function SignInForm({
   next,
@@ -30,18 +29,7 @@ export function SignInForm({
 
       <div className="space-y-3">
         <GoogleButton next={next} />
-        <Button
-          nativeButton={false}
-          variant="outline"
-          size="lg"
-          className="h-11 w-full gap-3 rounded-xl border-border/80 text-base font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-muted/60 hover:shadow-md active:translate-y-0"
-          render={<Link href={next || "/dashboard"} />}
-        >
-          <span className="flex size-6 items-center justify-center rounded-full bg-muted">
-            <UserRound className="size-3.5" />
-          </span>
-          Continue as guest
-        </Button>
+        <GuestButton next={next} />
       </div>
     </div>
   );

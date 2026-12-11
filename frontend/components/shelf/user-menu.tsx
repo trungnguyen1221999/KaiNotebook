@@ -18,13 +18,13 @@ import { PLANS, type PlanId } from "@/lib/billing/plans";
 
 type UserMenuProps = {
   name: string | null;
-  email: string;
+  email: string | null;
   image: string | null;
   plan: PlanId;
 };
 
-function initials(name: string | null, email: string) {
-  const source = name?.trim() || email;
+function initials(name: string | null, email: string | null) {
+  const source = name?.trim() || email || "Guest";
   return source
     .split(/\s+/)
     .slice(0, 2)

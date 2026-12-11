@@ -28,4 +28,36 @@ public static class AppSettings
         /// </summary>
         public const string Emails = "Admin:Emails";
     }
+
+    /// <summary>Keys under the "Jwt" section — all secret, must come from user secrets/environment variables.</summary>
+    public static class Jwt
+    {
+        /// <summary>Symmetric signing key (HMAC-SHA256). A real secret — never commit a value for this.</summary>
+        public const string Secret = "Jwt:Secret";
+
+        public const string Issuer = "Jwt:Issuer";
+        public const string Audience = "Jwt:Audience";
+
+        /// <summary>How long an issued token is valid for, in minutes.</summary>
+        public const string ExpiryMinutes = "Jwt:ExpiryMinutes";
+    }
+
+    /// <summary>Keys under the "Authentication:Google" section.</summary>
+    public static class GoogleAuthentication
+    {
+        public const string ClientId = "Authentication:Google:ClientId";
+
+        /// <summary>A real secret — never commit a value for this.</summary>
+        public const string ClientSecret = "Authentication:Google:ClientSecret";
+    }
+
+    /// <summary>Keys under the "Frontend" section.</summary>
+    public static class Frontend
+    {
+        /// <summary>Where the Google sign-in callback redirects the browser back to, with the issued token.</summary>
+        public const string CallbackUrl = "Frontend:CallbackUrl";
+
+        /// <summary>The frontend's origin (scheme + host + port, no path) — allowed through CORS.</summary>
+        public const string Origin = "Frontend:Origin";
+    }
 }

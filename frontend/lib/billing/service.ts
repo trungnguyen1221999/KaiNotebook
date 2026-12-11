@@ -26,6 +26,16 @@ const LIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
 const UNLIMITED_PREMIUM_EMAIL = "gameplayapp007@gmail.com";
 
 /**
+ * TEMPORARY: the `subscriptions`, `backend_connections` and `ai_usage` tables (and the
+ * `users` columns this module reads, e.g. `email`/`preferences`) no longer exist — the
+ * platform DB was reset for the .NET Clean Architecture migration, and billing hasn't
+ * been migrated there yet. Until it is, every read below short-circuits to the Free plan
+ * with no limits enforced, instead of querying tables that would throw. Remove this flag
+ * (and the early-returns that check it) once billing is rebuilt against the new backend.
+ */
+const BILLING_BACKEND_AVAILABLE = false;
+
+/**
  * Lifts the AI limit while developing: set `AI_LIMITS_PAUSED=true` in `.env`.
  * Only works under `next dev`; production builds ignore it.
  */
@@ -105,6 +115,21 @@ async function countNotebooks(database: Queryable, userId: string) {
 }
 
 export async function getEntitlements(userId: string): Promise<Entitlements> {
+  if (!BILLING_BACKEND_AVAILABLE) {
+    const def = PLANS.free;
+    return {
+      plan: "free",
+      complimentary: false,
+      status: null,
+      periodEnd: null,
+      cancelAtPeriodEnd: false,
+      billingEnabled: false,
+      ownBackend: { ai: false, data: false },
+      ai: { used: 0, limit: def.aiLimit, period: def.aiPeriod, resetsAt: null },
+      notebooks: { used: 0, limit: def.notebookLimit },
+    };
+  }
+
   const [sub, own, complimentary] = await Promise.all([subscriptionOf(userId), ownBackendOf(userId), hasComplimentaryPremium(userId)]);
   const plan = complimentary ? "yearly" : planOf(sub);
   const def = PLANS[plan];
@@ -147,6 +172,7 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
  * two creates at once count one after the other.
  */
 export async function assertNotebookQuota(tx: Queryable, userId: string) {
+  if (!BILLING_BACKEND_AVAILABLE) return;
   if (await hasComplimentaryPremium(userId)) return;
   const plan = planOf(await subscriptionOf(userId));
   const limit = PLANS[plan].notebookLimit;
@@ -165,6 +191,7 @@ const noop = async () => {};
  * `release` gives the use back when the request failed before doing anything.
  */
 export async function reserveAiUse(userId: string): Promise<AiReservation> {
+  if (!BILLING_BACKEND_AVAILABLE) return { ok: true, release: noop };
   if (aiLimitsPaused()) return { ok: true, release: noop };
   if (await hasComplimentaryPremium(userId)) return { ok: true, release: noop };
 

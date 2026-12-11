@@ -7,8 +7,9 @@ Follow steps 1–6 to run the app on your computer. Steps 7 and 8 cover optional
 | Need | Why |
 | --- | --- |
 | Node.js 20.9+ and npm | Runs the app |
-| PostgreSQL database | Stores users and notebooks |
-| [CloudHike](https://cloudhike.dev) project with Auth and Storage | Sign-in and file uploads |
+| PostgreSQL database | Stores notebooks (shared with the .NET backend) |
+| KaiNoteBook .NET backend (`backend/`) running | Sign-in (Google + guest) |
+| [CloudHike](https://cloudhike.dev) project with Storage | File uploads |
 | [Gemini API key](https://aistudio.google.com/apikey) | Powers the AI agent |
 
 CloudHike can also host the PostgreSQL database.
@@ -43,15 +44,13 @@ If a password contains special characters, URL-encode it. For example, `@` becom
 
 ### Sign-in
 
-Copy these from CloudHike Auth.
+Sign-in (Google + guest) is handled by the KaiNoteBook .NET backend, not by this app directly — see `backend/` for its own setup (Google OAuth credentials, JWT secret). Point this app at it:
 
 | Variable | Value |
 | --- | --- |
-| `AUTH_URL` | Auth service address |
-| `AUTH_PUBLISHABLE_KEY` | Publishable key |
-| `AUTH_SECRET_KEY` | Secret key. Listed in `.env.example`, but the code does not use it yet. |
+| `NEXT_PUBLIC_API_URL` | The backend's URL, e.g. `https://localhost:7238` in local dev |
 
-Google sign-in also has to be turned on in CloudHike Auth. The app's return page is `http://localhost:3000/auth/callback`.
+The backend's Google OAuth callback redirects back here at `http://localhost:3000/auth/callback`.
 
 ### File storage
 
@@ -233,7 +232,7 @@ npm run build
 | Problem | Fix |
 | --- | --- |
 | `AI is not configured` | Set the key named in the message, then restart |
-| `AUTH_URL and AUTH_PUBLISHABLE_KEY must be set` | Fill in both values |
+| `NEXT_PUBLIC_API_URL` not set / sign-in redirects fail | Make sure the .NET backend is running and `NEXT_PUBLIC_API_URL` points to it |
 | `relation "..." does not exist` | Run `npm run db:migrate` |
 | Migration cannot connect | Check `DIRECT_URL`, and use `.env` |
 | Upload fails with a CORS error | Add your address to the allowed upload domains |

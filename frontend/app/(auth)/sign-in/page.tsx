@@ -20,7 +20,7 @@ export default async function SignInPage({
   const redirectTo = safeRedirect(next);
 
   const user = await getCurrentUser();
-  if (user && user.provider !== "guest") redirect(redirectTo);
+  if (user && user.accountType === "Google") redirect(redirectTo);
 
   return (
     <SignInForm

@@ -1,32 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { GUEST_COOKIE, SESSION_COOKIE } from "@/lib/auth/constants";
-
-const GUEST_MAX_AGE = 60 * 60 * 24 * 365; // 1 year
+import { SESSION_COOKIE } from "@/lib/auth/constants";
 
 /**
- * Sign-in is not required: a visitor without a session is assigned a
- * persistent anonymous guest id on first visit (lib/auth/session.ts turns it
- * into a normal local user), so their notebooks are kept across requests
- * without ever going through sign-in.
+ * Notebooks/dashboard require a session now (Google or guest) — guests are no
+ * longer auto-provisioned here; "Continue as guest" on the sign-in page
+ * explicitly starts one (lib/auth/session.ts reads the resulting JWT cookie).
  */
 export function proxy(request: NextRequest) {
-  if (request.cookies.has(SESSION_COOKIE) || request.cookies.has(GUEST_COOKIE)) {
+  if (request.cookies.has(SESSION_COOKIE)) {
     return NextResponse.next();
   }
 
-  const guestId = crypto.randomUUID();
-  // Set on the request too, so this request's own render sees the cookie immediately.
-  request.cookies.set(GUEST_COOKIE, guestId);
-  const response = NextResponse.next({ request });
-  response.cookies.set(GUEST_COOKIE, guestId, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: GUEST_MAX_AGE,
-  });
-  return response;
+  const signInUrl = new URL("/sign-in", request.url);
+  signInUrl.searchParams.set("next", request.nextUrl.pathname + request.nextUrl.search);
+  return NextResponse.redirect(signInUrl);
 }
 
 export const config = {

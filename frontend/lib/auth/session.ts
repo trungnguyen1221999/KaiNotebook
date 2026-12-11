@@ -3,25 +3,30 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq, sql } from "drizzle-orm";
 
-import { db, users, type User } from "@/db";
-import { fetchSession, type AuthUser } from "@/lib/auth/cloudhike";
-import { GUEST_COOKIE, SESSION_COOKIE } from "@/lib/auth/constants";
+import { decodeJwtPayload } from "@/lib/auth/jwt";
+import { SESSION_COOKIE } from "@/lib/auth/constants";
 
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
-export async function setSessionCookie(token: string, expiresAt?: string) {
+export type AuthUser = {
+  id: string;
+  email: string | null;
+  name: string | null;
+  /** Alias of the JWT's avatar claim, kept under the old field name a lot of components already use. */
+  image: string | null;
+  role: "Admin" | "Member";
+  accountType: "Google" | "Guest";
+};
+
+export async function setSessionCookie(token: string) {
   const store = await cookies();
-  const expires = expiresAt ? new Date(expiresAt) : undefined;
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    ...(expires && !Number.isNaN(expires.getTime())
-      ? { expires }
-      : { maxAge: SESSION_MAX_AGE }),
+    maxAge: SESSION_MAX_AGE,
   });
 }
 
@@ -35,104 +40,44 @@ export async function getSessionToken() {
   return store.get(SESSION_COOKIE)?.value ?? null;
 }
 
-/**
- * Inserts or updates the local users row for a CloudHike user.
- * Keyed on email so a re-created auth account re-links to the same row.
- *
- * `verified: false` is for sign-up responses without a session: CloudHike returns a
- * decoy user for emails that already exist (anti-enumeration), so we only insert and
- * never overwrite an existing row from that data.
- */
-export async function syncUser(
-  authUser: AuthUser,
-  provider: "email" | "google",
-  { verified = true }: { verified?: boolean } = {},
-) {
-  const email = authUser.email.trim().toLowerCase();
-  const insert = db.insert(users).values({
-    authUserId: authUser.id,
-    email,
-    name: authUser.name ?? null,
-    image: authUser.image ?? null,
-    provider,
-  });
-
-  if (!verified) {
-    const [row] = await insert.onConflictDoNothing().returning();
-    return row ?? null;
-  }
-
-  const [row] = await insert
-    .onConflictDoUpdate({
-      target: users.email,
-      set: {
-        authUserId: authUser.id,
-        // A name set in Settings wins; the provider's only fills an empty one.
-        ...(authUser.name ? { name: sql`coalesce(${users.name}, ${authUser.name})` } : {}),
-        ...(authUser.image ? { image: authUser.image } : {}),
-        updatedAt: new Date(),
-      },
-    })
-    .returning();
-  return row;
-}
+type JwtClaims = {
+  sub: string;
+  email?: string;
+  name?: string;
+  picture?: string;
+  account_type?: "Google" | "Guest";
+  "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"?: "Admin" | "Member";
+  exp?: number;
+};
 
 /**
- * Finds or creates the local user row for a guest visitor. Sign-in isn't
- * required: `proxy.ts` assigns signed-out visitors a persistent anonymous id
- * cookie, and this turns that id into a normal user row so their notebooks
- * are kept across visits like any other account.
+ * The signed-in user for this request, read straight from the backend's JWT
+ * (no database call — the Users table now belongs entirely to the .NET
+ * backend). Memoized per request so multiple callers share one decode.
  */
-async function getGuestUser(): Promise<User | null> {
-  const store = await cookies();
-  const guestId = store.get(GUEST_COOKIE)?.value;
-  if (!guestId) return null;
-
-  const authUserId = `guest:${guestId}`;
-  const [existing] = await db.select().from(users).where(eq(users.authUserId, authUserId)).limit(1);
-  if (existing) return existing;
-
-  const [row] = await db
-    .insert(users)
-    .values({ authUserId, email: `${guestId}@guest.local`, name: "Guest", provider: "guest" })
-    .onConflictDoNothing()
-    .returning();
-  if (row) return row;
-
-  // Lost a race with a concurrent request creating the same row.
-  const [created] = await db.select().from(users).where(eq(users.authUserId, authUserId)).limit(1);
-  return created ?? null;
-}
-
-/**
- * The signed-in user for this request, verified against CloudHike Auth, or
- * the current guest when signed out. Memoized per request so multiple
- * callers share one network round-trip.
- */
-export const getCurrentUser = cache(async (): Promise<User | null> => {
+export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const token = await getSessionToken();
-  if (token) {
-    try {
-      const session = await fetchSession(token);
-      if (session) {
-        const [existing] = await db
-          .select()
-          .from(users)
-          .where(eq(users.authUserId, session.user.id))
-          .limit(1);
-        return existing ?? (await syncUser(session.user, "email"));
-      }
-    } catch (err) {
-      console.error("Could not verify session", err);
-    }
-  }
-  return getGuestUser();
+  if (!token) return null;
+
+  const claims = decodeJwtPayload<JwtClaims>(token);
+  if (!claims?.sub) return null;
+
+  // A stateless JWT can't be revoked server-side; an expired one is simply treated as signed out.
+  if (claims.exp && claims.exp * 1000 < Date.now()) return null;
+
+  return {
+    id: claims.sub,
+    email: claims.email ?? null,
+    name: claims.name ?? null,
+    image: claims.picture ?? null,
+    role: claims["http://schemas.microsoft.com/ws/2008/06/identity/claims/role"] ?? "Member",
+    accountType: claims.account_type ?? "Guest",
+  };
 });
 
 /**
- * Use in protected pages and actions. Guests are let through as a guest
- * user; this only redirects to sign-in for the rare request made outside
- * proxy.ts's matcher, before any guest id has been assigned.
+ * Use in protected pages and actions. Redirects to sign-in when there's no
+ * session at all (signed out, no guest session started yet).
  */
 export async function requireUser(next?: string) {
   const user = await getCurrentUser();

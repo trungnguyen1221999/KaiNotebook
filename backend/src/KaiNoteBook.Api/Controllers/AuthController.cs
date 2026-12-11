@@ -1,0 +1,100 @@
+using System.Security.Claims;
+using KaiNoteBook.Api.Authentication;
+using KaiNoteBook.Application.Commands.Users;
+using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Infrastructure;
+using MediatR;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Google;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace KaiNoteBook.Api.Controllers;
+
+[ApiController]
+[Route("api/auth")]
+public sealed class AuthController : ControllerBase
+{
+    private readonly ISender _sender;
+    private readonly IConfiguration _configuration;
+
+    public AuthController(ISender sender, IConfiguration configuration)
+    {
+        _sender = sender;
+        _configuration = configuration;
+    }
+
+    /// <summary>
+    /// Starts the Google sign-in handshake: redirects the browser to Google's
+    /// consent screen. <paramref name="guestToken"/> (if the caller is
+    /// currently a guest) and <paramref name="next"/> (where to return to in
+    /// the frontend afterwards) both survive the round trip via
+    /// <see cref="AuthenticationProperties.Items"/>, so <see cref="GoogleCallback"/>
+    /// can upgrade that same guest instead of creating a brand new account.
+    /// </summary>
+    [HttpGet("google/login")]
+    [AllowAnonymous]
+    public IActionResult GoogleLogin(string? guestToken, string? next)
+    {
+        var properties = new AuthenticationProperties
+        {
+            RedirectUri = Url.Action(nameof(GoogleCallback)),
+        };
+        if (guestToken is not null) properties.Items["guestToken"] = guestToken;
+        if (next is not null) properties.Items["next"] = next;
+
+        return Challenge(properties, GoogleDefaults.AuthenticationScheme);
+    }
+
+    /// <summary>
+    /// Where Google redirects back to once the user consents. Reads the
+    /// claims Google handed back, signs in/up/upgrades through Application,
+    /// then redirects the browser to the frontend with the issued JWT.
+    /// </summary>
+    [HttpGet("google/callback")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GoogleCallback(CancellationToken cancellationToken)
+    {
+        var authenticateResult = await HttpContext.AuthenticateAsync(GoogleAndJwtAuthenticationExtensions.ExternalScheme);
+        if (!authenticateResult.Succeeded || authenticateResult.Principal is null)
+            return Unauthorized();
+
+        var principal = authenticateResult.Principal;
+        var googleId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        var email = principal.FindFirstValue(ClaimTypes.Email);
+        var name = principal.FindFirstValue(ClaimTypes.Name);
+        var avatarUrl = principal.FindFirstValue("picture");
+
+        if (googleId is null || email is null)
+            return BadRequest("Google did not return the expected claims.");
+
+        string? guestToken = null;
+        authenticateResult.Properties?.Items.TryGetValue("guestToken", out guestToken);
+        string? next = null;
+        authenticateResult.Properties?.Items.TryGetValue("next", out next);
+
+        var command = new SignInWithGoogleCommand(googleId, email, name, avatarUrl, guestToken);
+        var result = await _sender.Send(command, cancellationToken);
+
+        // The external cookie has done its job — the JWT is the app's real session from here on.
+        await HttpContext.SignOutAsync(GoogleAndJwtAuthenticationExtensions.ExternalScheme);
+
+        var frontendCallbackUrl = _configuration[AppSettings.Frontend.CallbackUrl]
+            ?? throw new InvalidOperationException($"Missing configuration: {AppSettings.Frontend.CallbackUrl}");
+        var redirectUrl = $"{frontendCallbackUrl}?token={Uri.EscapeDataString(result.Token)}";
+        if (next is not null) redirectUrl += $"&next={Uri.EscapeDataString(next)}";
+        return Redirect(redirectUrl);
+    }
+
+    /// <summary>
+    /// Signs in as a guest — reclaims <paramref name="guestToken"/>'s account
+    /// if it's still valid, otherwise creates a brand new guest account.
+    /// </summary>
+    [HttpPost("guest")]
+    [AllowAnonymous]
+    public async Task<ActionResult<AuthResult>> SignInAsGuest([FromBody] string? guestToken, CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new SignInAsGuestCommand(guestToken), cancellationToken);
+        return Ok(result);
+    }
+}

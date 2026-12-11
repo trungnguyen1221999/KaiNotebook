@@ -9,9 +9,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 /**
- * Landing page after Google sign-in. CloudHike puts the token in the URL fragment
- * (never sent to servers or logs); we hand it to our API, which verifies it and
- * stores it in an HTTP-only cookie.
+ * Landing page after Google sign-in. The .NET backend already verified the
+ * whole OAuth handshake server-side and redirects here with the issued JWT
+ * as a query param; we hand it to our own API, which stores it in an
+ * HTTP-only cookie.
  */
 export default function AuthCallbackPage() {
   const [error, setError] = useState<string | null>(null);
@@ -21,17 +22,14 @@ export default function AuthCallbackPage() {
     if (started.current) return;
     started.current = true;
 
-    const hash = new URLSearchParams(window.location.hash.slice(1));
     const query = new URLSearchParams(window.location.search);
-    const token = hash.get("token");
-    const hashError = hash.get("error");
-    const state = query.get("state");
+    const token = query.get("token");
     const next = query.get("next") ?? undefined;
 
     // Remove the token from the address bar and history immediately.
     window.history.replaceState(null, "", window.location.pathname);
 
-    if (hashError || !token || !state) {
+    if (!token) {
       // One-time read of the callback URL on mount; there is nothing to subscribe to.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setError("Google sign-in was not completed. Please try again.");
@@ -41,7 +39,7 @@ export default function AuthCallbackPage() {
     fetch("/api/auth/session", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token, state, next }),
+      body: JSON.stringify({ token, next }),
     })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
