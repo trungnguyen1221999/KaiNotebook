@@ -11,6 +11,7 @@ public sealed class PageConfiguration : IEntityTypeConfiguration<Page>
     {
         builder.ToTable("pages");
         builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).HasColumnName("id");
 
         builder.Property(p => p.NotebookId).HasColumnName("notebook_id").IsRequired();
         builder.Property(p => p.Position).HasColumnName("position").IsRequired();

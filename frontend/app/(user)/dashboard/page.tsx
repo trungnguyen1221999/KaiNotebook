@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { BookOpenText, CloudOff, Plus, SearchX, Sparkles, Wand2 } from "lucide-react";
+import { BookOpenText, Plus, SearchX, Sparkles, Wand2 } from "lucide-react";
 
 import { Greeting } from "@/components/shelf/greeting";
 import { CreateNotebookButton } from "@/components/notebooks/create-notebook-dialog";
@@ -53,24 +53,6 @@ function EmptyShelf() {
   );
 }
 
-/** The user's own CloudHike backend didn't answer (paused, out of credits, or access removed). */
-function BackendUnreachable() {
-  return (
-    <main className="mx-auto max-w-2xl px-4 pt-16 pb-20 sm:px-6">
-      <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-dashed px-6 py-16 text-center">
-        <span className="flex size-12 items-center justify-center rounded-2xl bg-amber-500/10">
-          <CloudOff className="size-6 text-amber-600 dark:text-amber-400" />
-        </span>
-        <p className="font-medium">Couldn’t reach your CloudHike backend</p>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          Your notebooks are stored on your own backend. Check that your database isn’t paused or sleeping in CloudHike, then reload
-          this page. Open “Your backend” in the header for details.
-        </p>
-      </div>
-    </main>
-  );
-}
-
 export default async function NotebookShelfPage({
   searchParams,
 }: {
@@ -79,13 +61,9 @@ export default async function NotebookShelfPage({
   const [user, { q }] = await Promise.all([requireUser("/dashboard"), searchParams]);
   const query = q?.trim() ?? "";
   const [notebooks, shared] = await Promise.all([
-    getNotebooks(user.id, query).catch((err) => {
-      console.error("Couldn't load notebooks", err);
-      return null;
-    }),
+    getNotebooks(user.id, query),
     query ? Promise.resolve([]) : getSharedNotebooks(user).catch(() => []),
   ]);
-  if (!notebooks) return <BackendUnreachable />;
   const firstName = user.name?.trim().split(/\s+/)[0];
 
   return (

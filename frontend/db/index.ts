@@ -8,5 +8,5 @@ const client = postgres(databaseUrl, { prepare: false });
 export const db = drizzle({ client, schema });
 export * from '@/db/schema';
 
-/** A database with this app's schema: the platform's, or a user's own backend. */
+/** The platform database, with this app's schema. */
 export type Db = PostgresJsDatabase<typeof schema>;

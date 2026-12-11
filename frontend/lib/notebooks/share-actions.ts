@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { db as platformDb, notebookShares, notebooks, users, type NotebookRow, type User } from "@/db";
 import { requireUser } from "@/lib/auth/session";
-import { DataMovingError, syncShareDirectory, type Store } from "@/lib/data/store";
+import type { Store } from "@/lib/data/store";
 import { appUrl, sendEmail, type SendResult } from "@/lib/email/client";
 import { notebookInviteEmail } from "@/lib/email/templates/notebook-invite";
 import { notificationsOf } from "@/lib/settings/preferences";
@@ -15,21 +15,15 @@ import { LINK_ACCESS, SHARE_ROLES, type ShareSettings } from "@/lib/notebooks/sh
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 
 /**
- * Only the owner manages who has access. Shares are stored with the notebook
- * (on the owner's backend); profiles come from the platform's users table.
+ * Only the owner manages who has access. Shares are stored with the notebook;
+ * profiles come from the platform's users table.
  */
 async function ownedNotebook(
   notebookId: string,
   mode: "read" | "write" = "write",
 ): Promise<{ error: string } | { user: User; row: NotebookRow; store: Store }> {
   const user = await requireUser();
-  let access: Awaited<ReturnType<typeof notebookAccess>>;
-  try {
-    access = await notebookAccess(user, notebookId, mode);
-  } catch (err) {
-    if (err instanceof DataMovingError) return { error: err.message };
-    throw err;
-  }
+  const access = await notebookAccess(user, notebookId, mode);
   if (!access) return { error: "Notebook not found." };
   if (access.role !== "owner") return { error: "Only the notebook's owner can change who has access." };
   return { user, row: access.row, store: access.store };
@@ -120,7 +114,6 @@ export async function shareNotebook(
         target: [notebookShares.notebookId, notebookShares.email],
         set: { role: parsed.data.role, updatedAt: new Date() },
       });
-    await syncShareDirectory(store, row.id, emails, true);
   } catch (err) {
     console.error("shareNotebook failed", err);
     return { ok: false, error: "Couldn't share the notebook. Please try again." };
@@ -214,7 +207,6 @@ export async function updateSharePerson(input: z.input<typeof personSchema>): Pr
   try {
     if (parsed.data.role === "remove") {
       await store.db.delete(notebookShares).where(where);
-      await syncShareDirectory(store, owned.row.id, [parsed.data.email], false);
     } else await store.db.update(notebookShares).set({ role: parsed.data.role }).where(where);
     return { ok: true };
   } catch (err) {

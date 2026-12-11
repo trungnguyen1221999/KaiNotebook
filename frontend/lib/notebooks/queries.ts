@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, asc, desc, eq, ilike, inArray } from "drizzle-orm";
 
-import { db as platformDb, notebookShares, notebooks, pageElements, pages, shareDirectory, type NotebookRow, type User } from "@/db";
+import { notebookShares, notebooks, pageElements, pages, type NotebookRow, type User } from "@/db";
 import { platformStore, storeFor, type Store } from "@/lib/data/store";
 import { notebookAccess } from "@/lib/notebooks/access";
 import type { NotebookRole } from "@/lib/notebooks/sharing";
@@ -58,48 +58,22 @@ export async function getAccessibleNotebook(
 
 type Shared = Notebook & { role: NotebookRole };
 
-/**
- * Notebooks other people invited the user to by email, most recently updated
- * first: from the platform, plus those on other users' own backends (found
- * through the platform's share directory).
- */
+/** Notebooks other people invited the user to by email, most recently updated first. */
 export async function getSharedNotebooks(user: Pick<User, "id" | "email">): Promise<Shared[]> {
   const email = user.email.trim().toLowerCase();
-  const sharedFrom = async (store: Store, ids?: string[]) => {
-    const rows = await store.db
-      .select({ notebook: notebooks, role: notebookShares.role })
-      .from(notebookShares)
-      .innerJoin(notebooks, eq(notebooks.id, notebookShares.notebookId))
-      .where(and(eq(notebookShares.email, email), ids ? inArray(notebookShares.notebookId, ids) : undefined));
-    return Promise.all(
-      rows
-        .filter((r) => r.notebook.userId !== user.id)
-        .map(async (r) => ({ ...(await toNotebook(store, r.notebook)), role: r.role === "edit" ? ("edit" as const) : ("view" as const) })),
-    );
-  };
+  const store = platformStore(user.id);
+  const rows = await store.db
+    .select({ notebook: notebooks, role: notebookShares.role })
+    .from(notebookShares)
+    .innerJoin(notebooks, eq(notebooks.id, notebookShares.notebookId))
+    .where(eq(notebookShares.email, email));
 
-  const remote = await platformDb
-    .select({ notebookId: shareDirectory.notebookId, ownerId: shareDirectory.ownerId })
-    .from(shareDirectory)
-    .where(eq(shareDirectory.email, email));
-  const byOwner = new Map<string, string[]>();
-  for (const r of remote) byOwner.set(r.ownerId, [...(byOwner.get(r.ownerId) ?? []), r.notebookId]);
-
-  const lists = await Promise.all([
-    // Notebooks still on the platform (their owners haven't moved to their own backend).
-    sharedFrom(platformStore(user.id)).catch(() => [] as Shared[]),
-    ...[...byOwner].map(async ([ownerId, ids]) => {
-      try {
-        const store = await storeFor(ownerId);
-        return store.own ? await sharedFrom(store, ids) : [];
-      } catch (err) {
-        // One unreachable backend shouldn't hide the rest.
-        console.warn("Couldn't read notebooks shared from a user's own backend", err instanceof Error ? err.message : err);
-        return [];
-      }
-    }),
-  ]);
-  return lists.flat().sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  const shared = await Promise.all(
+    rows
+      .filter((r) => r.notebook.userId !== user.id)
+      .map(async (r) => ({ ...(await toNotebook(store, r.notebook)), role: r.role === "edit" ? ("edit" as const) : ("view" as const) })),
+  );
+  return shared.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 }
 
 

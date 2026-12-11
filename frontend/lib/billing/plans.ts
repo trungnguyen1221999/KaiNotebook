@@ -83,8 +83,6 @@ export type Entitlements = {
   cancelAtPeriodEnd: boolean;
   /** Payments are configured on this server. */
   billingEnabled: boolean;
-  /** What runs on the user's own CloudHike backend, outside the platform's limits. */
-  ownBackend: { ai: boolean; data: boolean };
   /** `limit: null` means unlimited. */
   ai: { used: number; limit: number | null; period: "lifetime" | "month"; resetsAt: string | null };
   notebooks: { used: number; limit: number | null };

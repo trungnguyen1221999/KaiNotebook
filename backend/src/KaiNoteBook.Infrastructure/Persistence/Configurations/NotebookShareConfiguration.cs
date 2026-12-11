@@ -17,6 +17,7 @@ public sealed class NotebookShareConfiguration : IEntityTypeConfiguration<Notebo
     {
         builder.ToTable("notebook_shares");
         builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).HasColumnName("id");
 
         builder.Property(s => s.NotebookId).HasColumnName("notebook_id").IsRequired();
 

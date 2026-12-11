@@ -14,6 +14,7 @@ public sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
     {
         builder.ToTable("notebooks");
         builder.HasKey(n => n.Id);
+        builder.Property(n => n.Id).HasColumnName("id");
 
         builder.Property(n => n.OwnerId).HasColumnName("user_id").IsRequired();
         // 80 mirrors the title truncation in the old createNotebook action (frontend/lib/notebooks/actions.ts).

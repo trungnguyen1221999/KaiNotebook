@@ -1,22 +1,15 @@
 import "server-only";
 
 import { platformJobs, type JobsCreds } from "@/lib/scheduler/jobs";
-import { storeFor } from "@/lib/data/store";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * The Jobs credentials that must have signed a request to our Jobs endpoints:
- * the platform's, or (for `?owner=<userId>`) those of that user's own backend.
- * Null when there are none, so the signature check fails.
+ * The Jobs credentials that must have signed a request to our Jobs endpoints.
+ * Everyone's tasks run on the platform's Jobs service now, so `?owner=` (kept
+ * for older signed URLs) no longer resolves to anything of its own.
  */
 export async function jobsCredsForOwner(owner: string | undefined): Promise<JobsCreds | null> {
   if (!owner) return platformJobs();
-  if (!UUID.test(owner)) return null;
-  try {
-    const store = await storeFor(owner);
-    return store.own ? store.jobs : null;
-  } catch {
-    return null;
-  }
+  return UUID.test(owner) ? platformJobs() : null;
 }

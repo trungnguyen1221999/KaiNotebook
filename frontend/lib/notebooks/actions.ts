@@ -9,7 +9,7 @@ import { notebooks } from "@/db";
 import { requireUser } from "@/lib/auth/session";
 import type { LimitKind } from "@/lib/billing/plans";
 import { LimitError } from "@/lib/billing/service";
-import { DataMovingError, storeFor, unregisterNotebook } from "@/lib/data/store";
+import { storeFor } from "@/lib/data/store";
 import { COVER_KEYS, COVER_UPLOAD, isCoverUploadType, type NotebookCover } from "@/lib/notebooks/covers";
 import { insertNotebook } from "@/lib/notebooks/persist";
 import { TEMPLATE_KEYS, type PageTemplate } from "@/lib/notebooks/templates";
@@ -25,9 +25,6 @@ const EXTENSIONS: Record<string, string> = {
 };
 
 const coverPrefix = (userId: string) => `covers/${userId}/`;
-
-/** The user's message for a failed write: the data-moving notice, or `fallback`. */
-const failure = (err: unknown, fallback: string) => (err instanceof DataMovingError ? err.message : fallback);
 
 /**
  * Step 1 of a custom cover: returns a presigned URL the browser PUTs the image to.
@@ -53,7 +50,7 @@ export async function requestCoverUpload(input: {
     return { ok: true, key, url };
   } catch (err) {
     console.error("requestCoverUpload failed", err);
-    return { ok: false, error: failure(err, "Uploads are unavailable right now. Please try again.") };
+    return { ok: false, error: "Uploads are unavailable right now. Please try again." };
   }
 }
 
@@ -88,7 +85,7 @@ export async function createNotebook(
     store = await storeFor(user.id, "write");
   } catch (err) {
     console.error("createNotebook: no store", err);
-    return { ok: false, error: failure(err, "Could not create the notebook. Please try again.") };
+    return { ok: false, error: "Could not create the notebook. Please try again." };
   }
 
   if (coverImageKey) {
@@ -159,7 +156,7 @@ export async function renameNotebook(id: string, title: string): Promise<Result<
     return { ok: true, title: row.title };
   } catch (err) {
     console.error("renameNotebook failed", err);
-    return { ok: false, error: failure(err, "Could not rename the notebook. Please try again.") };
+    return { ok: false, error: "Could not rename the notebook. Please try again." };
   }
 }
 
@@ -180,10 +177,9 @@ export async function deleteNotebook(id: string): Promise<Result<object>> {
       .returning({ coverImageKey: notebooks.coverImageKey });
     if (!row) return { ok: false, error: "Notebook not found." };
     coverImageKey = row.coverImageKey;
-    await unregisterNotebook(store, parsedId.data);
   } catch (err) {
     console.error("deleteNotebook failed", err);
-    return { ok: false, error: failure(err, "Could not delete the notebook. Please try again.") };
+    return { ok: false, error: "Could not delete the notebook. Please try again." };
   }
 
   // The notebook is gone either way; a leftover image is only wasted space, so don't fail on it.

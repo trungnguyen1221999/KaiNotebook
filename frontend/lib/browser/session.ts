@@ -5,7 +5,6 @@ import { and, eq, isNull } from "drizzle-orm";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 
 import { db, users } from "@/db";
-import { userBrowserbase } from "@/lib/backend/service";
 
 /**
  * Browserbase cloud browser sessions for the agent.
@@ -23,21 +22,20 @@ export const IDLE_MS = 2 * 60_000;
 const HARD_TIMEOUT_S = 15 * 60;
 export const VIEWPORT = { width: 1280, height: 800 };
 
-/** Browserbase credentials for one user: their own key if they added one, else the platform's. */
+/** The platform's Browserbase credentials. */
 type BB = { client: Browserbase; apiKey: string; projectId: string | undefined };
 
 const clients = new Map<string, Browserbase>();
 
-async function bbFor(userId: string): Promise<BB | null> {
-  const own = await userBrowserbase(userId);
-  const apiKey = own?.apiKey ?? process.env.BROWSERBASE_API_KEY?.trim();
+async function bbFor(_userId: string): Promise<BB | null> {
+  const apiKey = process.env.BROWSERBASE_API_KEY?.trim();
   if (!apiKey) return null;
   let client = clients.get(apiKey);
   if (!client) {
     client = new Browserbase({ apiKey });
     clients.set(apiKey, client);
   }
-  return { client, apiKey, projectId: own ? own.projectId : process.env.BROWSERBASE_PROJECT_ID?.trim() || undefined };
+  return { client, apiKey, projectId: process.env.BROWSERBASE_PROJECT_ID?.trim() || undefined };
 }
 
 async function requireBb(userId: string): Promise<BB> {
@@ -46,7 +44,7 @@ async function requireBb(userId: string): Promise<BB> {
   return bb;
 }
 
-/** Whether the cloud browser is available to this user (their own Browserbase key or the platform's). */
+/** Whether the cloud browser is configured on the platform. */
 export async function browserEnabled(userId: string) {
   return (await bbFor(userId)) !== null;
 }

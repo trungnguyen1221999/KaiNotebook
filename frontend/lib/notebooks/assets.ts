@@ -9,8 +9,7 @@ const KEY = /^notebooks\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/[^/]+$/i;
 
 /**
  * The store holding an upload, when `user` may read it: their own, or one in
- * a notebook shared with them. Null otherwise. Throws when the owner's
- * backend can't be reached.
+ * a notebook shared with them. Null otherwise.
  */
 export async function assetStore(user: Pick<User, "id" | "email">, key: string): Promise<Store | null> {
   if (key.includes("..") || key.length > 300) return null;

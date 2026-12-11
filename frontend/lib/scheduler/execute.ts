@@ -140,10 +140,9 @@ This is an automatic run of the user's scheduled task "${task.name}" (${describe
 export async function executeTaskRun(input: ExecuteInput): Promise<ExecuteResult> {
   if (!UUID.test(input.taskId)) return { status: "skipped", reason: "Unknown task." };
   if (input.ownerId && !UUID.test(input.ownerId)) return { status: "skipped", reason: "Unknown task." };
-  // Writes are refused while the owner's data is moving; the run is skipped rather than lost half-way.
   let store: Store;
   try {
-    store = input.ownerId ? await storeFor(input.ownerId, "write") : platformStore("");
+    store = input.ownerId ? await storeFor(input.ownerId) : platformStore("");
   } catch (err) {
     return { status: "skipped", reason: err instanceof Error ? err.message : "The task's backend is unavailable." };
   }
@@ -151,15 +150,7 @@ export async function executeTaskRun(input: ExecuteInput): Promise<ExecuteResult
   const [task] = await db.select().from(scheduledTasks).where(eq(scheduledTasks.id, input.taskId)).limit(1);
   if (!task) return { status: "skipped", reason: "The task was deleted." };
   if (input.ownerId && task.userId !== input.ownerId) return { status: "skipped", reason: "Unknown task." };
-  if (!store.own) {
-    // A platform schedule: its owner may be moving (or have moved) their data to their own backend.
-    try {
-      if ((await storeFor(task.userId, "write")).own) return { status: "skipped", reason: "The task moved to its owner's own backend." };
-    } catch (err) {
-      return { status: "skipped", reason: err instanceof Error ? err.message : "The task's backend is unavailable." };
-    }
-    store = { ...store, ownerId: task.userId };
-  }
+  store = { ...store, ownerId: task.userId };
   if (input.trigger === "schedule" && !task.enabled) return { status: "skipped", reason: "The task is paused." };
 
   const runId = await claimRun(store, task, input);

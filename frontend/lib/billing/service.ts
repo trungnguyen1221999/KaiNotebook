@@ -3,11 +3,9 @@ import "server-only";
 import { and, count, eq, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
-import { aiUsage, backendConnections, db, notebooks, subscriptions, users, type Db, type SubscriptionRow, type User } from "@/db";
-import { appOrigin, connectEnabled } from "@/lib/backend/config";
+import { aiUsage, db, notebooks, subscriptions, users, type Db, type SubscriptionRow, type User } from "@/db";
 import { PLANS, isPaidPlan, type Entitlements, type LimitKind, type PaidPlanId, type PlanId } from "@/lib/billing/plans";
 import { billingEnabled, planOfPrice, priceIdOf, stripe } from "@/lib/billing/stripe";
-import { secretsOf, storeFor } from "@/lib/data/store";
 
 /**
  * Plans, usage limits and Stripe subscriptions. Every limit is enforced here,
@@ -17,9 +15,10 @@ import { secretsOf, storeFor } from "@/lib/data/store";
  *   inside `insertNotebook`, so every way of creating one (dialog, dashboard
  *   agent, scheduled tasks) is covered.
  * - AI: each agent request reserves one use before it runs (`reserveAiUse`).
- * - A user's own CloudHike backend (CloudHike Connect) lifts both: notebooks on
- *   their database and requests on their AI key aren't the platform's to limit.
  */
+
+/** The app's own base URL, for redirect/return URLs (Stripe Checkout, the billing portal…). */
+const appOrigin = () => (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").trim().replace(/\/+$/, "");
 
 /** Statuses that keep a paid plan's features. `past_due` keeps them while Stripe retries the card. */
 const LIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
@@ -51,8 +50,7 @@ export class LimitError extends Error {
   }
 }
 
-export const notebookLimitMessage = (limit: number) =>
-  `The Free plan includes ${limit} notebooks. Upgrade, or connect your own CloudHike backend, to create more.`;
+export const notebookLimitMessage = (limit: number) => `The Free plan includes ${limit} notebooks. Upgrade to create more.`;
 
 /* -------------------------------------------------------------------------- */
 /* Reading                                                                    */
@@ -75,18 +73,6 @@ async function hasComplimentaryPremium(userId: string) {
 export function planOf(row: SubscriptionRow | null): PlanId {
   if (!row?.status || !LIVE_STATUSES.has(row.status) || !isPaidPlan(row.plan)) return "free";
   return row.plan;
-}
-
-/** What runs on the user's own CloudHike backend (mirrors `aiClientFor` and `storeFor`). */
-export async function ownBackendOf(userId: string): Promise<{ ai: boolean; data: boolean }> {
-  const [row] = await db
-    .select({ dataStatus: backendConnections.dataStatus, secrets: backendConnections.secrets })
-    .from(backendConnections)
-    .where(eq(backendConnections.userId, userId))
-    .limit(1);
-  if (!row) return { ai: false, data: false };
-  const env = connectEnabled() ? secretsOf(row.secrets) : null;
-  return { ai: !!(env?.AI_BASE_URL && env.AI_API_KEY), data: row.dataStatus === "own" };
 }
 
 /** The usage counter a plan counts AI requests in, and when it starts over. */
@@ -124,25 +110,17 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
       periodEnd: null,
       cancelAtPeriodEnd: false,
       billingEnabled: false,
-      ownBackend: { ai: false, data: false },
       ai: { used: 0, limit: def.aiLimit, period: def.aiPeriod, resetsAt: null },
       notebooks: { used: 0, limit: def.notebookLimit },
     };
   }
 
-  const [sub, own, complimentary] = await Promise.all([subscriptionOf(userId), ownBackendOf(userId), hasComplimentaryPremium(userId)]);
+  const [sub, complimentary] = await Promise.all([subscriptionOf(userId), hasComplimentaryPremium(userId)]);
   const plan = complimentary ? "yearly" : planOf(sub);
   const def = PLANS[plan];
   const period = aiPeriod(plan);
 
-  const [used, notebookCount] = await Promise.all([
-    aiUsed(userId, period.key),
-    own.data
-      ? storeFor(userId)
-          .then((s) => countNotebooks(s.db, userId))
-          .catch(() => 0)
-      : countNotebooks(db, userId),
-  ]);
+  const [used, notebookCount] = await Promise.all([aiUsed(userId, period.key), countNotebooks(db, userId)]);
 
   return {
     plan,
@@ -151,14 +129,13 @@ export async function getEntitlements(userId: string): Promise<Entitlements> {
     periodEnd: plan !== "free" ? (sub?.currentPeriodEnd?.toISOString() ?? null) : null,
     cancelAtPeriodEnd: plan !== "free" && !!sub?.cancelAtPeriodEnd,
     billingEnabled: billingEnabled(),
-    ownBackend: own,
     ai: {
       used,
-      limit: complimentary || own.ai || aiLimitsPaused() ? null : def.aiLimit,
+      limit: complimentary || aiLimitsPaused() ? null : def.aiLimit,
       period: def.aiPeriod,
       resetsAt: period.resetsAt?.toISOString() ?? null,
     },
-    notebooks: { used: notebookCount, limit: complimentary || own.data ? null : def.notebookLimit },
+    notebooks: { used: notebookCount, limit: complimentary ? null : def.notebookLimit },
   };
 }
 
@@ -195,9 +172,6 @@ export async function reserveAiUse(userId: string): Promise<AiReservation> {
   if (aiLimitsPaused()) return { ok: true, release: noop };
   if (await hasComplimentaryPremium(userId)) return { ok: true, release: noop };
 
-  const own = await ownBackendOf(userId);
-  if (own.ai) return { ok: true, release: noop };
-
   const plan = planOf(await subscriptionOf(userId));
   const limit = PLANS[plan].aiLimit;
   const { key } = aiPeriod(plan);
@@ -215,8 +189,8 @@ export async function reserveAiUse(userId: string): Promise<AiReservation> {
   if (!rows.length) {
     const error =
       plan === "free"
-        ? `You've used all ${limit} free AI generations. Upgrade, or connect your own CloudHike backend, to keep using AI.`
-        : `You've used all ${limit} AI generations for this month. They reset on the 1st, or connect your own CloudHike backend for more.`;
+        ? `You've used all ${limit} free AI generations. Upgrade to keep using AI.`
+        : `You've used all ${limit} AI generations for this month. They reset on the 1st, or upgrade for more.`;
     return { ok: false, error };
   }
 

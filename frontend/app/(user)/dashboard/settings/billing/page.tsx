@@ -19,7 +19,7 @@ export default async function BillingSettingsPage({ searchParams }: { searchPara
   if (params.checkout === "success" && params.session_id) await syncCheckoutSession(user.id, params.session_id);
 
   const [entitlements, invoices] = await Promise.all([getEntitlements(user.id), listInvoices(user.id)]);
-  const { ai, notebooks, ownBackend } = entitlements;
+  const { ai, notebooks } = entitlements;
   const resets = entitlements.complimentary ? "Unlimited premium access" : ai.resetsAt ? `Resets ${dateFormat.format(new Date(ai.resetsAt))}` : "One-time allowance";
 
   return (
@@ -38,13 +38,13 @@ export default async function BillingSettingsPage({ searchParams }: { searchPara
             label={ai.period === "month" ? "AI generations this month" : "AI generations"}
             used={ai.used}
             limit={ai.limit}
-            hint={ownBackend.ai ? "Running on your own CloudHike AI" : resets}
+            hint={resets}
           />
           <UsageMeter
             label="Notebooks"
             used={notebooks.used}
             limit={notebooks.limit}
-            hint={ownBackend.data ? "Stored on your own CloudHike backend" : notebooks.limit === null ? "Unlimited on your plan" : `${PLANS.free.name} plan limit`}
+            hint={notebooks.limit === null ? "Unlimited on your plan" : `${PLANS.free.name} plan limit`}
           />
         </div>
       </SettingsSection>

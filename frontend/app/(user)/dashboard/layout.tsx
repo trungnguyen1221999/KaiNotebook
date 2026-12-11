@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { after } from "next/server";
 import { Plus } from "lucide-react";
 
 import { Logo } from "@/components/auth/logo";
@@ -15,21 +14,15 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Toaster } from "@/components/ui/toast";
 import { requireUser } from "@/lib/auth/session";
-import { ensureMoveStarted } from "@/lib/backend/move";
-import { backendSummary } from "@/lib/backend/service";
 import { getEntitlements } from "@/lib/billing/service";
 import { dashboardCounts } from "@/lib/scheduler/service";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser("/dashboard");
-  const [counts, backend, entitlements] = await Promise.all([
-    // An unreachable own backend shouldn't take the whole dashboard down.
+  const [counts, entitlements] = await Promise.all([
     dashboardCounts(user.id).catch(() => ({ notebooks: 0, tasks: 0, running: 0 })),
-    backendSummary(user.id),
     getEntitlements(user.id),
   ]);
-  // Connected but not moved yet (e.g. the server restarted mid-wait): finish it in the background.
-  if (backend.movePending) after(() => ensureMoveStarted(user.id));
 
   return (
     <Toaster>

@@ -14,9 +14,8 @@ const RANK: Record<NotebookRole, number> = { view: 1, edit: 2, owner: 3 };
  * order) ownership, an email invite, or the notebook's link access. Null when
  * the notebook doesn't exist or the user has no access.
  *
- * Also returns the store holding the notebook (the owner's backend), which
- * every later read or write of it must use. `"write"` refuses while the
- * owner's data is moving to their own backend.
+ * Also returns the store holding the notebook, which every later read or
+ * write of it must use.
  */
 export async function notebookAccess(
   user: Pick<User, "id" | "email">,

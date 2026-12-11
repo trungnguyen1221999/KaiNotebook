@@ -4,7 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { notebooks, pageElements, pages } from "@/db";
 import { assertNotebookQuota } from "@/lib/billing/service";
-import { registerNotebook, type Store } from "@/lib/data/store";
+import type { Store } from "@/lib/data/store";
 import { COVER_KEYS, type NotebookCover } from "@/lib/notebooks/covers";
 import type { saveSchema } from "@/lib/notebooks/elements";
 import { PAGE_TEMPLATES, type PageTemplate } from "@/lib/notebooks/templates";
@@ -14,9 +14,6 @@ import type { z } from "zod";
  * Notebook writes without a request: used by the save action (after it checks
  * the signed-in user) and by agents acting for a user (scheduled runs, the
  * dashboard assistant), which check ownership themselves.
- *
- * Every write goes to `store`: the notebook owner's backend (lib/data/store.ts),
- * resolved by the caller in "write" mode.
  */
 
 type SaveData = z.output<typeof saveSchema>;
@@ -94,9 +91,8 @@ export async function insertNotebook(
   const { db, ownerId: userId } = store;
   const cover = input.cover ?? COVER_KEYS[Math.floor(Math.random() * COVER_KEYS.length)];
   const emoji = PAGE_TEMPLATES[input.template].emoji;
-  const row = await db.transaction(async (tx) => {
-    // Plan limits apply to notebooks on the platform; a user's own backend has none.
-    if (!store.own) await assertNotebookQuota(tx, userId);
+  return db.transaction(async (tx) => {
+    await assertNotebookQuota(tx, userId);
     const [created] = await tx
       .insert(notebooks)
       .values({ userId, title: input.title.slice(0, 80), cover, coverImageKey: input.coverImageKey ?? null, template: input.template, emoji })
@@ -104,6 +100,4 @@ export async function insertNotebook(
     await tx.insert(pages).values({ notebookId: created.id, position: 0, template: input.template });
     return created;
   });
-  await registerNotebook(store, row.id);
-  return row;
 }

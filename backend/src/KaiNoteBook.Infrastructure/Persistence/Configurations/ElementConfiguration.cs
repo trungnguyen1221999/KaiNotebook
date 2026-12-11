@@ -15,6 +15,7 @@ public sealed class ElementConfiguration : IEntityTypeConfiguration<Element>
     {
         builder.ToTable("page_elements");
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).HasColumnName("id");
 
         builder.Property<Guid>("PageId").HasColumnName("page_id"); // the shadow FK configured in PageConfiguration
         // No limit existed in the old app; 32 comfortably covers the closed ELEMENT_TYPES

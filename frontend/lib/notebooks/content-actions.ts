@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import type { User } from "@/db";
 import { requireUser } from "@/lib/auth/session";
-import { DataMovingError } from "@/lib/data/store";
 import { canEdit, notebookAccess } from "@/lib/notebooks/access";
 import { IMAGE_TYPES, UPLOAD_LIMITS, saveSchema, type SaveInput } from "@/lib/notebooks/elements";
 import { writeNotebookChanges } from "@/lib/notebooks/persist";
@@ -39,7 +38,6 @@ export async function saveNotebookContent(input: SaveInput): Promise<Result<obje
 
     return { ok: true };
   } catch (err) {
-    if (err instanceof DataMovingError) return { ok: false, error: err.message };
     console.error("saveNotebookContent failed", err);
     return { ok: false, error: "Could not save your changes." };
   }
@@ -79,8 +77,8 @@ export async function requestAssetUpload(
   let editable: Awaited<ReturnType<typeof editableBy>>;
   try {
     editable = await editableBy(user, notebookId);
-  } catch (err) {
-    return { ok: false, error: err instanceof DataMovingError ? err.message : "Uploads are unavailable right now. Please try again." };
+  } catch {
+    return { ok: false, error: "Uploads are unavailable right now. Please try again." };
   }
   if (!editable) return { ok: false, error: "You don't have permission to edit this notebook." };
   const { ownerId, store } = editable;

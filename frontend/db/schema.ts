@@ -237,83 +237,8 @@ export const taskRuns = pgTable(
 export type TaskRunRow = typeof taskRuns.$inferSelect;
 
 /**
- * A user's own backend on CloudHike.dev, linked with "Connect to CloudHike".
- * The access token (and any Browserbase key) is encrypted at rest; the
- * services' own keys are never stored here, only read from the user's
- * CloudHike project when needed.
- */
-export const backendConnections = pgTable("backend_connections", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull()
-    .unique()
-    .references(() => users.id, { onDelete: "cascade" }),
-  /** Encrypted CloudHike Connect access token. */
-  accessToken: text("access_token").notNull(),
-  /** The CloudHike project created in the user's workspace for this app. */
-  projectId: text("project_id"),
-  projectName: text("project_name"),
-  dashboardUrl: text("dashboard_url"),
-  /** Encrypted Browserbase API key the user added (Browserbase isn't a CloudHike service). */
-  browserbaseApiKey: text("browserbase_api_key"),
-  browserbaseProjectId: text("browserbase_project_id"),
-  /**
-   * Encrypted JSON of the project's .env (DATABASE_URL, S3_*, JOBS_*, AI_*, EMAIL_*),
-   * read from CloudHike when services become ready.
-   */
-  secrets: text("secrets"),
-  /**
-   * Where the user's notebooks live: "platform" (not moved yet), "moving",
-   * "own" (on their CloudHike backend) or "failed" (a move that stopped; data is still on the platform).
-   */
-  dataStatus: text("data_status").notNull().default("platform"),
-  dataError: text("data_error"),
-  /** What the move is doing right now, shown in the dialog ("Copying 12 notebooks…"). */
-  dataProgress: text("data_progress"),
-  dataStatusAt: timestamp("data_status_at", { withTimezone: true }),
-  connectedAt: timestamp("connected_at", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .notNull()
-    .$onUpdate(() => new Date()),
-});
-
-export type BackendConnectionRow = typeof backendConnections.$inferSelect;
-
-/**
- * Platform-side directory of notebooks stored on a user's own backend, so a
- * notebook link (or a shared notebook) can be found from its id alone. Holds
- * no content: only which owner's backend has the notebook.
- */
-export const notebookDirectory = pgTable("notebook_directory", {
-  notebookId: uuid("notebook_id").primaryKey(),
-  ownerId: uuid("owner_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-}, (t) => [index("notebook_directory_owner_idx").on(t.ownerId)]);
-
-/**
- * Who a notebook on a user's own backend is shared with, by email, so
- * "Shared with you" can find it. The share itself (with its role) lives on the owner's backend.
- */
-export const shareDirectory = pgTable(
-  "share_directory",
-  {
-    notebookId: uuid("notebook_id").notNull(),
-    email: text("email").notNull(),
-    ownerId: uuid("owner_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  },
-  (t) => [unique("share_directory_notebook_email_uq").on(t.notebookId, t.email), index("share_directory_email_idx").on(t.email), index("share_directory_owner_idx").on(t.ownerId)],
-);
-
-/**
  * A user's paid plan, mirrored from Stripe by the webhook (lib/billing/service.ts).
- * No row, or a subscription that isn't active, means the Free plan. Always on
- * the platform database: billing never moves to a user's own backend.
+ * No row, or a subscription that isn't active, means the Free plan.
  */
 export const subscriptions = pgTable("subscriptions", {
   userId: uuid("user_id")

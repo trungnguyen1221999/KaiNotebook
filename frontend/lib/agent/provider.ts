@@ -3,7 +3,6 @@ import "server-only";
 import OpenAI from "openai";
 
 import type { AgentModel } from "@/lib/agent/protocol";
-import { userAiEnv } from "@/lib/backend/service";
 
 /**
  * Which AI backend the agent talks to, picked with `AI_PROVIDER` in `.env`:
@@ -70,21 +69,7 @@ export function aiClient(): { client: OpenAI; config: ProviderConfig } | { missi
   return cached;
 }
 
-const ownClients = new Map<string, OpenAI>();
-
-/**
- * The AI client for one user: their own CloudHike AI key when they connected
- * their backend ("Connect to CloudHike"), so usage goes to their credits;
- * otherwise the platform's configured provider.
- */
-export async function aiClientFor(userId: string): Promise<{ client: OpenAI; config: ProviderConfig } | { missing: string }> {
-  const own = await userAiEnv(userId);
-  if (!own) return aiClient();
-  const id = `${own.baseURL}|${own.apiKey}`;
-  let client = ownClients.get(id);
-  if (!client) {
-    client = new OpenAI({ baseURL: own.baseURL, apiKey: own.apiKey });
-    ownClients.set(id, client);
-  }
-  return { client, config: config("cloudhike") };
+/** The AI client for one user: the platform's configured provider. Kept async/per-user for call-site compatibility. */
+export async function aiClientFor(_userId: string): Promise<{ client: OpenAI; config: ProviderConfig } | { missing: string }> {
+  return aiClient();
 }

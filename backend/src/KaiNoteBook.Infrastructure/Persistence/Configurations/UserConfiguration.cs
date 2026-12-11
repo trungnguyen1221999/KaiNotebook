@@ -12,6 +12,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
     {
         builder.ToTable("users");
         builder.HasKey(u => u.Id);
+        builder.Property(u => u.Id).HasColumnName("id");
 
         builder.Property(u => u.AccountType).HasColumnName("account_type").HasConversion<string>().IsRequired();
         builder.Property(u => u.Role).HasColumnName("role").HasConversion<string>().IsRequired();
