@@ -10,4 +10,7 @@ public sealed record NotebookInviteEmail(
     string NotebookTitle,
     string NotebookEmoji,
     ShareRole Role,
-    Guid? InvitedBy);
+    string? InviterName,
+    string? InviterEmail,
+    bool InviteeHasAccount,
+    string? Message);

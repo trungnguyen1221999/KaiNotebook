@@ -18,7 +18,7 @@ public sealed record SaveContentRequest(
     IReadOnlyList<Guid>? DeletedPageIds,
     IReadOnlyList<ElementUpsert>? Upserts,
     IReadOnlyList<Guid>? DeletedElementIds);
-public sealed record InviteByEmailRequest(IReadOnlyList<string> Emails, ShareRole Role);
+public sealed record InviteByEmailRequest(IReadOnlyList<string> Emails, ShareRole Role, bool Notify = true, string? Message = null);
 public sealed record UpdateSharePersonRequest(string Email, ShareRole? NewRole);
 public sealed record SetLinkAccessRequest(LinkAccess Access);
 
@@ -113,7 +113,7 @@ public sealed class NotebooksController : ControllerBase
     {
         var email = User.GetEmail();
         if (email is null) return Forbid(); // a guest has no email of their own, so can't be excluded from the invite list
-        var command = new InviteByEmailCommand(id, User.GetUserId(), email, request.Emails, request.Role);
+        var command = new InviteByEmailCommand(id, User.GetUserId(), email, request.Emails, request.Role, request.Notify, request.Message);
         return ToActionResult(await _sender.Send(command, cancellationToken));
     }
 

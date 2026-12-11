@@ -2,13 +2,12 @@ using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using Microsoft.Extensions.Logging;
 
-namespace KaiNoteBook.Infrastructure.Emailing;
+namespace KaiNoteBook.Infrastructure.ExternalServices.Emailing;
 
 /// <summary>
-/// Placeholder <see cref="IEmailSender"/> that only logs what it would have
-/// sent — lets the app start (and keeps event handlers satisfiable) before a
-/// real provider is wired up. TODO: replace with a real implementation
-/// (the old Next.js app used CloudHike Email, see frontend/lib/email/client.ts).
+/// Fallback <see cref="IEmailSender"/> used when no SendGrid API key is
+/// configured: only logs what it would have sent, so local development works
+/// without a provider.
 /// </summary>
 public sealed class NoOpEmailSender : IEmailSender
 {

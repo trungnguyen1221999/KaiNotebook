@@ -9,6 +9,9 @@ namespace KaiNoteBook.Application.Commands.Notebooks;
 
 public sealed class InviteByEmailCommandHandler : IRequestHandler<InviteByEmailCommand, Result<int>>
 {
+    private const int MaxInvitees = 20;
+    private const int MaxMessageLength = 500;
+
     private readonly IRepository<Notebook> _notebooks;
     private readonly IUnitOfWork _unitOfWork;
 
@@ -26,6 +29,8 @@ public sealed class InviteByEmailCommandHandler : IRequestHandler<InviteByEmailC
 
         var requestingEmail = Email.Create(request.RequestingUserEmail);
         var emails = request.Emails.Select(e => e.Trim().ToLowerInvariant()).Distinct().ToList();
+        if (emails.Count > MaxInvitees) return Result.Failure<int>(NotebookApplicationErrors.TooManyInvitees);
+        if (request.Message?.Trim().Length > MaxMessageLength) return Result.Failure<int>(NotebookApplicationErrors.InviteMessageTooLong);
         var added = 0;
 
         try
@@ -37,7 +42,7 @@ public sealed class InviteByEmailCommandHandler : IRequestHandler<InviteByEmailC
 
                 var existing = notebook.Shares.FirstOrDefault(s => s.Email == email);
                 if (existing is not null) existing.ChangeRole(request.Role);
-                else notebook.InviteByEmail(raw, request.Role, request.RequestingUserId);
+                else notebook.InviteByEmail(raw, request.Role, request.RequestingUserId, request.Notify, request.Message);
                 added++;
             }
         }

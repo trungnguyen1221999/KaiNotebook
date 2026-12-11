@@ -14,4 +14,6 @@ public sealed record InviteByEmailCommand(
     Guid RequestingUserId,
     string RequestingUserEmail,
     IReadOnlyList<string> Emails,
-    ShareRole Role) : IRequest<Result<int>>;
+    ShareRole Role,
+    bool Notify = true,
+    string? Message = null) : IRequest<Result<int>>;

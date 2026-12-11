@@ -26,7 +26,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
-import { getShareSettings, setLinkAccess, shareNotebook, updateSharePerson, type InviteEmailReport } from "@/lib/notebooks/share-actions";
+import { getShareSettings, setLinkAccess, shareNotebook, updateSharePerson } from "@/lib/notebooks/share-actions";
 import { ROLE_LABELS, type LinkAccess, type NotebookRole, type ShareRole, type ShareSettings } from "@/lib/notebooks/sharing";
 import { cn } from "@/lib/utils";
 
@@ -148,7 +148,7 @@ function InviteForm({ notebookId, disabled, onInvited }: { notebookId: string; d
     setMessage("");
     await onInvited();
     const title = result.added === 1 ? `Shared with ${emails[0]}` : `Shared with ${result.added} people`;
-    toast.add({ title, description: inviteDescription(result.email, role), type: result.email?.failed ? "warning" : undefined });
+    toast.add({ title, description: inviteDescription(notify, role) });
   }
 
   const composing = value.trim().length > 0;
@@ -214,12 +214,9 @@ function InviteForm({ notebookId, disabled, onInvited }: { notebookId: string; d
   );
 }
 
-function inviteDescription(email: InviteEmailReport | null, role: ShareRole) {
+function inviteDescription(notify: boolean, role: ShareRole) {
   const access = `They ${role === "edit" ? "can edit" : "can view"} it once signed in with that email.`;
-  if (!email) return access;
-  if (!email.failed) return `${email.sent === 1 ? "We emailed them" : `We emailed ${email.sent} people`} a link. ${access}`;
-  const sent = email.sent ? `Emailed ${email.sent}, but ${email.failed} couldn't be sent` : "The invite email couldn't be sent";
-  return `${sent}${email.error ? `: ${email.error}` : "."} Access is granted, so you can share the link yourself.`;
+  return notify ? `We're emailing them a link. ${access}` : access;
 }
 
 function AccessList({

@@ -51,6 +51,18 @@ public static class AppSettings
         public const string ClientSecret = "Authentication:Google:ClientSecret";
     }
 
+    /// <summary>Keys under the "SendGrid" section.</summary>
+    public static class SendGrid
+    {
+        /// <summary>A real secret — never commit a value for this. Without it, emails are only logged.</summary>
+        public const string ApiKey = "SendGrid:ApiKey";
+
+        /// <summary>The verified sender address emails go out from.</summary>
+        public const string FromEmail = "SendGrid:FromEmail";
+
+        public const string FromName = "SendGrid:FromName";
+    }
+
     /// <summary>Keys under the "Frontend" section.</summary>
     public static class Frontend
     {

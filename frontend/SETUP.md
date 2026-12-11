@@ -166,7 +166,15 @@ Tasks can run every 15 minutes at most. Each run can last up to 5 minutes.
 
 ### Share emails
 
-Enable [CloudHike Email](https://cloudhike.dev/docs/md/email), then set `EMAIL_API_URL` and `EMAIL_API_KEY`. Sharing works without email; invited people just don't get a message.
+Invite emails are sent by the .NET backend through [SendGrid](https://sendgrid.com) when a notebook is shared. Set these in the backend (user secrets or environment variables, e.g. `SendGrid__ApiKey`):
+
+| Setting | Value |
+| --- | --- |
+| `SendGrid:ApiKey` | SendGrid API key with Mail Send permission |
+| `SendGrid:FromEmail` | A sender address verified in SendGrid |
+| `SendGrid:FromName` | Optional display name. Defaults to `Kai NoteBook`. |
+
+Without an API key the backend only logs the emails. Sharing works either way; invited people just don't get a message. `EMAIL_API_URL` and `EMAIL_API_KEY` in this app now only send task-failure notifications.
 
 ### Voice notes
 

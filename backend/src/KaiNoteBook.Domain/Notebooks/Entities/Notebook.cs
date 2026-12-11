@@ -105,7 +105,7 @@ public sealed class Notebook : AuditableEntity
     /// mirrors the `notebook_shares_notebook_email_uq` unique constraint.
     /// The only way to create a NotebookShare — NotebookShare.Create is internal.
     /// </summary>
-    public NotebookShare InviteByEmail(string email, ShareRole role, Guid? invitedBy = null)
+    public NotebookShare InviteByEmail(string email, ShareRole role, Guid? invitedBy = null, bool notifyInvitee = true, string? message = null)
     {
         var validatedEmail = Email.Create(email);
         var share = NotebookShare.Create(Id, validatedEmail, role, invitedBy);
@@ -113,7 +113,8 @@ public sealed class Notebook : AuditableEntity
             throw new DomainException(NotebookErrors.EmailAlreadyInvited(share.Email.Value));
 
         _shares.Add(share);
-        AddDomainEvent(new NotebookShareCreatedEvent(share.Id, Id, Title, Emoji, share.Email, role, invitedBy));
+        AddDomainEvent(new NotebookShareCreatedEvent(
+            share.Id, Id, Title, Emoji, share.Email, role, invitedBy, notifyInvitee, string.IsNullOrWhiteSpace(message) ? null : message.Trim()));
         Touch();
         return share;
     }

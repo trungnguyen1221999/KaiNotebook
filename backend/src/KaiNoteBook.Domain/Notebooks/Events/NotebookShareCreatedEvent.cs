@@ -15,7 +15,9 @@ public sealed record NotebookShareCreatedEvent(
     string NotebookEmoji,
     Email Email,
     ShareRole Role,
-    Guid? InvitedBy) : IDomainEvent
+    Guid? InvitedBy,
+    bool NotifyInvitee,
+    string? Message) : IDomainEvent
 {
     public Guid Id { get; } = Guid.NewGuid();
     public DateTimeOffset OccurredOn { get; } = DateTimeOffset.UtcNow;

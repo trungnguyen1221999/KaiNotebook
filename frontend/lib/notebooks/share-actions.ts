@@ -1,70 +1,52 @@
 "use server";
 
-import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { db as platformDb, notebookShares, notebooks, users, type NotebookRow, type User } from "@/db";
 import { requireUser } from "@/lib/auth/session";
-import type { Store } from "@/lib/data/store";
-import { appUrl, sendEmail, type SendResult } from "@/lib/email/client";
-import { notebookInviteEmail } from "@/lib/email/templates/notebook-invite";
-import { notificationsOf } from "@/lib/settings/preferences";
-import { notebookAccess } from "@/lib/notebooks/access";
+import {
+  BackendApiError,
+  backendApi,
+  fromApiLinkAccess,
+  fromApiShareRole,
+  toApiLinkAccess,
+  toApiShareRole,
+} from "@/lib/notebooks/api";
 import { LINK_ACCESS, SHARE_ROLES, type ShareSettings } from "@/lib/notebooks/sharing";
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 
-/**
- * Only the owner manages who has access. Shares are stored with the notebook;
- * profiles come from the platform's users table.
- */
-async function ownedNotebook(
-  notebookId: string,
-  mode: "read" | "write" = "write",
-): Promise<{ error: string } | { user: User; row: NotebookRow; store: Store }> {
-  const user = await requireUser();
-  const access = await notebookAccess(user, notebookId, mode);
-  if (!access) return { error: "Notebook not found." };
-  if (access.role !== "owner") return { error: "Only the notebook's owner can change who has access." };
-  return { user, row: access.row, store: access.store };
-}
+/** The `ShareSettingsDto` shape returned by the .NET backend's `GET /api/notebooks/{id}/share`. */
+type ShareSettingsApiDto = {
+  linkAccess: string;
+  owner: { email: string | null; name: string | null; avatarUrl: string | null };
+  people: { email: string; role: string; name: string | null; avatarUrl: string | null }[];
+};
 
+const errorOf = (err: unknown, fallback: string) => (err instanceof BackendApiError ? err.message : fallback);
+
+/**
+ * Who has access and the link access setting. The .NET backend owns sharing:
+ * it checks that the caller is the owner, stores the shares and sends the
+ * invite emails.
+ */
 export async function getShareSettings(notebookId: string): Promise<Result<{ settings: ShareSettings }>> {
-  const owned = await ownedNotebook(notebookId, "read");
-  if ("error" in owned) return { ok: false, error: owned.error };
-  const { user, row, store } = owned;
+  await requireUser();
+  if (!z.uuid().safeParse(notebookId).success) return { ok: false, error: "Notebook not found." };
 
   try {
-    const shares = await store.db
-      .select({ email: notebookShares.email, role: notebookShares.role })
-      .from(notebookShares)
-      .where(eq(notebookShares.notebookId, row.id))
-      .orderBy(asc(notebookShares.createdAt));
-
-    const profiles = shares.length
-      ? await platformDb
-          .select({ email: users.email, name: users.name, image: users.image })
-          .from(users)
-          .where(inArray(users.email, shares.map((s) => s.email)))
-      : [];
-    const byEmail = new Map(profiles.map((p) => [p.email, p]));
-
+    const res = await backendApi(`/api/notebooks/${notebookId}/share`);
+    const dto = (await res.json()) as ShareSettingsApiDto;
     return {
       ok: true,
       settings: {
-        linkAccess: (LINK_ACCESS as readonly string[]).includes(row.linkAccess) ? (row.linkAccess as ShareSettings["linkAccess"]) : "restricted",
-        owner: { email: user.email, name: user.name, image: user.image },
-        people: shares.map((s) => ({
-          email: s.email,
-          role: s.role === "edit" ? "edit" : "view",
-          name: byEmail.get(s.email)?.name ?? null,
-          image: byEmail.get(s.email)?.image ?? null,
-        })),
+        linkAccess: fromApiLinkAccess(dto.linkAccess),
+        owner: { email: dto.owner.email ?? "", name: dto.owner.name, image: dto.owner.avatarUrl },
+        people: dto.people.map((p) => ({ email: p.email, role: fromApiShareRole(p.role), name: p.name, image: p.avatarUrl })),
       },
     };
   } catch (err) {
     console.error("getShareSettings failed", err);
-    return { ok: false, error: "Couldn't load sharing settings." };
+    return { ok: false, error: errorOf(err, "Couldn't load sharing settings.") };
   }
 }
 
@@ -78,114 +60,27 @@ const inviteSchema = z.object({
   message: z.string().trim().max(500, "Keep the message under 500 characters.").optional(),
 });
 
-/** How the invite emails went, for the dialog's toast. */
-export type InviteEmailReport = { sent: number; failed: number; error?: string };
-
 /**
  * Gives people access by email. Re-inviting someone updates their role.
- * People who are new to the notebook get an invite email (when `notify`).
+ * The backend emails people who are new to the notebook (when `notify`).
  */
-export async function shareNotebook(
-  input: z.input<typeof inviteSchema>,
-): Promise<Result<{ added: number; email: InviteEmailReport | null }>> {
+export async function shareNotebook(input: z.input<typeof inviteSchema>): Promise<Result<{ added: number }>> {
+  await requireUser();
+
   const parsed = inviteSchema.safeParse({ ...input, emails: input.emails.map((e) => e.trim().toLowerCase()).filter(Boolean) });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the email addresses." };
+  const { notebookId, emails, role, notify, message } = parsed.data;
 
-  const owned = await ownedNotebook(parsed.data.notebookId);
-  if ("error" in owned) return { ok: false, error: owned.error };
-  const { user, row, store } = owned;
-
-  const emails = [...new Set(parsed.data.emails)].filter((e) => e !== user.email.toLowerCase());
-  if (!emails.length) return { ok: false, error: "You already own this notebook." };
-
-  let newcomers: string[];
   try {
-    const existing = await store.db
-      .select({ email: notebookShares.email })
-      .from(notebookShares)
-      .where(and(eq(notebookShares.notebookId, row.id), inArray(notebookShares.email, emails)));
-    const had = new Set(existing.map((e) => e.email));
-    newcomers = emails.filter((e) => !had.has(e));
-
-    await store.db
-      .insert(notebookShares)
-      .values(emails.map((email) => ({ notebookId: row.id, email, role: parsed.data.role, invitedBy: user.id })))
-      .onConflictDoUpdate({
-        target: [notebookShares.notebookId, notebookShares.email],
-        set: { role: parsed.data.role, updatedAt: new Date() },
-      });
+    const res = await backendApi(`/api/notebooks/${notebookId}/share`, {
+      method: "POST",
+      body: JSON.stringify({ emails: [...new Set(emails)], role: toApiShareRole(role), notify, message: notify ? message || null : null }),
+    });
+    return { ok: true, added: (await res.json()) as number };
   } catch (err) {
     console.error("shareNotebook failed", err);
-    return { ok: false, error: "Couldn't share the notebook. Please try again." };
+    return { ok: false, error: errorOf(err, "Couldn't share the notebook. Please try again.") };
   }
-
-  // Access is granted either way; email is best effort.
-  const email = parsed.data.notify && newcomers.length
-    ? await sendInvites({ to: newcomers, inviter: user, row, role: parsed.data.role, message: parsed.data.message, via: store.email })
-    : null;
-  return { ok: true, added: emails.length, email };
-}
-
-/** One email per person (each link is theirs), sent in order to stay inside rate limits. */
-async function sendInvites({
-  to,
-  inviter,
-  row,
-  role,
-  message,
-  via,
-}: {
-  to: string[];
-  inviter: User;
-  row: NotebookRow;
-  role: (typeof SHARE_ROLES)[number];
-  message?: string;
-  /** The owner's own email service, when their backend has one. */
-  via: Store["email"];
-}): Promise<InviteEmailReport> {
-  const accounts = await platformDb
-    .select({ email: users.email, preferences: users.preferences })
-    .from(users)
-    .where(inArray(users.email, to))
-    .catch(() => []);
-  const registered = new Set(accounts.map((u) => u.email));
-  // People with an account can turn share emails off (Settings → Notifications); access is granted either way.
-  const optedOut = new Set(accounts.filter((u) => !notificationsOf(u.preferences).shareInvites).map((u) => u.email));
-  const notebookPath = `/notebooks/${row.id}`;
-  const report: InviteEmailReport = { sent: 0, failed: 0 };
-
-  for (const address of to) {
-    if (optedOut.has(address)) continue;
-    const hasAccount = registered.has(address);
-    const url = hasAccount ? `${appUrl()}${notebookPath}` : `${appUrl()}/sign-up?next=${encodeURIComponent(notebookPath)}`;
-    const mail = notebookInviteEmail({
-      inviterName: inviter.name,
-      inviterEmail: inviter.email,
-      notebookTitle: row.title,
-      notebookEmoji: row.emoji,
-      role,
-      url,
-      message: message || undefined,
-      hasAccount,
-    });
-    const result: SendResult = await sendEmail({
-      to: address,
-      ...mail,
-      fromName: inviter.name ? `${inviter.name} via Kai NoteBook` : "Kai NoteBook",
-      replyTo: inviter.email,
-    }, via);
-    if (result.ok) report.sent++;
-    else {
-      report.failed++;
-      report.error ??= result.error;
-      // No point trying the rest if email isn't set up or we're being throttled.
-      if (result.reason === "not-configured" || result.reason === "rate-limited") {
-        report.failed += to.length - report.sent - report.failed;
-        break;
-      }
-    }
-  }
-  return report;
 }
 
 const personSchema = z.object({
@@ -196,22 +91,21 @@ const personSchema = z.object({
 
 /** Changes an invited person's role, or removes their access. */
 export async function updateSharePerson(input: z.input<typeof personSchema>): Promise<Result<object>> {
+  await requireUser();
+
   const parsed = personSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That change couldn't be read." };
-
-  const owned = await ownedNotebook(parsed.data.notebookId);
-  if ("error" in owned) return { ok: false, error: owned.error };
-  const { store } = owned;
-  const where = and(eq(notebookShares.notebookId, owned.row.id), eq(notebookShares.email, parsed.data.email));
+  const { notebookId, email, role } = parsed.data;
 
   try {
-    if (parsed.data.role === "remove") {
-      await store.db.delete(notebookShares).where(where);
-    } else await store.db.update(notebookShares).set({ role: parsed.data.role }).where(where);
+    await backendApi(`/api/notebooks/${notebookId}/share/people`, {
+      method: "PATCH",
+      body: JSON.stringify({ email, newRole: role === "remove" ? null : toApiShareRole(role) }),
+    });
     return { ok: true };
   } catch (err) {
     console.error("updateSharePerson failed", err);
-    return { ok: false, error: "Couldn't update access. Please try again." };
+    return { ok: false, error: errorOf(err, "Couldn't update access. Please try again.") };
   }
 }
 
@@ -219,21 +113,19 @@ const linkSchema = z.object({ notebookId: z.uuid(), access: z.enum(LINK_ACCESS) 
 
 /** Sets what anyone signed in with the link may do. */
 export async function setLinkAccess(input: z.input<typeof linkSchema>): Promise<Result<object>> {
+  await requireUser();
+
   const parsed = linkSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That setting couldn't be read." };
 
-  const owned = await ownedNotebook(parsed.data.notebookId);
-  if ("error" in owned) return { ok: false, error: owned.error };
-
   try {
-    // Leave updatedAt alone: changing access isn't an edit to the notebook.
-    await owned.store.db
-      .update(notebooks)
-      .set({ linkAccess: parsed.data.access, updatedAt: owned.row.updatedAt })
-      .where(eq(notebooks.id, owned.row.id));
+    await backendApi(`/api/notebooks/${parsed.data.notebookId}/link-access`, {
+      method: "PATCH",
+      body: JSON.stringify({ access: toApiLinkAccess(parsed.data.access) }),
+    });
     return { ok: true };
   } catch (err) {
     console.error("setLinkAccess failed", err);
-    return { ok: false, error: "Couldn't change link access. Please try again." };
+    return { ok: false, error: errorOf(err, "Couldn't change link access. Please try again.") };
   }
 }

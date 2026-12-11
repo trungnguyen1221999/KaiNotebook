@@ -19,12 +19,10 @@ export type Store = {
   /** The file bucket. Throws when storage isn't configured. */
   bucket: () => Bucket;
   jobs: JobsCreds | null;
-  /** Kept for call sites that pass an email service through `Store`; always the platform's. */
-  email: { url: string; key: string } | null;
 };
 
 export function platformStore(ownerId: string): Store {
-  return { db: platformDb, ownerId, bucket: platformBucket, jobs: platformJobs(), email: null };
+  return { db: platformDb, ownerId, bucket: platformBucket, jobs: platformJobs() };
 }
 
 /** The store holding `ownerId`'s data. `mode` is kept for call-site compatibility; it no longer changes anything. */
