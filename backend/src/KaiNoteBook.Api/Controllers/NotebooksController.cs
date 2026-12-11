@@ -1,0 +1,156 @@
+using KaiNoteBook.Api.Authentication;
+using KaiNoteBook.Application.Commands.Notebooks;
+using KaiNoteBook.Application.Common;
+using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Application.Queries.Notebooks;
+using KaiNoteBook.Domain.Common;
+using KaiNoteBook.Domain.Notebooks.ValueObjects;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace KaiNoteBook.Api.Controllers;
+
+public sealed record CreateNotebookRequest(string Title, Template Template, CoverPreset? CoverPreset, string? CoverImageKey);
+public sealed record RenameNotebookRequest(string Title);
+public sealed record SaveContentRequest(
+    IReadOnlyList<PageOrder>? Pages,
+    IReadOnlyList<Guid>? DeletedPageIds,
+    IReadOnlyList<ElementUpsert>? Upserts,
+    IReadOnlyList<Guid>? DeletedElementIds);
+public sealed record InviteByEmailRequest(IReadOnlyList<string> Emails, ShareRole Role);
+public sealed record UpdateSharePersonRequest(string Email, ShareRole? NewRole);
+public sealed record SetLinkAccessRequest(LinkAccess Access);
+
+[Authorize]
+[ApiController]
+[Route("api/notebooks")]
+public sealed class NotebooksController : ControllerBase
+{
+    private readonly ISender _sender;
+
+    public NotebooksController(ISender sender)
+    {
+        _sender = sender;
+    }
+
+    /// <summary>The caller's own notebooks, most recently updated first; <paramref name="search"/> filters by title.</summary>
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<NotebookDto>>> GetNotebooks([FromQuery] string? search, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new GetNotebooksQuery(User.GetUserId(), search), cancellationToken));
+
+    /// <summary>Notebooks someone else invited the caller to by email.</summary>
+    [HttpGet("shared")]
+    public async Task<ActionResult<IReadOnlyList<NotebookWithRoleDto>>> GetSharedNotebooks(CancellationToken cancellationToken)
+    {
+        var email = User.GetEmail();
+        if (email is null) return Ok(Array.Empty<NotebookWithRoleDto>()); // a guest has no email to be shared with
+        return Ok(await _sender.Send(new GetSharedNotebooksQuery(User.GetUserId(), email), cancellationToken));
+    }
+
+    /// <summary>A notebook the caller can open, with their role on it. 404 whether it doesn't exist or they have no access.</summary>
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<NotebookWithRoleDto>> GetNotebook(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new GetNotebookQuery(id, User.GetUserId(), User.GetEmail()), cancellationToken);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<NotebookDto>> CreateNotebook([FromBody] CreateNotebookRequest request, CancellationToken cancellationToken)
+    {
+        var command = new CreateNotebookCommand(User.GetUserId(), request.Title, request.Template, request.CoverPreset, request.CoverImageKey);
+        return ToActionResult(await _sender.Send(command, cancellationToken));
+    }
+
+    [HttpPatch("{id:guid}")]
+    public async Task<ActionResult<NotebookDto>> RenameNotebook(Guid id, [FromBody] RenameNotebookRequest request, CancellationToken cancellationToken)
+    {
+        var command = new RenameNotebookCommand(id, User.GetUserId(), request.Title);
+        return ToActionResult(await _sender.Send(command, cancellationToken));
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> DeleteNotebook(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new DeleteNotebookCommand(id, User.GetUserId()), cancellationToken);
+        return ToActionResult(result);
+    }
+
+    /// <summary>A notebook's pages and elements. 404 whether it doesn't exist or the caller has no access.</summary>
+    [HttpGet("{id:guid}/content")]
+    public async Task<ActionResult<NotebookContentDto>> GetContent(Guid id, CancellationToken cancellationToken)
+    {
+        var content = await _sender.Send(new GetNotebookContentQuery(id, User.GetUserId(), User.GetEmail()), cancellationToken);
+        return content is null ? NotFound() : Ok(content);
+    }
+
+    [HttpPost("{id:guid}/content")]
+    public async Task<IActionResult> SaveContent(Guid id, [FromBody] SaveContentRequest request, CancellationToken cancellationToken)
+    {
+        var command = new SaveNotebookContentCommand(
+            id,
+            User.GetUserId(),
+            User.GetEmail(),
+            request.Pages,
+            request.DeletedPageIds ?? [],
+            request.Upserts ?? [],
+            request.DeletedElementIds ?? []);
+        return ToActionResult(await _sender.Send(command, cancellationToken));
+    }
+
+    /// <summary>Who has access and the link access setting. 404 unless the caller owns the notebook.</summary>
+    [HttpGet("{id:guid}/share")]
+    public async Task<ActionResult<ShareSettingsDto>> GetShareSettings(Guid id, CancellationToken cancellationToken)
+    {
+        var settings = await _sender.Send(new GetShareSettingsQuery(id, User.GetUserId()), cancellationToken);
+        return settings is null ? NotFound() : Ok(settings);
+    }
+
+    /// <summary>Invites people by email (or updates their role, if already invited).</summary>
+    [HttpPost("{id:guid}/share")]
+    public async Task<ActionResult<int>> InviteByEmail(Guid id, [FromBody] InviteByEmailRequest request, CancellationToken cancellationToken)
+    {
+        var email = User.GetEmail();
+        if (email is null) return Forbid(); // a guest has no email of their own, so can't be excluded from the invite list
+        var command = new InviteByEmailCommand(id, User.GetUserId(), email, request.Emails, request.Role);
+        return ToActionResult(await _sender.Send(command, cancellationToken));
+    }
+
+    [HttpPatch("{id:guid}/share/people")]
+    public async Task<IActionResult> UpdateSharePerson(Guid id, [FromBody] UpdateSharePersonRequest request, CancellationToken cancellationToken)
+    {
+        var command = new UpdateSharePersonCommand(id, User.GetUserId(), request.Email, request.NewRole);
+        return ToActionResult(await _sender.Send(command, cancellationToken));
+    }
+
+    [HttpPatch("{id:guid}/link-access")]
+    public async Task<IActionResult> SetLinkAccess(Guid id, [FromBody] SetLinkAccessRequest request, CancellationToken cancellationToken)
+    {
+        var command = new SetLinkAccessCommand(id, User.GetUserId(), request.Access);
+        return ToActionResult(await _sender.Send(command, cancellationToken));
+    }
+
+    /// <summary>Maps a failed <see cref="Result"/> to the right HTTP status: 404 not found, 403 a permission check, else 400.</summary>
+    private ActionResult ToActionResult(Result result)
+    {
+        if (result.IsSuccess) return Ok();
+        return result.Error switch
+        {
+            NotebookApplicationErrors.NotFound => NotFound(result.Error),
+            NotebookApplicationErrors.OwnerOnly or NotebookApplicationErrors.NoEditAccess => Forbid(),
+            _ => BadRequest(result.Error),
+        };
+    }
+
+    private ActionResult<T> ToActionResult<T>(Result<T> result)
+    {
+        if (result.IsSuccess) return Ok(result.Value);
+        return result.Error switch
+        {
+            NotebookApplicationErrors.NotFound => NotFound(result.Error),
+            NotebookApplicationErrors.OwnerOnly or NotebookApplicationErrors.NoEditAccess => Forbid(),
+            _ => BadRequest(result.Error),
+        };
+    }
+}

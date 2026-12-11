@@ -316,6 +316,15 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.Page", b =>
+                {
+                    b.HasOne("KaiNoteBook.Domain.Notebooks.Entities.Notebook", null)
+                        .WithMany()
+                        .HasForeignKey("NotebookId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.Notebook", b =>
                 {
                     b.Navigation("Shares");

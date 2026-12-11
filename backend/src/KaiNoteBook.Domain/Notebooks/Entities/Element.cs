@@ -32,8 +32,9 @@ public sealed class Element : AuditableEntity
 #pragma warning restore CS8618
 
     // internal: only code inside the Domain project may call this — from outside
-    // (Application, Infrastructure), the only way to create an Element is Page.AddElement.
-    internal static Element Create(string type, double x, double y, double width, double height, int zIndex, string dataJson)
+    // (Application, Infrastructure), the only way to add an Element is Page.AddElement.
+    // `id` lets the caller use an id already known on the client (same reasoning as Page.Create).
+    internal static Element Create(string type, double x, double y, double width, double height, int zIndex, string dataJson, Guid? id = null)
     {
         if (string.IsNullOrWhiteSpace(type)) throw new DomainException(NotebookErrors.ElementTypeRequired);
         if (width <= 0 || height <= 0) throw new DomainException(NotebookErrors.ElementSizeInvalid);
@@ -41,7 +42,7 @@ public sealed class Element : AuditableEntity
         var now = DateTimeOffset.UtcNow;
         return new Element
         {
-            Id = Guid.NewGuid(),
+            Id = id ?? Guid.NewGuid(),
             Type = type.Trim(),
             X = x,
             Y = y,

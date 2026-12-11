@@ -78,6 +78,13 @@ public sealed class Notebook : AuditableEntity
         Touch();
     }
 
+    /// <summary>
+    /// Marks the notebook as changed because one of its pages did (saving
+    /// content never touches the Notebook aggregate itself otherwise — see
+    /// Page.cs), so "most recently updated" still reflects content edits.
+    /// </summary>
+    public void NotifyContentChanged() => Touch();
+
     public void SetLinkAccess(LinkAccess access)
     {
         LinkAccess = access;
@@ -88,9 +95,10 @@ public sealed class Notebook : AuditableEntity
     /// The only way to create a Page from outside the Domain project — Page.Create is
     /// internal. The Application layer decides <paramref name="position"/> (it queries
     /// IPageRepository for the notebook's existing pages; Notebook doesn't hold them).
+    /// <paramref name="id"/> lets the caller use an id already known on the client.
     /// </summary>
-    public Page AddPage(int position, Template? template = null) =>
-        Page.Create(Id, position, template ?? DefaultTemplate);
+    public Page AddPage(int position, Template? template = null, Guid? id = null) =>
+        Page.Create(Id, position, template ?? DefaultTemplate, id);
 
     /// <summary>
     /// Invites someone by email. Throws if that email is already invited —

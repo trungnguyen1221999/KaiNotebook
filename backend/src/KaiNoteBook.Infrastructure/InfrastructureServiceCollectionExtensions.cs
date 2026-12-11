@@ -21,7 +21,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IDomainEventDispatcher, MediatRDomainEventDispatcher>();
         services.AddScoped<IEmailSender, NoOpEmailSender>();
         services.AddSingleton<IAdminEmailPolicy, ConfiguredAdminEmailPolicy>();
-        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 
         return services;

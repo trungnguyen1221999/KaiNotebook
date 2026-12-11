@@ -1,5 +1,6 @@
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Application.Specifications.Users;
 using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Users.Entities;
 using KaiNoteBook.Domain.Users.ValueObjects;
@@ -9,18 +10,18 @@ namespace KaiNoteBook.Application.Commands.Users;
 
 public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithGoogleCommand, AuthResult>
 {
-    private readonly IUserRepository _userRepository;
+    private readonly IRepository<User> _users;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAdminEmailPolicy _adminEmailPolicy;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
 
     public SignInWithGoogleCommandHandler(
-        IUserRepository userRepository,
+        IRepository<User> users,
         IUnitOfWork unitOfWork,
         IAdminEmailPolicy adminEmailPolicy,
         IJwtTokenGenerator jwtTokenGenerator)
     {
-        _userRepository = userRepository;
+        _users = users;
         _unitOfWork = unitOfWork;
         _adminEmailPolicy = adminEmailPolicy;
         _jwtTokenGenerator = jwtTokenGenerator;
@@ -29,7 +30,7 @@ public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithG
     public async Task<AuthResult> Handle(SignInWithGoogleCommand request, CancellationToken cancellationToken)
     {
         var email = Email.Create(request.Email);
-        var existing = await _userRepository.FindByGoogleIdAsync(request.GoogleId, cancellationToken);
+        var existing = await _users.FirstOrDefaultAsync(new UserByGoogleIdSpecification(request.GoogleId), cancellationToken);
 
         var user = existing;
         if (user is not null)
@@ -37,7 +38,7 @@ public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithG
             user.UpdateGoogleProfile(request.Name, request.AvatarUrl);
         }
         else if (request.GuestToken is not null
-            && await _userRepository.FindByGuestTokenAsync(request.GuestToken, cancellationToken) is { } guest)
+            && await _users.FirstOrDefaultAsync(new UserByGuestTokenSpecification(request.GuestToken), cancellationToken) is { } guest)
         {
             guest.UpgradeToGoogle(request.GoogleId, email, request.Name, request.AvatarUrl);
             user = guest;
@@ -45,7 +46,7 @@ public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithG
         else
         {
             user = User.CreateFromGoogle(request.GoogleId, email, request.Name, request.AvatarUrl);
-            _userRepository.Add(user);
+            _users.Add(user);
         }
 
         if (user.Role != Role.Admin && _adminEmailPolicy.IsAdminEmail(email))

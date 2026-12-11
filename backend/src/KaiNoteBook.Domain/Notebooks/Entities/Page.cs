@@ -26,14 +26,16 @@ public sealed class Page : AuditableEntity
 
     // internal: only code inside the Domain project may call this — from outside
     // (Application, Infrastructure), the only way to create a Page is Notebook.AddPage.
-    internal static Page Create(Guid notebookId, int position, Template template)
+    // `id` lets the caller use an id already known on the client (e.g. a page
+    // created optimistically in the browser before it's ever synced).
+    internal static Page Create(Guid notebookId, int position, Template template, Guid? id = null)
     {
         if (position < 0) throw new DomainException(NotebookErrors.PagePositionNegative);
 
         var now = DateTimeOffset.UtcNow;
         return new Page
         {
-            Id = Guid.NewGuid(),
+            Id = id ?? Guid.NewGuid(),
             NotebookId = notebookId,
             Position = position,
             Template = template,
@@ -55,9 +57,10 @@ public sealed class Page : AuditableEntity
     }
 
     // The only way to add an Element from outside the Domain project — Element.Create is internal.
-    public Element AddElement(string type, double x, double y, double width, double height, int zIndex, string dataJson)
+    // `id` lets the caller use an id already known on the client (same reasoning as Page.Create).
+    public Element AddElement(string type, double x, double y, double width, double height, int zIndex, string dataJson, Guid? id = null)
     {
-        var element = Element.Create(type, x, y, width, height, zIndex, dataJson);
+        var element = Element.Create(type, x, y, width, height, zIndex, dataJson, id);
         _elements.Add(element);
         Touch();
         return element;

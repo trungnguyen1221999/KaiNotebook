@@ -45,5 +45,14 @@ public sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
             .HasForeignKey(s => s.NotebookId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(n => n.Shares).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // Pages — a separate aggregate (see Page.cs), so Notebook has no in-memory
+        // Pages collection. This relationship exists purely so the database cascades
+        // the delete: deleting a notebook deletes its pages (and, by Page's own
+        // cascade, their elements) without the Application layer loading any of them.
+        builder.HasMany<Page>()
+            .WithOne()
+            .HasForeignKey(p => p.NotebookId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
