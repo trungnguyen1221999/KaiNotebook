@@ -1,14 +1,13 @@
 using System.Text.RegularExpressions;
-using KaiNoteBook.Domain.Common;
-using KaiNoteBook.Domain.Notebooks.Errors;
 
-namespace KaiNoteBook.Domain.Notebooks.ValueObjects;
+namespace KaiNoteBook.Domain.Common;
 
 /// <summary>
 /// A validated, normalized email address — trimmed and lower-cased, so two
 /// addresses that only differ by case or whitespace compare equal. Used
 /// instead of a raw string wherever an email enters the domain (e.g. a
-/// notebook share's invitee), so an invalid address can never be stored.
+/// notebook share's invitee, a user's account), so an invalid address can
+/// never be stored. Shared across bounded contexts, so it lives in Common.
 /// </summary>
 public sealed partial record Email
 {
@@ -20,7 +19,7 @@ public sealed partial record Email
     public static Email Create(string value)
     {
         var normalized = (value ?? string.Empty).Trim().ToLowerInvariant();
-        if (!Pattern().IsMatch(normalized)) throw new DomainException(NotebookErrors.EmailInvalid(value ?? string.Empty));
+        if (!Pattern().IsMatch(normalized)) throw new DomainException(CommonErrors.EmailInvalid(value ?? string.Empty));
         return new Email(normalized);
     }
 

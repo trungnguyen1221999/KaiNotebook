@@ -12,6 +12,5 @@ public static class NotebookErrors
     public const string ElementSizeInvalid = "An element needs a positive width and height.";
     public const string CoverImageKeyRequired = "A custom cover image needs a key.";
 
-    public static string EmailInvalid(string email) => $"\"{email}\" is not a valid email address.";
     public static string EmailAlreadyInvited(string email) => $"{email} is already invited to this notebook.";
 }

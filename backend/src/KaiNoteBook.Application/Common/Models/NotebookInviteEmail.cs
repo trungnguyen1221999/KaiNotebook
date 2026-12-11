@@ -1,3 +1,4 @@
+using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
 
 namespace KaiNoteBook.Application.Common.Models;

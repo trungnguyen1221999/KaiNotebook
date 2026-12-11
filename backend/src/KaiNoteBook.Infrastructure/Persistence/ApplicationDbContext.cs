@@ -1,11 +1,12 @@
 using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Users.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace KaiNoteBook.Infrastructure.Persistence;
 
 /// <summary>
-/// EF Core gateway to the database. Only exposes the two aggregate roots
-/// (<see cref="Notebook"/>, <see cref="Page"/>) — <see cref="NotebookShare"/>
+/// EF Core gateway to the database. Only exposes the aggregate roots
+/// (<see cref="Notebook"/>, <see cref="Page"/>, <see cref="User"/>) — <see cref="NotebookShare"/>
 /// and <see cref="Element"/> are reached through them, never queried directly.
 /// See Persistence/Configurations/ for the Fluent API mapping of each entity.
 /// </summary>
@@ -17,6 +18,7 @@ public sealed class ApplicationDbContext : DbContext
 
     public DbSet<Notebook> Notebooks => Set<Notebook>();
     public DbSet<Page> Pages => Set<Page>();
+    public DbSet<User> Users => Set<User>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

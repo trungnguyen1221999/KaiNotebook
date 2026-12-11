@@ -1,3 +1,4 @@
+using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,8 @@ public sealed class NotebookShareConfiguration : IEntityTypeConfiguration<Notebo
     {
         builder.ToTable("notebook_shares");
         builder.HasKey(s => s.Id);
+
+        builder.Property(s => s.NotebookId).HasColumnName("notebook_id").IsRequired();
 
         // Email has no Id either — stored as a single plain string column via a value converter.
         // 254 is RFC 5321's max email address length; mirrors the .max(254) validation
