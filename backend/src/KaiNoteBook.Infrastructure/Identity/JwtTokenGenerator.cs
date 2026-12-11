@@ -31,6 +31,7 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
         };
         if (user.Email is not null) claims.Add(new Claim(JwtRegisteredClaimNames.Email, user.Email.Value));
         if (user.Name is not null) claims.Add(new Claim(JwtRegisteredClaimNames.Name, user.Name));
+        if (user.AvatarUrl is not null) claims.Add(new Claim("picture", user.AvatarUrl));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
