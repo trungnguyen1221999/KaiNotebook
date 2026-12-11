@@ -2,7 +2,6 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { Logo } from "@/components/auth/logo";
-import { InstallButton } from "@/components/pwa/install-button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 
@@ -16,7 +15,7 @@ const LINKS = [
 // Sign-in isn't required: every visitor can open the dashboard straight away as a guest.
 export function LandingNav() {
   return (
-    <header className="sticky top-0 z-50 border-b border-transparent bg-background/70 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-50 border-b border-transparent bg-background/70 backdrop-blur-xl supports-backdrop-filter:bg-background/60">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
         <Link href="/" aria-label="Kai NoteBook home" className="shrink-0">
           <Logo />
@@ -36,7 +35,6 @@ export function LandingNav() {
 
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
-          <InstallButton />
           <Button nativeButton={false} variant="ghost" render={<Link href="/sign-in" />} className="h-9 rounded-lg px-3 sm:px-3.5">
             Sign in
           </Button>

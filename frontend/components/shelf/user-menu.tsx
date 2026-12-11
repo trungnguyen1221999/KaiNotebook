@@ -1,12 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Download, LogOut, Settings, Sparkles } from "lucide-react";
+import { CreditCard, LogOut, Settings, Sparkles } from "lucide-react";
 
 import { signOutAction } from "@/app/(auth)/actions";
-import { IosInstallDialog } from "@/components/pwa/ios-install-dialog";
-import { promptInstall, useInstallMode } from "@/components/pwa/use-install";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -37,8 +35,6 @@ function initials(name: string | null, email: string) {
 export function UserMenu({ name, email, image, plan }: UserMenuProps) {
   const router = useRouter();
   const [signingOut, startSignOut] = useTransition();
-  const installMode = useInstallMode();
-  const [iosInstallOpen, setIosInstallOpen] = useState(false);
   const links = [
     { label: "Settings", icon: Settings, href: "/dashboard/settings/profile" },
     { label: "Billing", icon: CreditCard, href: "/dashboard/settings/billing" },
@@ -46,7 +42,6 @@ export function UserMenu({ name, email, image, plan }: UserMenuProps) {
   ];
 
   return (
-    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Open account menu"
@@ -90,15 +85,6 @@ export function UserMenu({ name, email, image, plan }: UserMenuProps) {
               {label}
             </DropdownMenuItem>
           ))}
-          {installMode && (
-            <DropdownMenuItem
-              className="py-1.5"
-              onClick={() => (installMode === "ios" ? setIosInstallOpen(true) : void promptInstall())}
-            >
-              <Download />
-              Install app
-            </DropdownMenuItem>
-          )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -112,7 +98,5 @@ export function UserMenu({ name, email, image, plan }: UserMenuProps) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    <IosInstallDialog open={iosInstallOpen} onOpenChange={setIosInstallOpen} />
-    </>
   );
 }

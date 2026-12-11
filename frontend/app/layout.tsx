@@ -1,6 +1,4 @@
 import "./globals.css";
-import { CAPTURE_INSTALL_PROMPT } from "@/components/pwa/capture-script";
-import { PwaSetup } from "@/components/pwa/pwa-setup";
 import { ThemeProvider } from "@/components/theme-provider";
 import type { Metadata } from "next";
 import { Caveat, Geist, Geist_Mono, Lora, Patrick_Hand } from "next/font/google";
@@ -17,7 +15,6 @@ export const metadata: Metadata = {
   title: "Kai NoteBook",
   description: "AI-powered notebooks for notes, research and ideas.",
   applicationName: "Kai NoteBook",
-  appleWebApp: { capable: true, title: "Notebook", statusBarStyle: "default" },
 };
 
 export default function RootLayout({
@@ -28,9 +25,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`${sans.variable} ${mono.variable} ${hand.variable} ${print.variable} ${serif.variable}`}>
       <body className="antialiased">
-        <script dangerouslySetInnerHTML={{ __html: CAPTURE_INSTALL_PROMPT }} />
         <ThemeProvider>
-          <PwaSetup />
           {children}
         </ThemeProvider>
       </body>

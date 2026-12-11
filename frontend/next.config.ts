@@ -6,10 +6,6 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["*.trycloudflare.com"],
   // The agent's cloud browser connects over CDP with Playwright, which must not be bundled.
   serverExternalPackages: ["playwright-core"],
-  // The service worker must never be stale, or installed apps would miss updates.
-  headers: async () => [
-    { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
-  ],
   // Lets the agent panel label its models after the server's AI provider.
   env: { NEXT_PUBLIC_AI_PROVIDER: process.env.AI_PROVIDER?.trim().toLowerCase() || "gemini" },
   // The agent reads its Markdown skill files at runtime; ship them with the route.
