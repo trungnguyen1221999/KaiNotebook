@@ -52,6 +52,19 @@ Sign-in (Google + guest) is handled by the KaiNoteBook .NET backend, not by this
 
 The backend's Google OAuth callback redirects back here at `http://localhost:3000/auth/callback`.
 
+The backend's local HTTPS certificate is self-signed. The browser trusts it once you run
+`dotnet dev-certs https --trust` (see `backend/README`), but this app's own server code
+(server actions/components calling the backend with `fetch`) runs in Node, which doesn't
+trust it the same way. Export the certificate once per machine and point Node at it:
+
+```bash
+dotnet dev-certs https --export-path frontend/certs/localhost-dev.pem --format Pem
+```
+
+`NODE_EXTRA_CA_CERTS=./certs/localhost-dev.pem` in `.env.example` already points to it —
+without this, notebook actions (and anything else this app calls the backend for
+server-side) fail with `TypeError: fetch failed` even though the backend itself is up.
+
 ### File storage
 
 Copy these from CloudHike Storage.

@@ -27,6 +27,9 @@ yarn-error.log*
 .env.test.local
 .env.production.local
 
+# per-machine dev HTTPS cert (so Node's fetch trusts the .NET backend's self-signed cert in dev)
+certs/
+
 # vercel
 .vercel
 

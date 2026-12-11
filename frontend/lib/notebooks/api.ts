@@ -1,0 +1,125 @@
+import "server-only";
+
+import { backendUrl } from "@/lib/auth/constants";
+import { getSessionToken } from "@/lib/auth/session";
+import { isCover, type NotebookCover } from "@/lib/notebooks/covers";
+import { isLinkAccess, isShareRole, type LinkAccess, type NotebookRole, type ShareRole } from "@/lib/notebooks/sharing";
+import { isTemplate, type PageTemplate } from "@/lib/notebooks/templates";
+
+/**
+ * The .NET backend's notebook enums are C# PascalCase member names
+ * ("ContentPlan", "Indigo", "View"); this app's own catalogs use kebab-case/lowercase
+ * keys ("content-plan", "indigo", "view") for UI labels, icons, etc. These convert
+ * between the two at the API boundary so neither side needs to change.
+ */
+const toPascalCase = (kebab: string) => kebab.split("-").map((s) => s[0]!.toUpperCase() + s.slice(1)).join("");
+const fromPascalCase = (pascal: string) => pascal.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+
+export const toApiTemplate = (template: PageTemplate): string => toPascalCase(template);
+export const fromApiTemplate = (value: string): PageTemplate => {
+  const key = fromPascalCase(value);
+  return isTemplate(key) ? key : "blank";
+};
+
+export const toApiCover = (cover: NotebookCover): string => toPascalCase(cover);
+export const fromApiCover = (value: string): NotebookCover => {
+  const key = fromPascalCase(value);
+  return isCover(key) ? key : "indigo";
+};
+
+export const toApiShareRole = (role: ShareRole): string => toPascalCase(role);
+export const fromApiShareRole = (value: string): ShareRole => {
+  const key = fromPascalCase(value);
+  return isShareRole(key) ? key : "view";
+};
+
+export const toApiLinkAccess = (access: LinkAccess): string => toPascalCase(access);
+export const fromApiLinkAccess = (value: string): LinkAccess => {
+  const key = fromPascalCase(value);
+  return isLinkAccess(key) ? key : "restricted";
+};
+
+/** The signed-in user's access to a notebook, as the backend's `NotebookRole` enum names it. */
+export const fromApiRole = (value: string): NotebookRole => {
+  const key = fromPascalCase(value);
+  return key === "owner" || key === "edit" || key === "view" ? key : "view";
+};
+
+/** The `NotebookDto` shape returned by the .NET backend's `/api/notebooks` endpoints. */
+export type NotebookApiDto = {
+  id: string;
+  title: string;
+  emoji: string;
+  cover: { preset: string; customImageKey: string | null };
+  template: string;
+  linkAccess: string;
+  updatedAt: string;
+};
+
+/** The `PageDto`/`ElementDto`/`NotebookContentDto` shapes returned by `GET /api/notebooks/{id}/content`. */
+export type PageApiDto = { id: string; position: number; template: string };
+export type ElementApiDto = {
+  id: string;
+  pageId: string;
+  type: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  dataJson: string;
+};
+export type NotebookContentApiDto = { pages: PageApiDto[]; elements: ElementApiDto[] };
+
+/** The body of a failed backend response: a bare JSON string (`Result.Error`), or empty for a 403/204. */
+async function backendErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const text = await res.text();
+    if (!text) return fallback;
+    const parsed = JSON.parse(text);
+    return typeof parsed === "string" ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export class BackendApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Calls the .NET backend with the signed-in user's JWT attached. Throws
+ * `BackendApiError` with a message safe to show the user on a non-2xx response.
+ */
+export async function backendApi(path: string, init?: RequestInit): Promise<Response> {
+  const token = await getSessionToken();
+  const headers = new Headers(init?.headers);
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  if (init?.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+
+  const res = await fetch(backendUrl(path), { ...init, headers, cache: "no-store" });
+  if (!res.ok) {
+    const fallback =
+      res.status === 404
+        ? "Notebook not found."
+        : res.status === 403
+          ? "You don't have permission to do that."
+          : "Something went wrong. Please try again.";
+    throw new BackendApiError(await backendErrorMessage(res, fallback), res.status);
+  }
+  return res;
+}
+
+/** Like `backendApi`, but a 404 (or any other failure) resolves to `null` instead of throwing — for reads where "not found" is a normal outcome. */
+export async function backendApiOrNull(path: string, init?: RequestInit): Promise<Response | null> {
+  try {
+    return await backendApi(path, init);
+  } catch {
+    return null;
+  }
+}

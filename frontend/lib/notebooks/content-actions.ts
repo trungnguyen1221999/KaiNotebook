@@ -3,43 +3,58 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import type { User } from "@/db";
 import { requireUser } from "@/lib/auth/session";
 import { canEdit, notebookAccess } from "@/lib/notebooks/access";
+import { BackendApiError, backendApi, toApiTemplate } from "@/lib/notebooks/api";
 import { IMAGE_TYPES, UPLOAD_LIMITS, saveSchema, type SaveInput } from "@/lib/notebooks/elements";
-import { writeNotebookChanges } from "@/lib/notebooks/persist";
+import type { PageTemplate } from "@/lib/notebooks/templates";
 import { presignUpload } from "@/lib/storage/s3";
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** The notebook's owner and store when `user` may edit it (its owner or an editor), else null. */
-async function editableBy(user: User, notebookId: string) {
+async function editableBy(user: { id: string; email: string | null }, notebookId: string) {
   const access = await notebookAccess(user, notebookId, "write");
   return access && canEdit(access.role) ? { ownerId: access.row.userId, store: access.store } : null;
 }
 
 /**
  * Applies a batch of workspace changes: the page order (when it changed),
- * deleted pages, and changed or deleted elements. Runs in one transaction so a
- * reload never sees half a save.
+ * deleted pages, and changed or deleted elements. The .NET backend applies it
+ * in one transaction (and checks the caller's edit access) so a reload never
+ * sees half a save.
  */
 export async function saveNotebookContent(input: SaveInput): Promise<Result<object>> {
-  const user = await requireUser();
+  await requireUser();
 
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Some changes could not be read. Reload and try again." };
-  const { notebookId } = parsed.data;
+  const { notebookId, pages, deletedPageIds, upserts, deletedElementIds } = parsed.data;
 
   try {
-    const editable = await editableBy(user, notebookId);
-    if (!editable) return { ok: false, error: "You don't have permission to edit this notebook." };
-
-    await writeNotebookChanges(editable.store, parsed.data);
-
+    await backendApi(`/api/notebooks/${notebookId}/content`, {
+      method: "POST",
+      body: JSON.stringify({
+        pages: pages?.map((p, i) => ({ id: p.id, position: i, template: toApiTemplate(p.template as PageTemplate) })),
+        deletedPageIds,
+        upserts: upserts.map((el) => ({
+          id: el.id,
+          pageId: el.pageId,
+          type: el.type,
+          x: el.x,
+          y: el.y,
+          width: el.w,
+          height: el.h,
+          zIndex: el.z,
+          dataJson: JSON.stringify(el.data),
+        })),
+        deletedElementIds,
+      }),
+    });
     return { ok: true };
   } catch (err) {
     console.error("saveNotebookContent failed", err);
-    return { ok: false, error: "Could not save your changes." };
+    return { ok: false, error: err instanceof BackendApiError ? err.message : "Could not save your changes." };
   }
 }
 

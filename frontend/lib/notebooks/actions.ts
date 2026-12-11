@@ -2,16 +2,12 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { notebooks } from "@/db";
 import { requireUser } from "@/lib/auth/session";
-import type { LimitKind } from "@/lib/billing/plans";
-import { LimitError } from "@/lib/billing/service";
 import { storeFor } from "@/lib/data/store";
 import { COVER_KEYS, COVER_UPLOAD, isCoverUploadType, type NotebookCover } from "@/lib/notebooks/covers";
-import { insertNotebook } from "@/lib/notebooks/persist";
+import { BackendApiError, backendApi, toApiCover, toApiTemplate, type NotebookApiDto } from "@/lib/notebooks/api";
 import { TEMPLATE_KEYS, type PageTemplate } from "@/lib/notebooks/templates";
 import { deleteObject, headObject, presignUpload } from "@/lib/storage/s3";
 
@@ -70,7 +66,7 @@ export type CreateNotebookInput = z.input<typeof createNotebookSchema>;
 /** Step 2: saves the notebook. A custom cover must already be uploaded via `requestCoverUpload`. */
 export async function createNotebook(
   input: CreateNotebookInput,
-): Promise<{ ok: true; id: string } | { ok: false; error: string; limit?: LimitKind }> {
+): Promise<{ ok: true; id: string } | { ok: false; error: string; limit?: never }> {
   const user = await requireUser();
 
   const parsed = createNotebookSchema.safeParse(input);
@@ -80,29 +76,24 @@ export async function createNotebook(
   const { title, cover, template } = parsed.data;
   const coverImageKey = parsed.data.coverImageKey || null;
 
-  let store: Awaited<ReturnType<typeof storeFor>>;
-  try {
-    store = await storeFor(user.id, "write");
-  } catch (err) {
-    console.error("createNotebook: no store", err);
-    return { ok: false, error: "Could not create the notebook. Please try again." };
-  }
-
   if (coverImageKey) {
     // Only accept keys this server issued to this user, and confirm the upload landed intact.
+    // Cover uploads still go straight to the platform's storage bucket (lib/storage/s3.ts) —
+    // the .NET backend doesn't manage file storage yet, only the notebooks table itself.
     const pattern = new RegExp(`^${coverPrefix(user.id)}[0-9a-f-]{36}\\.(jpg|png|webp|avif)$`);
     if (!pattern.test(coverImageKey)) {
       return { ok: false, error: "That cover image is not valid. Please upload it again." };
     }
     try {
-      const object = await headObject(store.bucket(), coverImageKey);
+      const bucket = (await storeFor(user.id)).bucket();
+      const object = await headObject(bucket, coverImageKey);
       if (!object) {
         return { ok: false, error: "The cover image did not finish uploading. Please try again." };
       }
       if (object.size > COVER_UPLOAD.maxBytes || !isCoverUploadType(object.contentType)) {
         await Promise.resolve()
-      .then(() => deleteObject(store.bucket(), coverImageKey))
-      .catch(() => {});
+          .then(() => deleteObject(bucket, coverImageKey))
+          .catch(() => {});
         return { ok: false, error: "Cover images must be a JPG, PNG, WebP or AVIF of 5 MB or less." };
       }
     } catch (err) {
@@ -112,19 +103,25 @@ export async function createNotebook(
   }
 
   try {
-    const row = await insertNotebook(store, {
-      title,
-      cover: cover as NotebookCover,
-      coverImageKey,
-      template: template as PageTemplate,
+    const res = await backendApi("/api/notebooks", {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        template: toApiTemplate(template as PageTemplate),
+        coverPreset: toApiCover(cover as NotebookCover),
+        coverImageKey,
+      }),
     });
+    const dto = (await res.json()) as NotebookApiDto;
 
     revalidatePath("/dashboard");
-    return { ok: true, id: row.id };
+    return { ok: true, id: dto.id };
   } catch (err) {
-    if (err instanceof LimitError) return { ok: false, error: err.message, limit: err.kind };
+    // NOTE: the backend doesn't enforce a per-plan notebook limit yet (billing hasn't
+    // been migrated there), so `limit` is never set — the dialog's upgrade prompt is
+    // effectively dormant until that happens.
     console.error("createNotebook failed", err);
-    return { ok: false, error: "Could not create the notebook. Please try again." };
+    return { ok: false, error: err instanceof BackendApiError ? err.message : "Could not create the notebook. Please try again." };
   }
 }
 
@@ -134,7 +131,7 @@ const titleSchema = createNotebookSchema.shape.title;
 
 /** Renames one of the current user's notebooks. */
 export async function renameNotebook(id: string, title: string): Promise<Result<{ title: string }>> {
-  const user = await requireUser();
+  await requireUser();
 
   const parsedId = notebookId.safeParse(id);
   const parsedTitle = titleSchema.safeParse(title);
@@ -144,19 +141,17 @@ export async function renameNotebook(id: string, title: string): Promise<Result<
   }
 
   try {
-    const { db } = await storeFor(user.id, "write");
-    const [row] = await db
-      .update(notebooks)
-      .set({ title: parsedTitle.data })
-      .where(and(eq(notebooks.id, parsedId.data), eq(notebooks.userId, user.id)))
-      .returning({ title: notebooks.title });
-    if (!row) return { ok: false, error: "Notebook not found." };
+    const res = await backendApi(`/api/notebooks/${parsedId.data}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title: parsedTitle.data }),
+    });
+    const dto = (await res.json()) as NotebookApiDto;
 
     revalidatePath("/dashboard");
-    return { ok: true, title: row.title };
+    return { ok: true, title: dto.title };
   } catch (err) {
     console.error("renameNotebook failed", err);
-    return { ok: false, error: "Could not rename the notebook. Please try again." };
+    return { ok: false, error: err instanceof BackendApiError ? err.message : "Could not rename the notebook. Please try again." };
   }
 }
 
@@ -167,25 +162,24 @@ export async function deleteNotebook(id: string): Promise<Result<object>> {
   const parsedId = notebookId.safeParse(id);
   if (!parsedId.success) return { ok: false, error: "Notebook not found." };
 
-  let coverImageKey: string | null;
-  let store: Awaited<ReturnType<typeof storeFor>>;
+  let coverImageKey: string | null = null;
   try {
-    store = await storeFor(user.id, "write");
-    const [row] = await store.db
-      .delete(notebooks)
-      .where(and(eq(notebooks.id, parsedId.data), eq(notebooks.userId, user.id)))
-      .returning({ coverImageKey: notebooks.coverImageKey });
-    if (!row) return { ok: false, error: "Notebook not found." };
-    coverImageKey = row.coverImageKey;
+    // Fetched first since the delete endpoint doesn't echo back what it removed.
+    const existing = await backendApi(`/api/notebooks/${parsedId.data}`);
+    const { notebook } = (await existing.json()) as { notebook: NotebookApiDto };
+    coverImageKey = notebook.cover.customImageKey;
+
+    await backendApi(`/api/notebooks/${parsedId.data}`, { method: "DELETE" });
   } catch (err) {
     console.error("deleteNotebook failed", err);
-    return { ok: false, error: "Could not delete the notebook. Please try again." };
+    return { ok: false, error: err instanceof BackendApiError ? err.message : "Could not delete the notebook. Please try again." };
   }
 
   // The notebook is gone either way; a leftover image is only wasted space, so don't fail on it.
   if (coverImageKey) {
+    const bucket = (await storeFor(user.id)).bucket();
     await Promise.resolve()
-      .then(() => deleteObject(store.bucket(), coverImageKey))
+      .then(() => deleteObject(bucket, coverImageKey))
       .catch((err) => console.error("Could not delete cover image", err));
   }
 

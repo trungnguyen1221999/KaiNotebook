@@ -1,12 +1,12 @@
 import "server-only";
 
-import { and, asc, desc, eq, ilike, inArray } from "drizzle-orm";
+import { and, desc, eq, ilike } from "drizzle-orm";
 
-import { notebookShares, notebooks, pageElements, pages, type NotebookRow, type User } from "@/db";
+import { notebookShares, notebooks, type NotebookRow } from "@/db";
 import { platformStore, storeFor, type Store } from "@/lib/data/store";
-import { notebookAccess } from "@/lib/notebooks/access";
+import { backendApi, backendApiOrNull, fromApiRole, fromApiTemplate, type NotebookApiDto, type NotebookContentApiDto } from "@/lib/notebooks/api";
 import type { NotebookRole } from "@/lib/notebooks/sharing";
-import { ELEMENT_TYPES, type NotebookDoc, type PageElement } from "@/lib/notebooks/elements";
+import type { NotebookDoc, PageElement } from "@/lib/notebooks/elements";
 import { presignDownload } from "@/lib/storage/s3";
 import { isCover, type NotebookCover } from "@/lib/notebooks/covers";
 import { isTemplate, type PageTemplate } from "@/lib/notebooks/templates";
@@ -43,23 +43,31 @@ export async function getNotebooks(userId: string, query?: string): Promise<Note
   return Promise.all(rows.map((row) => toNotebook(store, row)));
 }
 
+export type AccessibleNotebook = { id: string; title: string; emoji: string; template: PageTemplate; role: NotebookRole };
+
 /**
  * A notebook the user can open, as its owner or through sharing, with their
- * role and the store that holds it (server only: never pass `store` to the client).
- * Null if it doesn't exist or they have no access.
+ * role — from the .NET backend, which already checked their access. Null if
+ * it doesn't exist or they have no access.
  */
-export async function getAccessibleNotebook(
-  user: Pick<User, "id" | "email">,
-  id: string,
-): Promise<(Notebook & { role: NotebookRole; store: Store }) | null> {
-  const access = await notebookAccess(user, id);
-  return access ? { ...(await toNotebook(access.store, access.row)), role: access.role, store: access.store } : null;
+export async function getAccessibleNotebook(id: string): Promise<AccessibleNotebook | null> {
+  const res = await backendApiOrNull(`/api/notebooks/${id}`);
+  if (!res) return null;
+  const data = (await res.json()) as { notebook: NotebookApiDto; role: string };
+  return {
+    id: data.notebook.id,
+    title: data.notebook.title,
+    emoji: data.notebook.emoji,
+    template: fromApiTemplate(data.notebook.template),
+    role: fromApiRole(data.role),
+  };
 }
 
 type Shared = Notebook & { role: NotebookRole };
 
-/** Notebooks other people invited the user to by email, most recently updated first. */
-export async function getSharedNotebooks(user: Pick<User, "id" | "email">): Promise<Shared[]> {
+/** Notebooks other people invited the user to by email, most recently updated first. A guest has no email, so never any. */
+export async function getSharedNotebooks(user: { id: string; email: string | null }): Promise<Shared[]> {
+  if (!user.email) return [];
   const email = user.email.trim().toLowerCase();
   const store = platformStore(user.id);
   const rows = await store.db
@@ -96,42 +104,28 @@ async function toNotebook(store: Store, row: NotebookRow): Promise<Notebook> {
   };
 }
 
-/**
- * The pages and elements of a notebook the caller has already verified the
- * user may open, from the store that holds it. A notebook without pages (made
- * before pages were stored) gets its first page here.
- */
-export async function getNotebookContent(store: Store, notebookId: string, template: PageTemplate): Promise<NotebookDoc> {
-  const { db } = store;
-  let pageRows = await db
-    .select({ id: pages.id, template: pages.template })
-    .from(pages)
-    .where(eq(pages.notebookId, notebookId))
-    .orderBy(asc(pages.position), asc(pages.createdAt));
+/** A notebook's pages and elements, read from the .NET backend (which already checked the caller's access). */
+export async function getNotebookContent(notebookId: string): Promise<NotebookDoc> {
+  const res = await backendApi(`/api/notebooks/${notebookId}/content`);
+  const data = (await res.json()) as NotebookContentApiDto;
 
-  if (pageRows.length === 0) {
-    pageRows = await db
-      .insert(pages)
-      .values({ notebookId, position: 0, template })
-      .returning({ id: pages.id, template: pages.template });
-  }
-
-  const elementRows = await db
-    .select()
-    .from(pageElements)
-    .where(
-      inArray(
-        pageElements.pageId,
-        pageRows.map((p) => p.id),
-      ),
-    )
-    .orderBy(asc(pageElements.z));
-
-  const types = new Set<string>(ELEMENT_TYPES);
   return {
-    pages: pageRows.map((p) => ({ id: p.id, template: isTemplate(p.template) ? p.template : "blank" })),
-    elements: elementRows
-      .filter((r) => types.has(r.type))
-      .map((r) => ({ id: r.id, pageId: r.pageId, type: r.type, x: r.x, y: r.y, w: r.w, h: r.h, z: r.z, data: r.data }) as PageElement),
+    pages: [...data.pages]
+      .sort((a, b) => a.position - b.position)
+      .map((p) => ({ id: p.id, template: fromApiTemplate(p.template) })),
+    elements: data.elements.map(
+      (e) =>
+        ({
+          id: e.id,
+          pageId: e.pageId,
+          type: e.type,
+          x: e.x,
+          y: e.y,
+          w: e.width,
+          h: e.height,
+          z: e.zIndex,
+          data: JSON.parse(e.dataJson),
+        }) as PageElement,
+    ),
   };
 }

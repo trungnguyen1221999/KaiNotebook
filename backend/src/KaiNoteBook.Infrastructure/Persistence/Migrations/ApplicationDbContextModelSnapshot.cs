@@ -297,7 +297,7 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
 
                             b1.HasKey("NotebookId");
 
-                            b1.ToTable("notebooks");
+                            b1.ToTable("notebooks", (string)null);
 
                             b1.WithOwner()
                                 .HasForeignKey("NotebookId");

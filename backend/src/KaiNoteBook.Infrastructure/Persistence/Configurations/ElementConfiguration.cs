@@ -15,7 +15,12 @@ public sealed class ElementConfiguration : IEntityTypeConfiguration<Element>
     {
         builder.ToTable("page_elements");
         builder.HasKey(e => e.Id);
-        builder.Property(e => e.Id).HasColumnName("id");
+        // The Domain always assigns Id itself (Page.AddElement/Element.Create) —
+        // never the database — so EF must not treat a pre-set, non-default id as
+        // "this might already exist": without this, a brand new Element reached only
+        // via Page.Elements (never through a repository's own Add) gets an UPDATE
+        // instead of an INSERT and fails with a concurrency exception.
+        builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
 
         builder.Property<Guid>("PageId").HasColumnName("page_id"); // the shadow FK configured in PageConfiguration
         // No limit existed in the old app; 32 comfortably covers the closed ELEMENT_TYPES

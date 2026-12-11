@@ -11,18 +11,18 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ page?: s
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const user = await requireUser(`/notebooks/${id}`);
-  const notebook = await getAccessibleNotebook(user, id);
+  await requireUser(`/notebooks/${id}`);
+  const notebook = await getAccessibleNotebook(id);
   return { title: notebook ? `${notebook.title} · Kai NoteBook` : "Notebook not found" };
 }
 
 export default async function NotebookPage({ params, searchParams }: Props) {
   const [{ id }, { page }] = await Promise.all([params, searchParams]);
   const user = await requireUser(`/notebooks/${id}`);
-  const notebook = await getAccessibleNotebook(user, id);
+  const notebook = await getAccessibleNotebook(id);
   if (!notebook) notFound();
   const [content, entitlements] = await Promise.all([
-    getNotebookContent(notebook.store, notebook.id, notebook.template),
+    getNotebookContent(notebook.id),
     // AI requests count against the signed-in user's plan, whoever owns the notebook.
     getEntitlements(user.id),
   ]);
