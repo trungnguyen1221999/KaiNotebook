@@ -1,6 +1,7 @@
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Infrastructure.ExternalServices.Ai;
 using KaiNoteBook.Infrastructure.ExternalServices.Emailing;
+using KaiNoteBook.Infrastructure.ExternalServices.Search;
 using KaiNoteBook.Infrastructure.ExternalServices.Speech;
 using KaiNoteBook.Infrastructure.ExternalServices.Storage;
 using System.Net.Http.Headers;
@@ -30,6 +31,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddFileStorage(configuration);
         services.AddSpeechToText(configuration);
         services.AddAi(configuration);
+        services.AddSearch(configuration);
         services.AddSingleton<IAdminEmailPolicy, ConfiguredAdminEmailPolicy>();
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
@@ -88,6 +90,48 @@ public static class InfrastructureServiceCollectionExtensions
             provider.GetRequiredService<IHttpClientFactory>().CreateClient(GeminiAiClient.HttpClientName),
             options,
             provider.GetRequiredService<ILogger<GeminiAiClient>>()));
+        return services;
+    }
+
+    /// <summary>Tavily web search and YouTube video search, each only when its key is configured; without a key the AI just isn't offered that search.</summary>
+    private static IServiceCollection AddSearch(this IServiceCollection services, IConfiguration configuration)
+    {
+        var tavilyKey = configuration[AppSettings.Tavily.ApiKey];
+        if (string.IsNullOrWhiteSpace(tavilyKey))
+        {
+            services.AddSingleton<IWebSearchService, NotConfiguredSearchService>();
+        }
+        else
+        {
+            services.AddHttpClient(TavilyWebSearchService.HttpClientName, client =>
+            {
+                client.BaseAddress = new Uri("https://api.tavily.com/");
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tavilyKey.Trim());
+                client.Timeout = TimeSpan.FromSeconds(30);
+            });
+            services.AddSingleton<IWebSearchService>(provider => new TavilyWebSearchService(
+                provider.GetRequiredService<IHttpClientFactory>().CreateClient(TavilyWebSearchService.HttpClientName),
+                provider.GetRequiredService<ILogger<TavilyWebSearchService>>()));
+        }
+
+        var youTubeKey = configuration[AppSettings.YouTube.ApiKey];
+        if (string.IsNullOrWhiteSpace(youTubeKey))
+        {
+            services.AddSingleton<IVideoSearchService, NotConfiguredSearchService>();
+        }
+        else
+        {
+            services.AddHttpClient(YouTubeVideoSearchService.HttpClientName, client =>
+            {
+                client.BaseAddress = new Uri("https://www.googleapis.com/");
+                client.Timeout = TimeSpan.FromSeconds(30);
+            });
+            services.AddSingleton<IVideoSearchService>(provider => new YouTubeVideoSearchService(
+                provider.GetRequiredService<IHttpClientFactory>().CreateClient(YouTubeVideoSearchService.HttpClientName),
+                new YouTubeOptions(youTubeKey.Trim()),
+                provider.GetRequiredService<ILogger<YouTubeVideoSearchService>>()));
+        }
+
         return services;
     }
 

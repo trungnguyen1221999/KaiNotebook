@@ -9,6 +9,10 @@ namespace KaiNoteBook.Application.Ai;
 public sealed record ToolOutcome(bool Ok, JsonObject? Result, JsonObject? Op, string? Error)
 {
     public static ToolOutcome Success(JsonObject result, JsonObject op) => new(true, result, op, null);
+
+    /// <summary>A tool that only reads (a search): it answers the model and changes nothing on the page.</summary>
+    public static ToolOutcome Success(JsonObject result) => new(true, result, null, null);
+
     public static ToolOutcome Failure(string error) => new(false, null, null, error);
 }
 

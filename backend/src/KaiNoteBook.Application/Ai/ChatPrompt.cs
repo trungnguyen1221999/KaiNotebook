@@ -68,6 +68,13 @@ public static partial class ChatPrompt
         - Users may not see your tool calls, so never paste the content you added back into the reply.
         """;
 
+    private const string SearchRules = """
+        Search tools: web_search and youtube_search (when offered) look things up live. Use them whenever the user asks you to search, find, look up or get links, or when the answer depends on current or external information (news, rankings, prices, releases, recent events, "top N" lists), instead of answering from memory.
+        - Search first, then answer from the results. Run a second search with a better query if the first one misses. Search YouTube when the user wants videos; use the web for everything else.
+        - Cite what you found as Markdown links, [title](url), using only urls that came back from a search. Never invent or guess a link.
+        - If a search fails, say so plainly and answer from general knowledge, labelling it as such.
+        """;
+
     private const string DrawingPolicy = """
         Drawing policy: only draw (draw_diagram, draw_sketchnote, draw_illustration) when the user explicitly asks for a diagram, drawing, sketch, mind map, flowchart, illustration, sketchnote or visual notes. Everything else (questions, explanations, notes, summaries, plans, study guides) is answered in text. When the drawing tools are not offered, the user did not ask for a drawing: never describe or simulate one.
         """;
@@ -84,7 +91,7 @@ public static partial class ChatPrompt
         """;
 
     /// <summary>The system prompt: the rules and documents first (stable between turns), then what changes every request.</summary>
-    public static string Build(NotebookContext notebook, IReadOnlyList<AttachedDocument> documents, bool write, string request, DateTimeOffset now)
+    public static string Build(NotebookContext notebook, IReadOnlyList<AttachedDocument> documents, bool write, string request, DateTimeOffset now, bool search = false)
     {
         var docs = DocumentsSection(documents);
         var skills = AiSkills.SectionsFor(write, request);
@@ -100,7 +107,7 @@ public static partial class ChatPrompt
             {(docs.Length > 0 ? $"\n{DocumentRules}\n" : "")}
             {(write ? WriteRules : ChatRules)}
             {DrawingPolicy}
-            {(docs.Length > 0 ? $"\nAttached documents:\n{docs}\n" : "")}
+            {(search ? $"\n{SearchRules}\n" : "")}            {(docs.Length > 0 ? $"\nAttached documents:\n{docs}\n" : "")}
             Today is {now.UtcDateTime.ToString("ddd, dd MMM yyyy", CultureInfo.InvariantCulture)}.
 
             {TemplateSection(write, notebook.Template)}

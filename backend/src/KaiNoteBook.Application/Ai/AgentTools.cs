@@ -43,7 +43,8 @@ public static class AgentTools
     }
 
     /// <summary>What the AI is shown while a tool runs.</summary>
-    public static string LabelOf(string name) => Labels.TryGetValue(name, out var label) ? label : name;
+    public static string LabelOf(string name) =>
+        Labels.TryGetValue(name, out var label) ? label : SearchTools.Names.Contains(name) ? SearchTools.LabelOf(name) : name;
 
     /// <summary>
     /// The tools for a request. Write mode can change the page; chat mode can only draw. Drawing tools are left out unless

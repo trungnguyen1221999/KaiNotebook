@@ -90,7 +90,16 @@ AI runs in the .NET backend through [Google Gemini](https://aistudio.google.com/
 | `Gemini:Model` | The one model every AI feature uses. Defaults to `gemini-3.5-flash-lite`; change it here to switch. |
 | `Gemini:BaseUrl` | Optional. Use a different Gemini-compatible address. |
 
-For example: `dotnet user-secrets set "Gemini:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api`. Without a key the backend still starts and AI features report that AI isn't configured. So far the AI cursor's quick explanations use the backend; the agent chat and scheduled tasks are still being moved there.
+For example: `dotnet user-secrets set "Gemini:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api`. Without a key the backend still starts and AI features report that AI isn't configured. So far the AI cursor's quick explanations and the notebook chat use the backend; the dashboard agent and scheduled tasks are still being moved there.
+
+#### Web and YouTube search (optional)
+
+The notebook AI can search the web and YouTube and cite links. Each search is only offered to the AI when its key is set (backend user secrets or environment variables):
+
+| Setting | Value |
+| --- | --- |
+| `Tavily:ApiKey` | [Tavily](https://app.tavily.com) API key, for web search (free tier available) |
+| `YouTube:ApiKey` | API key with the [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com) enabled, for video search (free daily quota). A Gemini key from AI Studio doesn't work for this. |
 
 ## 5. Create the database tables
 

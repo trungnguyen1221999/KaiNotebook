@@ -28,8 +28,9 @@ public class ChatWithNotebookTests
         string ask = "What is a cell membrane?", ChatTurn[]? turns = null, AttachedDocument[]? documents = null) =>
         new(notebook.Id, page.Id, userId ?? OwnerId, email, mode, turns ?? [new ChatTurn(true, ask, null, [])], documents ?? []);
 
-    private static ChatWithNotebookQueryHandler Handler(Notebook notebook, Page page, FakeAiClient ai) =>
-        new(new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai, TimeProvider.System);
+    private static ChatWithNotebookQueryHandler Handler(Notebook notebook, Page page, FakeAiClient ai, FakeSearch? web = null, FakeSearch? videos = null) =>
+        new(new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai,
+            new SearchTools(web ?? new FakeSearch { IsConfigured = false }, videos ?? new FakeSearch { IsConfigured = false }), TimeProvider.System);
 
     private static async Task<List<AgentEvent>> Run(ChatWithNotebookQueryHandler handler, ChatWithNotebookQuery query)
     {
@@ -224,7 +225,7 @@ public class ChatWithNotebookTests
         var events = await Run(Handler(notebook, page, ai), Query(notebook, page));
 
         Assert.DoesNotContain(events, e => e.Type == "op");
-        Assert.Contains("Only the drawing tools are available in chat mode.", ai.Chats[1].Messages[2].Text);
+        Assert.Contains("Only the drawing and search tools are available in chat mode.", ai.Chats[1].Messages[2].Text);
     }
 
     [Fact]
@@ -274,6 +275,50 @@ public class ChatWithNotebookTests
     [InlineData("Draw a diagram of the software pipeline", false)]
     public void A_picture_of_a_physical_thing_is_an_illustration_not_boxes(string request, bool expected) =>
         Assert.Equal(expected, DrawingIntent.WantsIllustration(request));
+
+    [Fact]
+    public async Task A_search_is_offered_when_set_up_and_its_results_go_back_to_the_model_without_changing_the_page()
+    {
+        var (notebook, page) = NewNotebook();
+        var web = new FakeSearch
+        {
+            Result = Result.Success<IReadOnlyList<SearchHit>>([new SearchHit("Game Awards", "https://example.com/goty", "The winners", "example.com")]),
+        };
+        var ai = new FakeAiClient
+        {
+            Turns = [[Calls(Call("web_search", """{"query":"game of the year 2026"}"""))], [Say("Here are the games.")]],
+        };
+
+        var events = await Run(Handler(notebook, page, ai, web), Query(notebook, page, ask: "Search the web for the top games of 2026"));
+
+        Assert.Equal(["game of the year 2026"], web.Queries);
+        Assert.DoesNotContain(events, e => e.Type == "op");
+        Assert.Equal(["web_search"], ai.Chats[0].Tools!.Select(t => t.Name));
+        Assert.Contains("web_search", ai.Chats[0].System);
+        var answer = ai.Chats[1].Messages.Last(m => m.Role == AiRole.Tool);
+        Assert.Contains("https://example.com/goty", answer.Text);
+    }
+
+    [Fact]
+    public async Task A_failed_search_is_reported_to_the_model_and_a_missing_one_is_not_offered()
+    {
+        var (notebook, page) = NewNotebook();
+        var videos = new FakeSearch { Result = Result.Failure<IReadOnlyList<SearchHit>>(SearchErrors.QuotaUsedUp) };
+        var ai = new FakeAiClient
+        {
+            Turns = [[Calls(Call("youtube_search", """{"query":"rust tutorial"}"""))], [Say("Search is unavailable.")]],
+        };
+
+        var events = await Run(Handler(notebook, page, ai, videos: videos), Query(notebook, page, ask: "Find a video"));
+
+        Assert.Equal(["youtube_search"], ai.Chats[0].Tools!.Select(t => t.Name));
+        Assert.Contains(SearchErrors.QuotaUsedUp, ai.Chats[1].Messages.Last(m => m.Role == AiRole.Tool).Text);
+        Assert.Equal("done", events[^1].Type);
+
+        var plain = new FakeAiClient();
+        await Run(Handler(notebook, page, plain), Query(notebook, page));
+        Assert.Null(plain.LastChat!.Tools);
+    }
 
     [Fact]
     public void The_workspace_updates_and_deletes_only_what_it_knows_and_keeps_changes_valid()

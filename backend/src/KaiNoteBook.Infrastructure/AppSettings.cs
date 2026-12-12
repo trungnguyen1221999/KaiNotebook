@@ -101,6 +101,20 @@ public static class AppSettings
         public const string SecretAccessKey = "S3:SecretAccessKey";
     }
 
+    /// <summary>Keys under the "Tavily" section: web search for the AI.</summary>
+    public static class Tavily
+    {
+        /// <summary>A real secret, never commit a value for this. Without it, the AI can't search the web.</summary>
+        public const string ApiKey = "Tavily:ApiKey";
+    }
+
+    /// <summary>Keys under the "YouTube" section: video search for the AI (YouTube Data API v3).</summary>
+    public static class YouTube
+    {
+        /// <summary>A real secret, never commit a value for this. Without it, the AI can't search YouTube.</summary>
+        public const string ApiKey = "YouTube:ApiKey";
+    }
+
     /// <summary>Keys under the "Frontend" section.</summary>
     public static class Frontend
     {

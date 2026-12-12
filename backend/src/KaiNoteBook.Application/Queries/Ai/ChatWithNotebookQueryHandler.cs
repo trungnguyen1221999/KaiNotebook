@@ -32,13 +32,15 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
     private readonly IRepository<Notebook> _notebooks;
     private readonly IRepository<Page> _pages;
     private readonly IAiClient _ai;
+    private readonly SearchTools _search;
     private readonly TimeProvider _clock;
 
-    public ChatWithNotebookQueryHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IAiClient ai, TimeProvider clock)
+    public ChatWithNotebookQueryHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IAiClient ai, SearchTools search, TimeProvider clock)
     {
         _notebooks = notebooks;
         _pages = pages;
         _ai = ai;
+        _search = search;
         _clock = clock;
     }
 
@@ -66,7 +68,8 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
         var mustDraw = DrawingIntent.Wants(ask);
         var forced = mustSketch ? AgentTools.DrawSketchnote : mustIllustrate ? AgentTools.DrawIllustration : AgentTools.DrawDiagram;
         var forceExact = mustSketch || mustIllustrate;
-        var tools = AgentTools.For(write, mustDraw);
+        var searchTools = _search.Definitions();
+        IReadOnlyList<AiToolDefinition> tools = [.. AgentTools.For(write, mustDraw), .. searchTools];
         var maxSteps = write ? MaxStepsWrite : MaxStepsChat;
 
         for (var step = 0; step < maxSteps; step++)
@@ -113,9 +116,8 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
             history.Add(AiChatMessage.Assistant(text.ToString(), calls));
             foreach (var call in calls)
             {
-                var allowed = (write || AgentTools.Drawing.Contains(call.Name)) && (mustDraw || !AgentTools.Drawing.Contains(call.Name));
-                var outcome = allowed ? workspace.Run(call.Name, call.ArgumentsJson) : ToolOutcome.Failure(NotAllowed(call.Name));
-                if (outcome.Ok) yield return AgentEvent.Change(outcome.Op!);
+                var outcome = await RunToolAsync(call, searchTools, write, mustDraw, workspace, cancellationToken);
+                if (outcome.Op is not null) yield return AgentEvent.Change(outcome.Op);
                 history.Add(AiChatMessage.Tool(call.Id, (outcome.Ok ? outcome.Result! : new JsonObject { ["error"] = outcome.Error }).ToJsonString()));
             }
 
@@ -126,9 +128,23 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
         yield return AgentEvent.Done();
     }
 
+    private Task<ToolOutcome> RunToolAsync(
+        AiToolCall call, IReadOnlyList<AiToolDefinition> searchTools, bool write, bool mustDraw, AgentWorkspace workspace, CancellationToken cancellationToken)
+    {
+        if (SearchTools.Names.Contains(call.Name))
+        {
+            return searchTools.Any(t => t.Name == call.Name)
+                ? _search.RunAsync(call.Name, call.ArgumentsJson, cancellationToken)
+                : Task.FromResult(ToolOutcome.Failure("That search isn't available."));
+        }
+
+        var allowed = (write || AgentTools.Drawing.Contains(call.Name)) && (mustDraw || !AgentTools.Drawing.Contains(call.Name));
+        return Task.FromResult(allowed ? workspace.Run(call.Name, call.ArgumentsJson) : ToolOutcome.Failure(NotAllowed(call.Name)));
+    }
+
     private static string NotAllowed(string tool) => AgentTools.Drawing.Contains(tool)
         ? "Drawing is only available when the user asks for a diagram or drawing. Answer in text."
-        : "Only the drawing tools are available in chat mode.";
+        : "Only the drawing and search tools are available in chat mode.";
 
     private async Task<Result<Prepared>> PrepareAsync(ChatWithNotebookQuery request, CancellationToken cancellationToken)
     {
@@ -156,7 +172,7 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
             PageDigest.FreeAreas(current.Elements),
             [.. pages.Select((p, i) => (Number: i + 1, p.Id, p)).Where(x => x.Id != current.Id).Select(x => (x.Number, x.Id, PageDigest.SummarizeBriefly(x.p.Elements)))]);
 
-        var system = ChatPrompt.Build(context, request.Documents, write, ask, _clock.GetUtcNow());
+        var system = ChatPrompt.Build(context, request.Documents, write, ask, _clock.GetUtcNow(), _search.Definitions().Count > 0);
         var history = request.Turns
             .Select(t => t.FromUser ? AiChatMessage.User(WithSelection(t), t.Images) : AiChatMessage.Assistant(t.Content))
             .ToList();

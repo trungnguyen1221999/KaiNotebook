@@ -11,6 +11,7 @@ public static class ApplicationServiceCollectionExtensions
     {
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(ApplicationServiceCollectionExtensions).Assembly));
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<Ai.SearchTools>();
         return services;
     }
 }

@@ -85,6 +85,19 @@ internal sealed class FakeAiClient : IAiClient
     }
 }
 
+internal sealed class FakeSearch : IWebSearchService, IVideoSearchService
+{
+    public bool IsConfigured { get; init; } = true;
+    public Result<IReadOnlyList<SearchHit>> Result { get; init; } = Domain.Common.Result.Success<IReadOnlyList<SearchHit>>([]);
+    public List<string> Queries { get; } = [];
+
+    public Task<Result<IReadOnlyList<SearchHit>>> SearchAsync(string query, int maxResults, CancellationToken cancellationToken = default)
+    {
+        Queries.Add(query);
+        return Task.FromResult(Result);
+    }
+}
+
 internal sealed class FakeUnitOfWork : IUnitOfWork
 {
     public int Saves { get; private set; }
