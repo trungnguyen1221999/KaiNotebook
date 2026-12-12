@@ -11,6 +11,10 @@ public static class NotebookErrors
     public const string ElementTypeRequired = "An element needs a type.";
     public const string ElementSizeInvalid = "An element needs a positive width and height.";
     public const string CoverImageKeyRequired = "A custom cover image needs a key.";
+    public const string SlotKeyInvalid = "That part of the page can't be customised.";
+    public const string SlotLabelTooLong = "Keep the text under 80 characters.";
+    public const string SlotOffsetInvalid = "That position is outside the page.";
+    public const string TooManySlots = "This page has too many customised parts.";
 
     public static string EmailAlreadyInvited(string email) => $"{email} is already invited to this notebook.";
 }

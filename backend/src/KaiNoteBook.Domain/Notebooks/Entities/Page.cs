@@ -12,13 +12,22 @@ namespace KaiNoteBook.Domain.Notebooks.Entities;
 /// </summary>
 public sealed class Page : AuditableEntity
 {
+    public const int MaxSlotLabelLength = 80;
+    /// <summary>How far a template area may be dragged from its printed spot, in page pixels (a page is 816×1056).</summary>
+    public const double MaxSlotOffset = 2000;
+    private const int MaxSlots = 64;
+
     private readonly List<Element> _elements = [];
+    private Dictionary<string, TemplateSlot> _slots = [];
 
     public Guid NotebookId { get; private set; }
     public int Position { get; private set; }
     public Template Template { get; private set; }
 
     public IReadOnlyCollection<Element> Elements => _elements.AsReadOnly();
+
+    /// <summary>The user's edits to the template's printed areas, by the template's own slot key (e.g. "ideas:2").</summary>
+    public IReadOnlyDictionary<string, TemplateSlot> Slots => _slots;
 
 #pragma warning disable CS8618 // EF Core materializes entities through this constructor, then sets properties by reflection.
     private Page() { }
@@ -52,7 +61,35 @@ public sealed class Page : AuditableEntity
 
     public void ChangeTemplate(Template template)
     {
+        if (template == Template) return;
         Template = template;
+        // The edits belong to the old template's printed areas.
+        _slots = [];
+        Touch();
+    }
+
+    /// <summary>
+    /// Records an edit to one of the template's printed areas. With no label, not hidden and not moved the area is
+    /// back to the template's default, so nothing is kept for it.
+    /// </summary>
+    public void CustomizeSlot(string key, string? label, bool hidden, double offsetX = 0, double offsetY = 0)
+    {
+        if (string.IsNullOrEmpty(key) || key.Length > 40 || !key.All(c => char.IsAsciiLetterOrDigit(c) || c is ':' or '_' or '-'))
+            throw new DomainException(NotebookErrors.SlotKeyInvalid);
+        label = label?.Trim();
+        if (label is { Length: > MaxSlotLabelLength }) throw new DomainException(NotebookErrors.SlotLabelTooLong);
+        if (!double.IsFinite(offsetX) || !double.IsFinite(offsetY) || Math.Abs(offsetX) > MaxSlotOffset || Math.Abs(offsetY) > MaxSlotOffset)
+            throw new DomainException(NotebookErrors.SlotOffsetInvalid);
+
+        if (label is null && !hidden && offsetX == 0 && offsetY == 0)
+        {
+            _slots.Remove(key);
+        }
+        else
+        {
+            if (!_slots.ContainsKey(key) && _slots.Count >= MaxSlots) throw new DomainException(NotebookErrors.TooManySlots);
+            _slots[key] = new TemplateSlot(label, hidden, offsetX, offsetY);
+        }
         Touch();
     }
 

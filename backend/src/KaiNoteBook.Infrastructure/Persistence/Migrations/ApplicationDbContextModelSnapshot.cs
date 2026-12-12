@@ -25,7 +25,6 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.Element", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -83,7 +82,6 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.Notebook", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -131,7 +129,6 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.NotebookShare", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -175,7 +172,6 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.Page", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -200,6 +196,13 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<string>("_slots")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("template_slots")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
                     b.HasKey("Id");
 
                     b.HasIndex("NotebookId", "Position");
@@ -210,7 +213,6 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("KaiNoteBook.Domain.Users.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -297,7 +299,7 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
 
                             b1.HasKey("NotebookId");
 
-                            b1.ToTable("notebooks", (string)null);
+                            b1.ToTable("notebooks");
 
                             b1.WithOwner()
                                 .HasForeignKey("NotebookId");

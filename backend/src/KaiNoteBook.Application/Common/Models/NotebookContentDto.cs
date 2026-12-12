@@ -3,9 +3,9 @@ using KaiNoteBook.Domain.Notebooks.ValueObjects;
 
 namespace KaiNoteBook.Application.Common.Models;
 
-public sealed record PageDto(Guid Id, int Position, Template Template)
+public sealed record PageDto(Guid Id, int Position, Template Template, IReadOnlyDictionary<string, TemplateSlot> Slots)
 {
-    public static PageDto FromEntity(Page page) => new(page.Id, page.Position, page.Template);
+    public static PageDto FromEntity(Page page) => new(page.Id, page.Position, page.Template, new Dictionary<string, TemplateSlot>(page.Slots));
 }
 
 public sealed record ElementDto(Guid Id, Guid PageId, string Type, double X, double Y, double Width, double Height, int ZIndex, string DataJson)

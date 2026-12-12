@@ -1,5 +1,8 @@
-import type { CSSProperties } from "react";
+"use client";
 
+import { useState, type CSSProperties } from "react";
+
+import type { PageSlot } from "@/lib/notebooks/elements";
 import type { PageTemplate } from "@/lib/notebooks/templates";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +22,10 @@ import { cn } from "@/lib/utils";
  * - `data-top`    px to skip at the top for a printed label.
  * - `data-col`    a column of a printed table.
  * - `data-placeholder` a printed label hidden while an element fills it.
+ *
+ * A few templates (Brainstorm bubbles, Idea journal cards) have areas the user
+ * can rename (double-click) or remove. The design stays here; the edits are kept
+ * by the backend and arrive as `slots`, keyed like the placeholders ("ideas:2").
  */
 
 export const PAGE_WIDTH = 816;
@@ -35,11 +42,109 @@ const ruled = (gap = LINE): CSSProperties => ({
 /* Primitives                                                                 */
 /* -------------------------------------------------------------------------- */
 
+const LABEL_CLASS = "text-[11px] font-semibold tracking-[0.14em] uppercase";
+
 function Label({ children, className, ...rest }: React.ComponentProps<"p">) {
   return (
-    <p className={cn("text-[11px] font-semibold tracking-[0.14em] text-zinc-400 uppercase dark:text-zinc-500", className)} {...rest}>
+    <p className={cn(LABEL_CLASS, "text-zinc-400 dark:text-zinc-500", className)} {...rest}>
       {children}
     </p>
+  );
+}
+
+/** What the user can do to a template's editable areas; the workspace sends each change to the backend. */
+export type SlotEditor = {
+  /** Show `label` in the area; null puts the template's own text back. */
+  rename: (key: string, label: string | null) => void;
+  remove: (key: string) => void;
+  /** Put the area `x`/`y` page pixels away from where the template prints it. */
+  move: (key: string, x: number, y: number) => void;
+};
+
+type SurfaceContext = { slots: Record<string, PageSlot>; editor?: SlotEditor };
+
+/**
+ * A template's printed label that can be renamed with a double-click. It fills its parent when `fill`
+ * is set, so the whole bubble is the target. Without an `editor` (read-only, or a drawing tool is
+ * active) it is plain paper.
+ */
+function SlotText({
+  id,
+  fallback,
+  ctx,
+  fill,
+  movable,
+  className,
+  labelClassName,
+}: {
+  id: string;
+  fallback: string;
+  ctx: SurfaceContext;
+  fill?: boolean;
+  /** The area can be dragged, so the pointer says so instead of showing a text cursor. */
+  movable?: boolean;
+  className?: string;
+  labelClassName?: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const { editor } = ctx;
+  const text = ctx.slots[id]?.label ?? fallback;
+
+  const commit = (value: string) => {
+    setEditing(false);
+    const next = value.trim();
+    if (next !== text) editor?.rename(id, next === fallback ? null : next);
+  };
+
+  return (
+    <div
+      data-interactive={editor ? "" : undefined}
+      onDoubleClick={editor ? () => setEditing(true) : undefined}
+      className={cn(
+        fill && "absolute inset-0 flex items-center justify-center",
+        editor && (movable && !editing ? "cursor-grab active:cursor-grabbing" : "cursor-text"),
+        className,
+      )}
+    >
+      {editing ? (
+        <input
+          autoFocus
+          defaultValue={text}
+          maxLength={80}
+          aria-label="Edit text"
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={(e) => commit(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            else if (e.key === "Escape") setEditing(false);
+          }}
+          className={cn(LABEL_CLASS, "w-[88%] border-b border-current bg-transparent text-center text-current outline-none select-text")}
+        />
+      ) : (
+        <span data-placeholder={id} className={cn(LABEL_CLASS, labelClassName)}>
+          {text || "\u00a0"}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The × that removes an editable area; shown while hovering it. */
+function SlotRemove({ id, ctx, className }: { id: string; ctx: SurfaceContext; className?: string }) {
+  if (!ctx.editor) return null;
+  return (
+    <button
+      type="button"
+      data-interactive=""
+      aria-label="Remove"
+      onClick={() => ctx.editor?.remove(id)}
+      className={cn(
+        "absolute hidden size-5 items-center justify-center rounded-full bg-zinc-900/80 text-[13px] leading-none text-white group-hover:flex hover:bg-zinc-900 dark:bg-white/80 dark:text-zinc-900",
+        className,
+      )}
+    >
+      ×
+    </button>
   );
 }
 
@@ -85,13 +190,133 @@ function Checkbox() {
   return <span className="size-4 shrink-0 rounded-[4px] border-[1.5px] border-(--guide-strong)" />;
 }
 
+/** The largest move the backend accepts, in page pixels. */
+const MAX_SLOT_OFFSET = 2000;
+const DRAG_START_PX = 4;
+
+type SlotDrag = { key: string; x: number; y: number };
+
+/**
+ * Lets a template area be dragged. `live` reports where it is while the pointer is down (so lines attached to it
+ * can follow) and the editor saves where it landed. A press that doesn't move does nothing, so a double-click
+ * still renames.
+ */
+function dragProps(key: string, from: { x: number; y: number }, editor: SlotEditor | undefined, live: (drag: SlotDrag | null) => void) {
+  if (!editor) return {};
+  return {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || !e.isPrimary || (e.target as HTMLElement).closest("input, button")) return;
+      // The workspace scales the page with its zoom, so screen pixels are converted back to page pixels.
+      const scale = e.currentTarget.getBoundingClientRect().width / e.currentTarget.offsetWidth || 1;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const clamp = (n: number) => Math.max(-MAX_SLOT_OFFSET, Math.min(MAX_SLOT_OFFSET, Math.round(n)));
+      let landed: { x: number; y: number } | null = null;
+
+      const move = (ev: PointerEvent) => {
+        const dx = (ev.clientX - startX) / scale;
+        const dy = (ev.clientY - startY) / scale;
+        if (!landed && Math.hypot(dx, dy) * scale < DRAG_START_PX) return;
+        landed = { x: clamp(from.x + dx), y: clamp(from.y + dy) };
+        live({ key, ...landed });
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", up);
+        live(null);
+        if (landed) editor.move(key, landed.x, landed.y);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", up);
+    },
+  };
+}
+
+const BRAINSTORM_CENTER = [408, 528] as const;
+const BRAINSTORM_NODES = [
+  [180, 210], [636, 210], [120, 528], [696, 528], [180, 846], [636, 846],
+] as const;
+
+/** Brainstorm: a main bubble and six idea bubbles, each renamable, removable and draggable, joined by dashed lines. */
+function BrainstormPaper({ ctx }: { ctx: SurfaceContext }) {
+  const [drag, setDrag] = useState<SlotDrag | null>(null);
+  const offset = (key: string) => {
+    const s = drag?.key === key ? drag : ctx.slots[key];
+    return { x: s?.x ?? 0, y: s?.y ?? 0 };
+  };
+  const main = offset("main");
+  const [cx, cy] = [BRAINSTORM_CENTER[0] + main.x, BRAINSTORM_CENTER[1] + main.y];
+
+  return (
+    <div className="absolute inset-0">
+      <div className="absolute top-14 left-16">
+        <Label>Brainstorm</Label>
+      </div>
+      <svg viewBox={`0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}`} className="absolute inset-0 size-full" aria-hidden>
+        {BRAINSTORM_NODES.map(([bx, by], i) => {
+          const key = `ideas:${i + 1}`;
+          if (ctx.slots[key]?.hidden) return null;
+          const o = offset(key);
+          const [x, y] = [bx + o.x, by + o.y];
+          return (
+            <path
+              key={key}
+              d={`M${cx} ${cy} Q ${(cx + x) / 2} ${y < cy ? y + 80 : y > cy ? y - 80 : cy - 60} ${x} ${y}`}
+              fill="none"
+              strokeWidth={1.5}
+              strokeDasharray="6 6"
+              className="stroke-(--guide-strong)"
+            />
+          );
+        })}
+      </svg>
+      {BRAINSTORM_NODES.map(([bx, by], i) => {
+        const key = `ideas:${i + 1}`;
+        if (ctx.slots[key]?.hidden) return null;
+        const o = offset(key);
+        return (
+          <div
+            key={key}
+            data-zone-slot="ideas"
+            data-slot={i + 1}
+            data-inset={10}
+            style={{ left: bx - 80 + o.x, top: by - 32 + o.y }}
+            {...dragProps(key, o, ctx.editor, setDrag)}
+            className={cn(
+              "group absolute h-16 w-40 rounded-2xl border border-dashed",
+              i % 2 ? "border-sky-300 bg-sky-50 dark:border-sky-400/30 dark:bg-sky-400/10" : "border-amber-300 bg-amber-50 dark:border-amber-400/30 dark:bg-amber-400/10",
+            )}
+          >
+            <SlotText id={key} fallback={`Idea ${i + 1}`} ctx={ctx} fill movable className="text-zinc-400 dark:text-zinc-500" />
+            <SlotRemove id={key} ctx={ctx} className="-top-2 -right-2" />
+          </div>
+        );
+      })}
+      {ctx.slots.main?.hidden ? null : (
+        <div
+          data-zone="main"
+          data-inset={28}
+          style={{ left: cx - 120, top: cy - 64 }}
+          {...dragProps("main", main, ctx.editor, setDrag)}
+          className="group absolute h-32 w-60 rounded-[50%] bg-brand shadow-lg shadow-brand/20"
+        >
+          <SlotText id="main" fallback="Main idea" ctx={ctx} fill movable className="text-white/90" labelClassName="text-[13px]" />
+          <SlotRemove id="main" ctx={ctx} className="top-2 right-10" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Templates                                                                  */
 /* -------------------------------------------------------------------------- */
 
 const pad = "absolute inset-0 flex flex-col px-16 py-14";
 
-const templates: Record<PageTemplate, () => React.ReactNode> = {
+const templates: Record<PageTemplate, (ctx: SurfaceContext) => React.ReactNode> = {
   blank: () => null,
 
   lined: () => (
@@ -247,57 +472,9 @@ const templates: Record<PageTemplate, () => React.ReactNode> = {
     </div>
   ),
 
-  brainstorm: () => {
-    const nodes = [
-      [180, 210], [636, 210], [120, 528], [696, 528], [180, 846], [636, 846],
-    ];
-    return (
-      <div className="absolute inset-0">
-        <div className="absolute top-14 left-16">
-          <Label>Brainstorm</Label>
-        </div>
-        <svg viewBox={`0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}`} className="absolute inset-0 size-full" aria-hidden>
-          {nodes.map(([x, y]) => (
-            <path
-              key={`${x}-${y}`}
-              d={`M408 528 Q ${(408 + x) / 2} ${y < 528 ? y + 80 : y > 528 ? y - 80 : 528 - 60} ${x} ${y}`}
-              fill="none"
-              strokeWidth={1.5}
-              strokeDasharray="6 6"
-              className="stroke-(--guide-strong)"
-            />
-          ))}
-        </svg>
-        {nodes.map(([x, y], i) => (
-          <div
-            key={`n${x}-${y}`}
-            data-zone-slot="ideas"
-            data-slot={i + 1}
-            data-inset={10}
-            style={{ left: x - 80, top: y - 32 }}
-            className={cn(
-              "absolute flex h-16 w-40 items-center justify-center rounded-2xl border border-dashed",
-              i % 2 ? "border-sky-300 bg-sky-50 dark:border-sky-400/30 dark:bg-sky-400/10" : "border-amber-300 bg-amber-50 dark:border-amber-400/30 dark:bg-amber-400/10",
-            )}
-          >
-            <Label data-placeholder={`ideas:${i + 1}`}>Idea {i + 1}</Label>
-          </div>
-        ))}
-        <div
-          data-zone="main"
-          data-inset={28}
-          style={{ left: 408 - 120, top: 528 - 64 }}
-          className="absolute flex h-32 w-60 items-center justify-center rounded-[50%] bg-brand shadow-lg shadow-brand/20"
-        >
-          <span data-placeholder="main" className="text-[13px] font-semibold tracking-[0.14em] text-white/90 uppercase">
-            Main idea
-          </span>
-        </div>
-      </div>
-    );
-  },
+  brainstorm: (ctx) => <BrainstormPaper ctx={ctx} />,
 
-  "idea-journal": () => {
+  "idea-journal": (ctx) => {
     const tones = [
       "bg-amber-100/70 dark:bg-amber-400/10",
       "bg-sky-100/70 dark:bg-sky-400/10",
@@ -314,8 +491,17 @@ const templates: Record<PageTemplate, () => React.ReactNode> = {
         </div>
         <div className="mt-8 grid flex-1 grid-cols-2 grid-rows-3 gap-6" data-zone="ideas">
           {tones.map((tone, i) => (
-            <div key={i} className={cn("flex flex-col rounded-lg p-5 shadow-sm", tone, i % 2 ? "rotate-[0.6deg]" : "-rotate-[0.6deg]")}>
-              <Label>Idea</Label>
+            <div
+              key={i}
+              className={cn(
+                "group relative flex flex-col rounded-lg p-5 shadow-sm",
+                tone,
+                i % 2 ? "rotate-[0.6deg]" : "-rotate-[0.6deg]",
+                ctx.slots[`ideas:${i + 1}`]?.hidden && "invisible",
+              )}
+            >
+              <SlotText id={`ideas:${i + 1}`} fallback="Idea" ctx={ctx} className="text-zinc-400 dark:text-zinc-500" />
+              <SlotRemove id={`ideas:${i + 1}`} ctx={ctx} className="top-2 right-2" />
               <div className="mt-1 flex-1" style={ruled(28)} data-slot={i + 1} data-rule={28} />
             </div>
           ))}
@@ -449,11 +635,17 @@ const placeholderCss = (keys: string[]) =>
 /** The paper for one notebook page, with its template's guides. */
 export function PageSurface({
   template,
+  slots,
+  editor,
   className,
   style,
   children,
 }: {
   template: PageTemplate;
+  /** The user's edits to the template's editable areas, kept by the backend. */
+  slots?: Record<string, PageSlot>;
+  /** Set to make those areas editable; leave out for thumbnails, exports and read-only pages. */
+  editor?: SlotEditor;
   className?: string;
   style?: CSSProperties;
   children?: React.ReactNode;
@@ -469,7 +661,7 @@ export function PageSurface({
       style={{ ...style, width: PAGE_WIDTH, height: PAGE_HEIGHT }}
     >
       {PLACEHOLDERS[template] && <style>{placeholderCss(PLACEHOLDERS[template])}</style>}
-      {templates[template]()}
+      {templates[template]({ slots: slots ?? {}, editor })}
       {children}
     </div>
   );

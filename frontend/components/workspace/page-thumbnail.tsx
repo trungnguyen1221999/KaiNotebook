@@ -43,7 +43,7 @@ export const PageThumbnail = memo(function PageThumbnail({
       style={{ aspectRatio: `${PAGE_WIDTH} / ${PAGE_HEIGHT}` }}
     >
       {scale > 0 && (
-        <PageSurface template={page.template} className="origin-top-left" style={{ transform: `scale(${scale})` }}>
+        <PageSurface template={page.template} slots={page.slots} className="origin-top-left" style={{ transform: `scale(${scale})` }}>
           {sorted.map((el) => (
             <ElementView key={el.id} el={el} selected={false} editing={false} handles={false} zoom={1} preview />
           ))}

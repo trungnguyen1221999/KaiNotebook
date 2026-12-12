@@ -223,7 +223,18 @@ type Geometry = { id: string; pageId: string; x: number; y: number; w: number; h
 export type ElementOf<T extends ElementType> = Geometry & { type: T; data: ElementData[T] };
 export type PageElement = { [T in ElementType]: ElementOf<T> }[ElementType];
 
-export type NotebookPage = { id: string; template: PageTemplate };
+/** A user's change to one printed area of a page's template; kept by the backend, so the template's own design stays in the frontend. */
+export type PageSlot = {
+  /** Text shown instead of the template's default; empty shows nothing. */
+  label?: string;
+  /** The area was removed from this page. */
+  hidden?: boolean;
+  /** How far the area was dragged from where the template prints it, in page pixels. */
+  x?: number;
+  y?: number;
+};
+
+export type NotebookPage = { id: string; template: PageTemplate; /** Edits to the template's printed areas, by slot key (e.g. "ideas:2"). */ slots?: Record<string, PageSlot> };
 
 /** Everything a notebook's pages contain. */
 export type NotebookDoc = { pages: NotebookPage[]; elements: PageElement[] };

@@ -23,7 +23,8 @@ const serialize = (el: PageElement) => JSON.stringify([el.pageId, el.type, el.x,
 
 function snapshot(doc: NotebookDoc): Snapshot {
   return {
-    pages: JSON.stringify(doc.pages),
+    // Template edits are saved on their own through the backend, so they don't count as a page change.
+    pages: JSON.stringify(doc.pages.map((p) => [p.id, p.template])),
     pageIds: new Set(doc.pages.map((p) => p.id)),
     elements: new Map(doc.elements.filter((el) => !isTransient(el)).map((el) => [el.id, serialize(el)])),
   };

@@ -51,6 +51,12 @@ export type WorkspaceApi = {
   keepAgentRun: () => void;
   /** Removes the agent's previewed changes (one undo step when nothing came after). */
   discardAgentRun: () => void;
+  /** Changes a template area's text on a page (null restores the default). Saved by the backend. */
+  renameSlot: (pageId: string, key: string, label: string | null) => void;
+  /** Removes a template area from a page; the toast offers to bring it back. Saved by the backend. */
+  removeSlot: (pageId: string, key: string) => void;
+  /** Moves a template area to `x`/`y` pixels away from where the template prints it. Saved by the backend. */
+  moveSlot: (pageId: string, key: string, x: number, y: number) => void;
 };
 
 export const WorkspaceContext = createContext<WorkspaceApi | null>(null);

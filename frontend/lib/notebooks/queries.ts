@@ -6,6 +6,7 @@ import {
   backendApiOrNull,
   fromApiCover,
   fromApiRole,
+  fromApiSlots,
   fromApiTemplate,
   type NotebookApiDto,
   type NotebookContentApiDto,
@@ -100,7 +101,7 @@ export async function getNotebookContent(notebookId: string): Promise<NotebookDo
   return {
     pages: [...data.pages]
       .sort((a, b) => a.position - b.position)
-      .map((p) => ({ id: p.id, template: fromApiTemplate(p.template) })),
+      .map((p) => ({ id: p.id, template: fromApiTemplate(p.template), slots: fromApiSlots(p.slots) })),
     elements: data.elements.map(
       (e) =>
         ({

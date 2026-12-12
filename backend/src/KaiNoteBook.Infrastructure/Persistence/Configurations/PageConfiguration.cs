@@ -1,5 +1,8 @@
+using System.Text.Json;
 using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Notebooks.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace KaiNoteBook.Infrastructure.Persistence.Configurations;
@@ -16,6 +19,19 @@ public sealed class PageConfiguration : IEntityTypeConfiguration<Page>
         builder.Property(p => p.NotebookId).HasColumnName("notebook_id").IsRequired();
         builder.Property(p => p.Position).HasColumnName("position").IsRequired();
         builder.Property(p => p.Template).HasColumnName("template").HasConversion<string>().IsRequired();
+
+        // The user's edits to the template's printed areas: a small JSON document, only ever read and written with the page.
+        builder.Property<Dictionary<string, TemplateSlot>>("_slots")
+            .HasColumnName("template_slots")
+            .HasColumnType("jsonb")
+            .HasDefaultValueSql("'{}'::jsonb")
+            .HasConversion(
+                slots => JsonSerializer.Serialize(slots, (JsonSerializerOptions?)null),
+                json => JsonSerializer.Deserialize<Dictionary<string, TemplateSlot>>(json, (JsonSerializerOptions?)null) ?? new(),
+                new ValueComparer<Dictionary<string, TemplateSlot>>(
+                    (a, b) => JsonSerializer.Serialize(a, (JsonSerializerOptions?)null) == JsonSerializer.Serialize(b, (JsonSerializerOptions?)null),
+                    slots => JsonSerializer.Serialize(slots, (JsonSerializerOptions?)null).GetHashCode(),
+                    slots => new Dictionary<string, TemplateSlot>(slots)));
         builder.Property(p => p.CreatedAt).HasColumnName("created_at");
         builder.Property(p => p.UpdatedAt).HasColumnName("updated_at");
 

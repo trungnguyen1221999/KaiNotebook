@@ -56,7 +56,7 @@ import { useVoiceNotes, type VoiceTextOptions } from "@/components/workspace/voi
 import { VoiceRecorder } from "@/components/workspace/voice/voice-recorder";
 import { writeVoiceText } from "@/components/workspace/voice/voice-writer";
 import { useBilling } from "@/components/billing/billing-provider";
-import { requestAssetUpload } from "@/lib/notebooks/content-actions";
+import { requestAssetUpload, updateTemplateSlot } from "@/lib/notebooks/content-actions";
 import {
   IMAGE_TYPES,
   SHAPE_KINDS,
@@ -66,6 +66,7 @@ import {
   type InkColor,
   type NotebookDoc,
   type PageElement,
+  type PageSlot,
   type ShapeKind,
   type StickyColor,
   type TextSize,
@@ -163,6 +164,12 @@ export function NotebookWorkspace({
   const { doc, update, checkpoint, settle, discardNew, undo, redo, patchEverywhere, discardTagged } = history;
   const pages = doc.pages;
   const save = useAutosave(notebook.id, doc, initialDoc);
+  // Template edits go to the backend right away, and a page added a moment ago must have been saved first.
+  const saveNowRef = useRef(save.saveNow);
+  const slotChain = useRef<Promise<boolean>>(Promise.resolve(true));
+  useLayoutEffect(() => {
+    saveNowRef.current = save.saveNow;
+  });
 
   const startPage = initialPageId && pages.some((p) => p.id === initialPageId) ? initialPageId : null;
   const [activeId, setActiveId] = useState(startPage ?? pages[0].id);
@@ -414,6 +421,72 @@ export function NotebookWorkspace({
       create(created);
     };
 
+    /** Shows a page's template edits (everywhere in history, so undo never brings back an old state). */
+    const setSlots = (pageId: string, change: (slots: Record<string, PageSlot>) => Record<string, PageSlot>) =>
+      patchEverywhere((d) => ({
+        ...d,
+        pages: d.pages.map((p) => {
+          if (p.id !== pageId) return p;
+          const slots = change({ ...(p.slots ?? {}) });
+          return { ...p, slots: Object.keys(slots).length ? slots : undefined };
+        }),
+      }));
+
+    /** A slot's edit without the parts that equal the template's default; undefined when nothing is left. */
+    const tidy = (slot: PageSlot | undefined): PageSlot | undefined => {
+      if (!slot) return undefined;
+      const edit: PageSlot = {};
+      if (slot.label !== undefined) edit.label = slot.label;
+      if (slot.hidden) edit.hidden = true;
+      if (slot.x) edit.x = slot.x;
+      if (slot.y) edit.y = slot.y;
+      return Object.keys(edit).length ? edit : undefined;
+    };
+    const slotOf = (pageId: string, key: string) => state.current.doc.pages.find((p) => p.id === pageId)?.slots?.[key];
+
+    /**
+     * Saves one template edit in the backend, which owns it; `next` replaces the area's whole edit. It shows
+     * straight away and is put back if the backend refuses. Edits go one at a time so the last answer is
+     * always the latest state.
+     */
+    const changeSlot = (pageId: string, key: string, next: PageSlot | undefined) => {
+      const before = slotOf(pageId, key);
+      const edit = tidy(next);
+      setSlots(pageId, (slots) => {
+        if (edit) slots[key] = edit;
+        else delete slots[key];
+        return slots;
+      });
+
+      const run = async () => {
+        const send = () =>
+          updateTemplateSlot({ notebookId: notebook.id, pageId, key, label: edit?.label ?? null, hidden: edit?.hidden ?? false, x: edit?.x ?? 0, y: edit?.y ?? 0 });
+        await saveNowRef.current();
+        let res = await send();
+        // A page added a moment ago may not have reached the backend yet.
+        if (!res.ok && res.notFound) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          await saveNowRef.current();
+          res = await send();
+        }
+        if (res.ok) {
+          const saved = res.slots;
+          setSlots(pageId, () => ({ ...saved }));
+          return true;
+        }
+        setSlots(pageId, (slots) => {
+          if (before) slots[key] = before;
+          else delete slots[key];
+          return slots;
+        });
+        toast.add({ title: "Couldn't save that change", description: res.error });
+        return false;
+      };
+      const result = slotChain.current.then(run, run);
+      slotChain.current = result;
+      return result;
+    };
+
     return {
       getState: get,
       update,
@@ -440,6 +513,18 @@ export function NotebookWorkspace({
       refreshLink,
       keepAgentRun,
       discardAgentRun,
+      renameSlot: (pageId, key, label) => void changeSlot(pageId, key, { ...slotOf(pageId, key), label: label ?? undefined }),
+      moveSlot: (pageId, key, x, y) => void changeSlot(pageId, key, { ...slotOf(pageId, key), x, y }),
+      removeSlot: (pageId, key) => {
+        const before = slotOf(pageId, key);
+        void changeSlot(pageId, key, { ...before, hidden: true }).then((ok) => {
+          if (!ok) return;
+          toast.add({
+            title: "Removed from the page",
+            actionProps: { children: "Undo", onClick: () => void changeSlot(pageId, key, before) },
+          });
+        });
+      },
     };
   }, [update, checkpoint, settle, discardNew, patchEverywhere, loadPreview, notebook.id, visibleCenter, keepAgentRun, discardAgentRun]);
 
@@ -815,7 +900,8 @@ export function NotebookWorkspace({
     (id: string) => {
       const source = pages.find((p) => p.id === id);
       if (!source) return;
-      const copy = { ...source, id: newId() };
+      // The copy starts from the template's own design: the backend keeps template edits per page.
+      const copy = { id: newId(), template: source.template };
       insertPageAfter(id, copy, cloneElements(elementsByPage.get(id) ?? [], copy.id, 0, 0));
     },
     [pages, elementsByPage, insertPageAfter],
@@ -840,7 +926,8 @@ export function NotebookWorkspace({
             update((d) => {
               if (d.pages.some((p) => p.id === removed.id)) return d;
               const at = Math.min(index, d.pages.length);
-              return { pages: [...d.pages.slice(0, at), removed, ...d.pages.slice(at)], elements: [...d.elements, ...removedEls] };
+              // Restored as a new page on the backend, which no longer has its template edits.
+              return { pages: [...d.pages.slice(0, at), { id: removed.id, template: removed.template }, ...d.pages.slice(at)], elements: [...d.elements, ...removedEls] };
             });
           },
         },
@@ -850,7 +937,9 @@ export function NotebookWorkspace({
   );
 
   const changeTemplate = useCallback(
-    (id: string, template: PageTemplate) => update((d) => ({ ...d, pages: d.pages.map((p) => (p.id === id ? { ...p, template } : p)) })),
+    (id: string, template: PageTemplate) =>
+      // The backend drops a page's template edits when its template changes, so they go here too.
+      update((d) => ({ ...d, pages: d.pages.map((p) => (p.id === id ? { id: p.id, template } : p)) })),
     [update],
   );
 

@@ -9,7 +9,7 @@ import { withAttachedNotes, type PendingNote } from "@/components/workspace/ai-c
 import { DEFAULT_SIZE, EDITABLE, centredAt, makeElement, resizeMode } from "@/components/workspace/element-factory";
 import { ElementView, ShapeBody } from "@/components/workspace/elements/element-view";
 import { InkBody } from "@/components/workspace/elements/ink-body";
-import { PAGE_HEIGHT, PAGE_WIDTH, PageSurface } from "@/components/workspace/page-surface";
+import { PAGE_HEIGHT, PAGE_WIDTH, PageSurface, type SlotEditor } from "@/components/workspace/page-surface";
 import { addElements, mapElements, topZ } from "@/components/workspace/use-notebook-doc";
 import { useWorkspace, type Point, type WorkspaceApi } from "@/components/workspace/workspace-context";
 import type { WorkspaceTool } from "@/components/workspace/types";
@@ -82,6 +82,19 @@ export const PageCanvas = memo(function PageCanvas({ page, active, zoom, tool, e
 
   const sorted = useMemo(() => [...elements].sort((a, b) => a.z - b.z), [elements]);
   const single = selection.size === 1;
+
+  // Template areas can be edited with the select tool only, so drawing and typing never touch them.
+  const slotEditor = useMemo<SlotEditor | undefined>(
+    () =>
+      tool === "select"
+        ? {
+            rename: (key, label) => ws.renameSlot(page.id, key, label),
+            remove: (key) => ws.removeSlot(page.id, key),
+            move: (key, x, y) => ws.moveSlot(page.id, key, x, y),
+          }
+        : undefined,
+    [tool, ws, page.id],
+  );
 
   const toPage = (e: { clientX: number; clientY: number }): Point => {
     const r = frameRef.current!.getBoundingClientRect();
@@ -586,7 +599,13 @@ export const PageCanvas = memo(function PageCanvas({ page, active, zoom, tool, e
       )}
       style={{ width: PAGE_WIDTH * zoom, height: PAGE_HEIGHT * zoom }}
     >
-      <PageSurface template={page.template} className="origin-top-left rounded-[3px]" style={{ transform: `scale(${zoom})` }}>
+      <PageSurface
+        template={page.template}
+        slots={page.slots}
+        editor={slotEditor}
+        className="origin-top-left rounded-[3px]"
+        style={{ transform: `scale(${zoom})` }}
+      >
         <NoteLinks elements={elements} />
         {sorted.map((el) => (
           <ElementView

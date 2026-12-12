@@ -50,6 +50,17 @@ internal sealed class FakeVoiceSessionTokens : IVoiceSessionTokenService
     public VoiceSessionTokenStatus Validate(string? token, Guid userId, Guid notebookId) => Status;
 }
 
+internal sealed class FakeUnitOfWork : IUnitOfWork
+{
+    public int Saves { get; private set; }
+
+    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        Saves++;
+        return Task.FromResult(0);
+    }
+}
+
 internal sealed class FakeFileStorage : IFileStorage
 {
     public Dictionary<string, StoredFileInfo> Files { get; } = [];

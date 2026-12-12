@@ -3,6 +3,7 @@ import "server-only";
 import { backendUrl } from "@/lib/auth/constants";
 import { getSessionToken } from "@/lib/auth/session";
 import { isCover, type NotebookCover } from "@/lib/notebooks/covers";
+import type { PageSlot } from "@/lib/notebooks/elements";
 import { isLinkAccess, isShareRole, type LinkAccess, type NotebookRole, type ShareRole } from "@/lib/notebooks/sharing";
 import { isTemplate, type PageTemplate } from "@/lib/notebooks/templates";
 
@@ -64,8 +65,11 @@ export type UploadTicketApiDto = { key: string; url: string; contentType: string
 /** A readable stored file: a signed URL, plus size and type when asked for. */
 export type AssetApiDto = { url: string; size: number | null; contentType: string | null };
 
+/** One printed area of a page's template that the user changed (see the backend's `TemplateSlot`). */
+export type TemplateSlotApiDto = { label: string | null; hidden: boolean; offsetX: number; offsetY: number };
+
 /** The `PageDto`/`ElementDto`/`NotebookContentDto` shapes returned by `GET /api/notebooks/{id}/content`. */
-export type PageApiDto = { id: string; position: number; template: string };
+export type PageApiDto = { id: string; position: number; template: string; slots: Record<string, TemplateSlotApiDto> };
 export type ElementApiDto = {
   id: string;
   pageId: string;
@@ -78,6 +82,15 @@ export type ElementApiDto = {
   dataJson: string;
 };
 export type NotebookContentApiDto = { pages: PageApiDto[]; elements: ElementApiDto[] };
+
+/** The backend's template edits as the workspace keeps them: only what differs from the template's default. */
+export function fromApiSlots(slots: PageApiDto["slots"] | undefined): Record<string, PageSlot> | undefined {
+  const entries = Object.entries(slots ?? {}).map(([key, s]): [string, PageSlot] => [
+    key,
+    { ...(s.label !== null ? { label: s.label } : {}), ...(s.hidden ? { hidden: true } : {}), ...(s.offsetX ? { x: s.offsetX } : {}), ...(s.offsetY ? { y: s.offsetY } : {}) },
+  ]);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
 
 /** The body of a failed backend response: a bare JSON string (`Result.Error`), or empty for a 403/204. */
 async function backendErrorMessage(res: Response, fallback: string): Promise<string> {

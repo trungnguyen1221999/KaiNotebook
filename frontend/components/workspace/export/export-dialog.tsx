@@ -321,7 +321,7 @@ function ExportStage({
         >
           {/* Each page carries the ink filters so pencil and chalk strokes survive the capture. */}
           <InkDefs />
-          <PageSurface template={page.template}>
+          <PageSurface template={page.template} slots={page.slots}>
             {snapshot[i].map((el) => (
               <ElementView key={el.id} el={el} selected={false} editing={false} handles={false} zoom={1} preview />
             ))}

@@ -23,6 +23,7 @@ public sealed record UpdateSharePersonRequest(string Email, ShareRole? NewRole);
 public sealed record SetLinkAccessRequest(LinkAccess Access);
 public sealed record CoverUploadRequest(string ContentType, long Size);
 public sealed record AssetUploadRequest(AssetKind Kind, string Name, string ContentType, long Size);
+public sealed record UpdateTemplateSlotRequest(string? Label, bool Hidden, double OffsetX = 0, double OffsetY = 0);
 
 [Authorize]
 [ApiController]
@@ -160,6 +161,18 @@ public sealed class NotebooksController : ControllerBase
         return ToActionResult(await _sender.Send(command, cancellationToken));
     }
 
+    /// <summary>
+    /// Records an edit to one printed area of a page's template: new text, removed from the page, or dragged to a new
+    /// spot (offsets from where the template prints it). With none of those it goes back to the template's default.
+    /// Owner or editor only.
+    /// </summary>
+    [HttpPut("{id:guid}/pages/{pageId:guid}/slots/{key}")]
+    public async Task<ActionResult<PageDto>> UpdateTemplateSlot(Guid id, Guid pageId, string key, [FromBody] UpdateTemplateSlotRequest request, CancellationToken cancellationToken)
+    {
+        var command = new UpdateTemplateSlotCommand(id, pageId, User.GetUserId(), User.GetEmail(), key, request.Label, request.Hidden, request.OffsetX, request.OffsetY);
+        return ToActionResult(await _sender.Send(command, cancellationToken));
+    }
+
     /// <summary>Who has access and the link access setting. 404 unless the caller owns the notebook.</summary>
     [HttpGet("{id:guid}/share")]
     public async Task<ActionResult<ShareSettingsDto>> GetShareSettings(Guid id, CancellationToken cancellationToken)
@@ -199,7 +212,7 @@ public sealed class NotebooksController : ControllerBase
 
     private ActionResult FailureResult(string? error) => error switch
     {
-        NotebookApplicationErrors.NotFound => NotFound(error),
+        NotebookApplicationErrors.NotFound or NotebookApplicationErrors.PageNotFound => NotFound(error),
         NotebookApplicationErrors.OwnerOnly or NotebookApplicationErrors.NoEditAccess => Forbid(),
         VoiceNoteErrors.Busy => StatusCode(StatusCodes.Status429TooManyRequests, error),
         VoiceNoteErrors.NotConfigured or VoiceNoteErrors.Unavailable => StatusCode(StatusCodes.Status503ServiceUnavailable, error),
