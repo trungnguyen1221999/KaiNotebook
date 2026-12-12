@@ -89,5 +89,5 @@ export type Entitlements = {
 
 export type LimitKind = "ai" | "notebooks";
 
-export const aiExhausted = (e: Entitlements | null) => !!e && e.ai.limit !== null && e.ai.used >= e.ai.limit;
+export const aiExhausted = (e: Entitlements | null) => !!e && e.billingEnabled && e.ai.limit !== null && e.ai.used >= e.ai.limit;
 export const notebooksExhausted = (e: Entitlements | null) => !!e && e.notebooks.limit !== null && e.notebooks.used >= e.notebooks.limit;

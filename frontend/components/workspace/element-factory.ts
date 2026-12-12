@@ -211,6 +211,16 @@ const textEl = (text: string, size: ElementData["text"]["size"] = "md", color: E
   data: { text, color, size },
 });
 
+const MARKDOWN_LINK = /\[[^\]]+\]\((https?:\/\/[^)\s]+)\)/gi;
+const BARE_URL = /(?<![(\w])https?:\/\/[^\s)\]>]+/gi;
+
+/** Web addresses in a piece of Markdown, in order: `[title](url)` links and bare urls. */
+function linksIn(text: string): string[] {
+  const urls = [...text.matchAll(MARKDOWN_LINK)].map((m) => m[1]);
+  urls.push(...text.replace(MARKDOWN_LINK, "").matchAll(BARE_URL).map((m) => m[0].replace(/[.,;:!?]+$/, "")));
+  return urls;
+}
+
 /** An authored element and where it should go. */
 export type AuthoredPiece = { element: AuthoredElement; place: Placement };
 
@@ -229,14 +239,28 @@ export function markdownToPieces(markdown: string, template: PageTemplate = "bla
   let titled = false;
   let entry = 0;
   const push = (element: AuthoredElement) => out.push({ element, place: { ...section } });
+  // Elements are plain text, so a link in the reply becomes a link card (a page preview, or a playable video) after its block.
+  const seen = new Set<string>();
+  let links: string[] = [];
+  const collect = (text: string) => links.push(...linksIn(text));
+  const pushLinks = () => {
+    for (const url of links) {
+      if (seen.has(url)) continue;
+      seen.add(url);
+      push({ type: "link", data: { url, status: "loading" } });
+    }
+    links = [];
+  };
   const flush = () => {
     if (body.length) push(textEl(body.join("\n\n")));
     body = [];
+    pushLinks();
   };
 
   for (const b of parseMarkdown(markdown)) {
     switch (b.kind) {
       case "paragraph":
+        collect(b.text);
         body.push(stripInline(b.text));
         break;
       case "heading": {
@@ -277,10 +301,14 @@ export function markdownToPieces(markdown: string, template: PageTemplate = "bla
             })),
           },
         });
+        b.items.forEach((it) => collect(it.text));
+        pushLinks();
         break;
       case "table":
         flush();
         push({ type: "table", data: { rows: b.rows.map((r) => r.map(stripInline)) } });
+        b.rows.forEach((r) => r.forEach(collect));
+        pushLinks();
         break;
       case "code":
         flush();
@@ -293,6 +321,8 @@ export function markdownToPieces(markdown: string, template: PageTemplate = "bla
       case "quote":
         flush();
         push({ type: "sticky", data: { text: stripInline(b.text).slice(0, 2_000), color: "yellow" } });
+        collect(b.text);
+        pushLinks();
         break;
     }
   }

@@ -564,6 +564,15 @@ export function NotebookWorkspace({
     [api, checkpoint, keepAgentRun, measure, notebook.template, update],
   );
 
+  /** Fetches the previews of link cards a run just added, which are placed without one. */
+  const loadNewLinks = useCallback(
+    (doc: NotebookDoc, addedIds: string[]) => {
+      const added = new Set(addedIds);
+      for (const el of doc.elements) if (added.has(el.id) && el.type === "link" && !el.data.preview) void loadPreview(el.id, el.data.url);
+    },
+    [loadPreview],
+  );
+
   /** Applies agent changes as one undo step and previews them for Keep/Discard. */
   const applyRun = useCallback(
     (ops: AgentOp[], messageId: string | null) => {
@@ -590,6 +599,7 @@ export function NotebookWorkspace({
         };
         pendingRef.current = run;
         setPendingRun(run);
+        loadNewLinks(result.doc, result.addedIds);
         return { tag, count: result.changed };
       }
 
@@ -615,12 +625,13 @@ export function NotebookWorkspace({
       };
       pendingRef.current = run;
       setPendingRun(run);
+      loadNewLinks(result.doc, result.addedIds);
       // Bring the new content into view when it landed on another page.
       const first = result.doc.elements.find((el) => el.id === result.addedIds[0]);
       if (first && first.pageId !== activePage.current) requestAnimationFrame(() => scrollToPageRef.current(first.pageId));
       return { tag, count: result.changed };
     },
-    [api, keepAgentRun, measure, notebook.template, settle, update],
+    [api, keepAgentRun, loadNewLinks, measure, notebook.template, settle, update],
   );
 
   // Once new content has rendered at its real size, nudge anything that grew into a neighbour.

@@ -23,7 +23,7 @@ function Inline({ text }: { text: string }) {
           case "bold":
             return (
               <strong key={i} className="font-semibold">
-                {t.text}
+                <Inline text={t.text} />
               </strong>
             );
           case "italic":
