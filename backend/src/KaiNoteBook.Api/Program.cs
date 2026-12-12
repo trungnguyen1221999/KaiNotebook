@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using KaiNoteBook.Api.Authentication;
 using KaiNoteBook.Application;
 using KaiNoteBook.Infrastructure;
+using Microsoft.AspNetCore.Mvc.Formatters;
 
 const string FrontendCorsPolicy = "Frontend";
 
@@ -11,7 +12,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Enums (Template, ShareRole, LinkAccess, CoverPreset...) as JSON strings
 // ("Blank", not 0) — much friendlier for the frontend than raw ints.
-builder.Services.AddControllers()
+// Plain strings (a Result's error message) go out as JSON strings too, not text/plain:
+// the frontend's backendApi reads a failed response's body as a bare JSON string.
+builder.Services.AddControllers(options => options.OutputFormatters.RemoveType<StringOutputFormatter>())
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();

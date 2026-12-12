@@ -27,7 +27,6 @@ import { AiLimitNotice } from "@/components/billing/ai-limit-notice";
 import { useBilling } from "@/components/billing/billing-provider";
 import { BrandIcon } from "@/components/ui/brand-icon";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { AgentMarkdown } from "@/components/workspace/agent/agent-markdown";
@@ -36,7 +35,7 @@ import type { PendingRun } from "@/components/workspace/agent/apply-ops";
 import { suggestionsFor, type Suggestion } from "@/components/workspace/agent/page-context";
 import type { AgentChat, ChatMessage, ChatSelection } from "@/components/workspace/agent/use-agent-chat";
 import { ToolButton } from "@/components/workspace/tool-button";
-import { AGENT_MODELS, DOCUMENT_ACCEPT, type AgentMode } from "@/lib/agent/protocol";
+import { DOCUMENT_ACCEPT, type AgentMode } from "@/lib/agent/protocol";
 import { aiExhausted } from "@/lib/billing/plans";
 import type { PageElement } from "@/lib/notebooks/elements";
 import { cn } from "@/lib/utils";
@@ -106,7 +105,6 @@ export function AgentPanel({
     () => empty?.suggestions ?? suggestionsFor(pageElements, chat.documents.length > 0),
     [empty, pageElements, chat.documents.length],
   );
-  const model = AGENT_MODELS.find((m) => m.id === chat.model) ?? AGENT_MODELS[0];
   const browserControls = useMemo<BrowserControls>(
     () => ({
       activeId: chat.browserId,
@@ -179,24 +177,6 @@ export function AgentPanel({
           <p className="text-sm leading-tight font-semibold">AI Agent</p>
           <p className="truncate text-[11px] leading-tight text-muted-foreground">{subtitle ?? `Reading page ${pageNumber}`}</p>
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label="Model"
-            className="flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted"
-          >
-            {model.label}
-            <HugeiconsIcon icon={ArrowDown01Icon} size={12} strokeWidth={2} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={6} className="w-48">
-            {AGENT_MODELS.map((m) => (
-              <DropdownMenuItem key={m.id} onClick={() => chat.setModel(m.id)}>
-                <span className="flex-1">{m.label}</span>
-                <span className="text-xs text-muted-foreground">{m.hint}</span>
-                {m.id === chat.model && <HugeiconsIcon icon={Tick02Icon} size={14} strokeWidth={2} />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
         <ToolButton icon={Refresh01Icon} label="New chat" onClick={chat.clear} disabled={!chat.messages.length} />
         <ToolButton icon={Cancel01Icon} label="Close agent" onClick={onClose} />
       </div>

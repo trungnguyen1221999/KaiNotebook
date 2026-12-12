@@ -3,8 +3,7 @@
  * (lib/billing/service.ts). Safe to import from client components.
  *
  * One "AI use" is one request to an AI agent on the platform's AI: a message
- * to the notebook or dashboard agent, or one scheduled-task run. Requests made
- * on a user's own CloudHike AI (CloudHike Connect) aren't counted.
+ * to the notebook or dashboard agent, or one scheduled-task run.
  */
 
 export type PlanId = "free" | "monthly" | "yearly";
@@ -36,7 +35,7 @@ export const PLANS: Record<PlanId, Plan> = {
     notebookLimit: 2,
     aiLimit: 5,
     aiPeriod: "lifetime",
-    features: ["Up to 2 notebooks", "5 AI generations", "All page templates", "Share notebooks", "Unlimited with your own CloudHike backend"],
+    features: ["Up to 2 notebooks", "5 AI generations", "All page templates", "Share notebooks"],
   },
   monthly: {
     id: "monthly",

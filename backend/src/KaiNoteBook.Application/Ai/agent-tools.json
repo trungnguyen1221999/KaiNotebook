@@ -1,0 +1,1262 @@
+[
+  {
+    "name": "add_element",
+    "description": "Add one element (text, sticky, list, table, code, equation, shape or link) to a notebook page. Prefer several focused elements over one huge text block. Elements are placed in free space automatically; give x/y only when laying out a diagram.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "page_id": {
+          "description": "Page to add to: the current page id (default), another page id, or a page_id returned by create_page.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "text",
+            "sticky",
+            "shape",
+            "table",
+            "link",
+            "code",
+            "equation",
+            "list"
+          ]
+        },
+        "zone": {
+          "description": "Printed section of the page template to write into (an id from the template zones in the page context, e.g. key-points, todo, schedule). Text is then written on that section's lines. Omit on blank pages.",
+          "type": "string",
+          "maxLength": 32
+        },
+        "slot": {
+          "description": "Row or cell inside the zone: a weekday (\"Monday\"), a day of the month (\"12\"), an hour in 24h (\"14\"), or a card number (\"3\"). Give every element of one card the same slot. Omit to use the next free one.",
+          "type": "string",
+          "maxLength": 32
+        },
+        "text": {
+          "description": "text / sticky: the text. Plain text, no Markdown.",
+          "type": "string"
+        },
+        "color": {
+          "description": "text / shape: one of ink, violet, sky, rose, amber, emerald. sticky: one of yellow, pink, blue, green, purple, orange.",
+          "type": "string"
+        },
+        "size": {
+          "description": "text: font size. lg for titles, md for body, sm for captions.",
+          "type": "string",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ]
+        },
+        "font": {
+          "description": "text / list / sticky: typeface. Omit for neat print handwriting (the default, best for notes). hand = loose cursive handwriting; sans / serif / mono only when the user asks.",
+          "type": "string",
+          "enum": [
+            "print",
+            "hand",
+            "sans",
+            "serif",
+            "mono"
+          ]
+        },
+        "highlight": {
+          "description": "text: swipe a highlighter marker behind the text, for section headings. Vary colors between sections.",
+          "type": "string",
+          "enum": [
+            "yellow",
+            "green",
+            "pink",
+            "blue",
+            "orange",
+            "violet"
+          ]
+        },
+        "style": {
+          "description": "list: bullet, numbered or checklist.",
+          "type": "string",
+          "enum": [
+            "bullet",
+            "number",
+            "check"
+          ]
+        },
+        "items": {
+          "description": "list: the items, in order.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "checked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "list_color": {
+          "description": "list: ink color of the items.",
+          "type": "string",
+          "enum": [
+            "ink",
+            "violet",
+            "sky",
+            "rose",
+            "amber",
+            "emerald"
+          ]
+        },
+        "rows": {
+          "description": "table: rows of cells; the first row is the header.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "code": {
+          "description": "code: source code.",
+          "type": "string"
+        },
+        "language": {
+          "description": "code: language, e.g. typescript, python, sql, bash.",
+          "type": "string"
+        },
+        "latex": {
+          "description": "equation: LaTeX for a display equation, without $$ delimiters.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "shape: rect, ellipse, line or arrow. Use with text elements to draw diagrams.",
+          "type": "string",
+          "enum": [
+            "rect",
+            "ellipse",
+            "line",
+            "arrow"
+          ]
+        },
+        "fill": {
+          "description": "shape: fill rect/ellipse with a soft tint.",
+          "type": "boolean"
+        },
+        "url": {
+          "description": "link: an http(s) URL.",
+          "type": "string"
+        },
+        "x": {
+          "description": "Preferred left edge in page pixels (page is 816 wide). Omit to let the notebook pick free space.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 816
+        },
+        "y": {
+          "description": "Preferred top edge in page pixels (page is 1056 tall).",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1056
+        },
+        "w": {
+          "description": "Width in pixels. For line/arrow shapes, the x offset from start to end point.",
+          "type": "number",
+          "minimum": -816,
+          "maximum": 816
+        },
+        "h": {
+          "description": "Height in pixels (shapes and stickies). For line/arrow shapes, the y offset to the end point.",
+          "type": "number",
+          "minimum": -1056,
+          "maximum": 1056
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_element",
+    "description": "Change an existing element's content or position. Only pass the fields to change.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Id of an element on the current page, or one you added in this run."
+        },
+        "text": {
+          "description": "text / sticky: the text. Plain text, no Markdown.",
+          "type": "string"
+        },
+        "color": {
+          "description": "text / shape: one of ink, violet, sky, rose, amber, emerald. sticky: one of yellow, pink, blue, green, purple, orange.",
+          "type": "string"
+        },
+        "size": {
+          "description": "text: font size. lg for titles, md for body, sm for captions.",
+          "type": "string",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ]
+        },
+        "font": {
+          "description": "text / list / sticky: typeface. Omit for neat print handwriting (the default, best for notes). hand = loose cursive handwriting; sans / serif / mono only when the user asks.",
+          "type": "string",
+          "enum": [
+            "print",
+            "hand",
+            "sans",
+            "serif",
+            "mono"
+          ]
+        },
+        "highlight": {
+          "description": "text: swipe a highlighter marker behind the text, for section headings. Vary colors between sections.",
+          "type": "string",
+          "enum": [
+            "yellow",
+            "green",
+            "pink",
+            "blue",
+            "orange",
+            "violet"
+          ]
+        },
+        "style": {
+          "description": "list: bullet, numbered or checklist.",
+          "type": "string",
+          "enum": [
+            "bullet",
+            "number",
+            "check"
+          ]
+        },
+        "items": {
+          "description": "list: the items, in order.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "checked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "list_color": {
+          "description": "list: ink color of the items.",
+          "type": "string",
+          "enum": [
+            "ink",
+            "violet",
+            "sky",
+            "rose",
+            "amber",
+            "emerald"
+          ]
+        },
+        "rows": {
+          "description": "table: rows of cells; the first row is the header.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "code": {
+          "description": "code: source code.",
+          "type": "string"
+        },
+        "language": {
+          "description": "code: language, e.g. typescript, python, sql, bash.",
+          "type": "string"
+        },
+        "latex": {
+          "description": "equation: LaTeX for a display equation, without $$ delimiters.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "shape: rect, ellipse, line or arrow. Use with text elements to draw diagrams.",
+          "type": "string",
+          "enum": [
+            "rect",
+            "ellipse",
+            "line",
+            "arrow"
+          ]
+        },
+        "fill": {
+          "description": "shape: fill rect/ellipse with a soft tint.",
+          "type": "boolean"
+        },
+        "url": {
+          "description": "link: an http(s) URL.",
+          "type": "string"
+        },
+        "x": {
+          "description": "Preferred left edge in page pixels (page is 816 wide). Omit to let the notebook pick free space.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 816
+        },
+        "y": {
+          "description": "Preferred top edge in page pixels (page is 1056 tall).",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1056
+        },
+        "w": {
+          "description": "Width in pixels. For line/arrow shapes, the x offset from start to end point.",
+          "type": "number",
+          "minimum": -816,
+          "maximum": 816
+        },
+        "h": {
+          "description": "Height in pixels (shapes and stickies). For line/arrow shapes, the y offset to the end point.",
+          "type": "number",
+          "minimum": -1056,
+          "maximum": 1056
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_element",
+    "description": "Remove an element from the current page. Only when the user asks to remove or replace something.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_page",
+    "description": "Insert a new blank page after the current one and return its page_id, for content that does not fit or belongs on its own page.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "template": {
+          "description": "Paper template; omit to use the notebook's default.",
+          "type": "string",
+          "enum": [
+            "blank",
+            "lined",
+            "grid",
+            "dotted",
+            "daily",
+            "weekly",
+            "monthly",
+            "content-plan",
+            "brainstorm",
+            "idea-journal",
+            "study-notes",
+            "cornell",
+            "research",
+            "project-plan",
+            "tech-notes"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "draw_diagram",
+    "description": "Draw a colorful hand-drawn diagram or illustration (sketched shapes with soft color fills, doodle icons, arrows and handwritten labels) on a page, with a highlighted title, explanation and key points kept together. It streams onto the page live as you write it. The notebook lays it out, fits it on one page (never cut in half) and moves to a new page when space runs out. Use it only when the user asks for a diagram, flowchart, mind map, cycle, timeline, concept map or another drawing.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "page_id": {
+          "description": "Page to draw on: the current page id (default), another page id, or a page_id from create_page.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Short heading shown above the drawing with a highlighter swipe, e.g. 'How DNS resolution works'.",
+          "type": "string"
+        },
+        "icon": {
+          "description": "A doodle drawn beside the title.",
+          "type": "string",
+          "enum": [
+            "lightbulb",
+            "star",
+            "sparkle",
+            "gear",
+            "check",
+            "cross",
+            "warning",
+            "heart",
+            "cloud",
+            "sun",
+            "drop",
+            "leaf",
+            "tree",
+            "mountain",
+            "fire",
+            "bolt",
+            "person",
+            "team",
+            "book",
+            "document",
+            "clock",
+            "calendar",
+            "flag",
+            "target",
+            "rocket",
+            "globe",
+            "lock",
+            "shield",
+            "search",
+            "chat",
+            "mail",
+            "database",
+            "computer",
+            "phone",
+            "camera",
+            "money",
+            "chart",
+            "home",
+            "atom",
+            "question",
+            "arrow",
+            "scale",
+            "palette",
+            "music",
+            "plant",
+            "brain",
+            "key",
+            "puzzle",
+            "pencil",
+            "clipboard",
+            "thumbsup",
+            "thumbsdown",
+            "hourglass",
+            "flask",
+            "bubbles",
+            "squiggle",
+            "trophy"
+          ]
+        },
+        "layout": {
+          "type": "string",
+          "enum": [
+            "flow-down",
+            "flow-right",
+            "mindmap",
+            "cycle",
+            "timeline",
+            "grid"
+          ],
+          "description": "flow-down: process/flowchart/hierarchy top to bottom. flow-right: short pipelines (≤4 steps) left to right. mindmap: one central idea with branches. cycle: a loop of stages. timeline: events in order. grid: an illustrated overview — rows of icon cards (concepts, parts, types, principles, pros/cons) with no arrows needed."
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Short unique id, e.g. 'a', 'login'."
+              },
+              "label": {
+                "type": "string",
+                "description": "1–6 words. Keep labels short; details go in explanation or points."
+              },
+              "shape": {
+                "description": "rounded (default for steps), box, ellipse (start/end, ideas), circle, diamond (decisions), cloud (thought bubble: concepts, ideas in a flow), note (taped sticky-paper card: grouped ideas, key facts), none (no outline: just icon + label, for illustration cards).",
+                "type": "string",
+                "enum": [
+                  "box",
+                  "rounded",
+                  "ellipse",
+                  "circle",
+                  "diamond",
+                  "none",
+                  "cloud",
+                  "note"
+                ]
+              },
+              "color": {
+                "description": "Ink color. Give every node one; nodes in the same group or stage share a color.",
+                "type": "string",
+                "enum": [
+                  "ink",
+                  "violet",
+                  "sky",
+                  "rose",
+                  "amber",
+                  "emerald"
+                ]
+              },
+              "icon": {
+                "description": "A hand-drawn doodle above the label that pictures the idea. Use on most nodes in grid and mindmap layouts.",
+                "type": "string",
+                "enum": [
+                  "lightbulb",
+                  "star",
+                  "sparkle",
+                  "gear",
+                  "check",
+                  "cross",
+                  "warning",
+                  "heart",
+                  "cloud",
+                  "sun",
+                  "drop",
+                  "leaf",
+                  "tree",
+                  "mountain",
+                  "fire",
+                  "bolt",
+                  "person",
+                  "team",
+                  "book",
+                  "document",
+                  "clock",
+                  "calendar",
+                  "flag",
+                  "target",
+                  "rocket",
+                  "globe",
+                  "lock",
+                  "shield",
+                  "search",
+                  "chat",
+                  "mail",
+                  "database",
+                  "computer",
+                  "phone",
+                  "camera",
+                  "money",
+                  "chart",
+                  "home",
+                  "atom",
+                  "question",
+                  "arrow",
+                  "scale",
+                  "palette",
+                  "music",
+                  "plant",
+                  "brain",
+                  "key",
+                  "puzzle",
+                  "pencil",
+                  "clipboard",
+                  "thumbsup",
+                  "thumbsdown",
+                  "hourglass",
+                  "flask",
+                  "bubbles",
+                  "squiggle",
+                  "trophy"
+                ]
+              },
+              "highlight": {
+                "description": "Marks the key node with a highlighter scribble (the mind map centre by default).",
+                "type": "boolean"
+              },
+              "details": {
+                "description": "1–4 tiny bullet notes written inside the card under the label (2–4 words each), e.g. label 'Topics' with details ['main topics', 'sub sections']. Makes boxes explain themselves.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "description": "2–14 nodes reads best; at most 24. In timeline, cycle and grid layouts, list nodes in order."
+        },
+        "edges": {
+          "description": "Connections by node id. Timelines ignore edges; cycles connect nodes in order when edges are omitted; mind maps connect to the centre when omitted; grids usually have none.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "label": {
+                "description": "1–3 words, e.g. 'yes', 'no', 'calls'.",
+                "type": "string"
+              },
+              "style": {
+                "description": "arrow (default), line, or both (two-way).",
+                "type": "string",
+                "enum": [
+                  "arrow",
+                  "line",
+                  "both"
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "explanation": {
+          "description": "1–3 plain sentences explaining what the diagram shows. Written by hand beside or under the drawing.",
+          "type": "string"
+        },
+        "points": {
+          "description": "2–5 key takeaways or what each part means, shown as bullets with the diagram.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "layout",
+        "nodes"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "draw_illustration",
+    "description": "Draw a labeled hand-drawn picture of a real thing — an organ, cell, plant, animal, machine, device, landform, building, molecule, apparatus — like a textbook figure sketched in a notebook: you write the picture as SVG paths, the notebook adds the pen wobble, color tints, handwritten part labels in columns either side, leader lines and dots on each part, plus title, explanation and key facts. Use it whenever the user asks for a diagram of the parts, anatomy, structure or appearance of a physical thing.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "page_id": {
+          "description": "Page to draw on: the current page id (default) or a page_id from create_page.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Heading above the picture, e.g. 'Parts of the Human Heart'.",
+          "type": "string"
+        },
+        "icon": {
+          "description": "A doodle beside the title.",
+          "type": "string",
+          "enum": [
+            "lightbulb",
+            "star",
+            "sparkle",
+            "gear",
+            "check",
+            "cross",
+            "warning",
+            "heart",
+            "cloud",
+            "sun",
+            "drop",
+            "leaf",
+            "tree",
+            "mountain",
+            "fire",
+            "bolt",
+            "person",
+            "team",
+            "book",
+            "document",
+            "clock",
+            "calendar",
+            "flag",
+            "target",
+            "rocket",
+            "globe",
+            "lock",
+            "shield",
+            "search",
+            "chat",
+            "mail",
+            "database",
+            "computer",
+            "phone",
+            "camera",
+            "money",
+            "chart",
+            "home",
+            "atom",
+            "question",
+            "arrow",
+            "scale",
+            "palette",
+            "music",
+            "plant",
+            "brain",
+            "key",
+            "puzzle",
+            "pencil",
+            "clipboard",
+            "thumbsup",
+            "thumbsdown",
+            "hourglass",
+            "flask",
+            "bubbles",
+            "squiggle",
+            "trophy"
+          ]
+        },
+        "strokes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "d": {
+                "type": "string",
+                "description": "SVG path data in a 400×400 box (origin top-left), e.g. 'M 200 80 C 260 20 360 90 300 200 Z'. Commands M L H V C S Q T A Z. One shape or line per stroke."
+              },
+              "color": {
+                "description": "Pen color. Outlines of the main object are usually ink; color each part by what it is (rose = oxygen-rich blood, sky = oxygen-poor, emerald = plant tissue…).",
+                "type": "string",
+                "enum": [
+                  "ink",
+                  "violet",
+                  "sky",
+                  "rose",
+                  "amber",
+                  "emerald"
+                ]
+              },
+              "fill": {
+                "description": "Soft tint inside a closed shape, 0.1–0.5. Use it to color regions (chambers, petals, layers).",
+                "type": "number"
+              },
+              "width": {
+                "description": "bold for the main outline, normal for parts, thin for inner detail, texture and shading lines.",
+                "type": "string",
+                "enum": [
+                  "thin",
+                  "normal",
+                  "bold"
+                ]
+              }
+            },
+            "required": [
+              "d"
+            ],
+            "additionalProperties": false
+          },
+          "description": "15–60 strokes, drawn back to front: big body shapes first (with fill), then parts on top, then fine detail lines. The picture must look like the real thing, in correct proportions and positions."
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "Part name, 1–3 words, e.g. 'Left ventricle'."
+              },
+              "x": {
+                "type": "number",
+                "description": "x of the point on the part this label names, in the same 400×400 box. Must lie on/inside that part."
+              },
+              "y": {
+                "type": "number",
+                "description": "y of that point."
+              },
+              "color": {
+                "type": "string",
+                "enum": [
+                  "ink",
+                  "violet",
+                  "sky",
+                  "rose",
+                  "amber",
+                  "emerald"
+                ]
+              },
+              "details": {
+                "description": "0–2 tiny notes on its function (2–5 words each), e.g. ['pumps blood to body'].",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "side": {
+                "description": "Column for the label; omit to use the side the part is on.",
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              }
+            },
+            "required": [
+              "text",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          },
+          "description": "4–12 labels. The notebook writes them in columns either side of the picture with leader lines and a dot on each part."
+        },
+        "explanation": {
+          "description": "1–3 sentences on how the parts work together.",
+          "type": "string"
+        },
+        "points": {
+          "description": "2–5 key facts or a short 'how it works' sequence.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "strokes",
+        "labels"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "draw_sketchnote",
+    "description": "Create a whole colorful hand-drawn, hand-written study page (a sketchnote / visual notes poster): a decorated title, then numbered colored panels, each with its own mini drawing (mind map, note cards, cycle, flow), hand-ruled table, explanation, bullets, a sticky-note tip and a caption, closed by a takeaway banner. It streams onto the page live and flows onto new pages between rows. Use it only when the user asks for illustrated, visual or hand-drawn notes or a sketchnote; plain notes and summaries are written as text elements.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "page_id": {
+          "description": "Page to start on: the current page id (default) or a page_id from create_page. It continues onto new pages by itself.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "Big hand-lettered page title with a marker swipe, e.g. '7 Note-Taking Methods for Better Memory'."
+        },
+        "subtitle": {
+          "description": "A short friendly tagline under the title, e.g. 'Smart notes. Strong memory. Better you.'",
+          "type": "string"
+        },
+        "icon": {
+          "description": "A doodle beside the title.",
+          "type": "string",
+          "enum": [
+            "lightbulb",
+            "star",
+            "sparkle",
+            "gear",
+            "check",
+            "cross",
+            "warning",
+            "heart",
+            "cloud",
+            "sun",
+            "drop",
+            "leaf",
+            "tree",
+            "mountain",
+            "fire",
+            "bolt",
+            "person",
+            "team",
+            "book",
+            "document",
+            "clock",
+            "calendar",
+            "flag",
+            "target",
+            "rocket",
+            "globe",
+            "lock",
+            "shield",
+            "search",
+            "chat",
+            "mail",
+            "database",
+            "computer",
+            "phone",
+            "camera",
+            "money",
+            "chart",
+            "home",
+            "atom",
+            "question",
+            "arrow",
+            "scale",
+            "palette",
+            "music",
+            "plant",
+            "brain",
+            "key",
+            "puzzle",
+            "pencil",
+            "clipboard",
+            "thumbsup",
+            "thumbsdown",
+            "hourglass",
+            "flask",
+            "bubbles",
+            "squiggle",
+            "trophy"
+          ]
+        },
+        "numbered": {
+          "description": "Number badges on section headings (default true). Turn off when order does not matter.",
+          "type": "boolean"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "heading": {
+                "type": "string",
+                "description": "Section heading, 1–4 words, e.g. 'The Cornell Method'. Shown with a number badge and a colored highlighter."
+              },
+              "icon": {
+                "description": "A doodle drawn at the top right of the panel that pictures this section.",
+                "type": "string",
+                "enum": [
+                  "lightbulb",
+                  "star",
+                  "sparkle",
+                  "gear",
+                  "check",
+                  "cross",
+                  "warning",
+                  "heart",
+                  "cloud",
+                  "sun",
+                  "drop",
+                  "leaf",
+                  "tree",
+                  "mountain",
+                  "fire",
+                  "bolt",
+                  "person",
+                  "team",
+                  "book",
+                  "document",
+                  "clock",
+                  "calendar",
+                  "flag",
+                  "target",
+                  "rocket",
+                  "globe",
+                  "lock",
+                  "shield",
+                  "search",
+                  "chat",
+                  "mail",
+                  "database",
+                  "computer",
+                  "phone",
+                  "camera",
+                  "money",
+                  "chart",
+                  "home",
+                  "atom",
+                  "question",
+                  "arrow",
+                  "scale",
+                  "palette",
+                  "music",
+                  "plant",
+                  "brain",
+                  "key",
+                  "puzzle",
+                  "pencil",
+                  "clipboard",
+                  "thumbsup",
+                  "thumbsdown",
+                  "hourglass",
+                  "flask",
+                  "bubbles",
+                  "squiggle",
+                  "trophy"
+                ]
+              },
+              "color": {
+                "description": "The panel's color (frame, highlighter, badge, caption). Use a different color for each neighbouring section.",
+                "type": "string",
+                "enum": [
+                  "ink",
+                  "violet",
+                  "sky",
+                  "rose",
+                  "amber",
+                  "emerald"
+                ]
+              },
+              "wide": {
+                "description": "Span the full page width (for a big drawing, a wide table or the key section). Most sections are half width, two per row.",
+                "type": "boolean"
+              },
+              "visual": {
+                "description": "The section's mini drawing: a mindmap, a grid of note cards with details, a cycle of clouds, a short flow, a timeline. Almost every section should have one.",
+                "type": "object",
+                "properties": {
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "flow-down",
+                      "flow-right",
+                      "mindmap",
+                      "cycle",
+                      "timeline",
+                      "grid"
+                    ],
+                    "description": "flow-down: process/flowchart/hierarchy top to bottom. flow-right: short pipelines (≤4 steps) left to right. mindmap: one central idea with branches. cycle: a loop of stages. timeline: events in order. grid: an illustrated overview — rows of icon cards (concepts, parts, types, principles, pros/cons) with no arrows needed."
+                  },
+                  "nodes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "Short unique id, e.g. 'a', 'login'."
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "1–6 words. Keep labels short; details go in explanation or points."
+                        },
+                        "shape": {
+                          "description": "rounded (default for steps), box, ellipse (start/end, ideas), circle, diamond (decisions), cloud (thought bubble: concepts, ideas in a flow), note (taped sticky-paper card: grouped ideas, key facts), none (no outline: just icon + label, for illustration cards).",
+                          "type": "string",
+                          "enum": [
+                            "box",
+                            "rounded",
+                            "ellipse",
+                            "circle",
+                            "diamond",
+                            "none",
+                            "cloud",
+                            "note"
+                          ]
+                        },
+                        "color": {
+                          "description": "Ink color. Give every node one; nodes in the same group or stage share a color.",
+                          "type": "string",
+                          "enum": [
+                            "ink",
+                            "violet",
+                            "sky",
+                            "rose",
+                            "amber",
+                            "emerald"
+                          ]
+                        },
+                        "icon": {
+                          "description": "A hand-drawn doodle above the label that pictures the idea. Use on most nodes in grid and mindmap layouts.",
+                          "type": "string",
+                          "enum": [
+                            "lightbulb",
+                            "star",
+                            "sparkle",
+                            "gear",
+                            "check",
+                            "cross",
+                            "warning",
+                            "heart",
+                            "cloud",
+                            "sun",
+                            "drop",
+                            "leaf",
+                            "tree",
+                            "mountain",
+                            "fire",
+                            "bolt",
+                            "person",
+                            "team",
+                            "book",
+                            "document",
+                            "clock",
+                            "calendar",
+                            "flag",
+                            "target",
+                            "rocket",
+                            "globe",
+                            "lock",
+                            "shield",
+                            "search",
+                            "chat",
+                            "mail",
+                            "database",
+                            "computer",
+                            "phone",
+                            "camera",
+                            "money",
+                            "chart",
+                            "home",
+                            "atom",
+                            "question",
+                            "arrow",
+                            "scale",
+                            "palette",
+                            "music",
+                            "plant",
+                            "brain",
+                            "key",
+                            "puzzle",
+                            "pencil",
+                            "clipboard",
+                            "thumbsup",
+                            "thumbsdown",
+                            "hourglass",
+                            "flask",
+                            "bubbles",
+                            "squiggle",
+                            "trophy"
+                          ]
+                        },
+                        "highlight": {
+                          "description": "Marks the key node with a highlighter scribble (the mind map centre by default).",
+                          "type": "boolean"
+                        },
+                        "details": {
+                          "description": "1–4 tiny bullet notes written inside the card under the label (2–4 words each), e.g. label 'Topics' with details ['main topics', 'sub sections']. Makes boxes explain themselves.",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "2–8 nodes: a panel is half a page wide. Labels 1–4 words."
+                  },
+                  "edges": {
+                    "description": "Connections by node id. Timelines ignore edges; cycles connect nodes in order when edges are omitted; mind maps connect to the centre when omitted; grids usually have none.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "description": "1–3 words, e.g. 'yes', 'no', 'calls'.",
+                          "type": "string"
+                        },
+                        "style": {
+                          "description": "arrow (default), line, or both (two-way).",
+                          "type": "string",
+                          "enum": [
+                            "arrow",
+                            "line",
+                            "both"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "layout",
+                  "nodes"
+                ],
+                "additionalProperties": false
+              },
+              "table": {
+                "description": "A hand-ruled table: first row is the header, up to 5 columns and 6 rows, 1–4 words per cell. For comparisons, charting, pros/cons.",
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "text": {
+                "description": "1–2 plain sentences explaining the idea in your own words.",
+                "type": "string"
+              },
+              "points": {
+                "description": "2–4 short bullet notes (3–8 words each): how it works, when to use it, examples.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "callout": {
+                "description": "A sticky note in the panel: a tip, memory trick, definition or key fact (under 18 words).",
+                "type": "string"
+              },
+              "caption": {
+                "description": "A one-line colored handwritten caption at the bottom, e.g. 'Best for lectures & detailed notes'.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "heading"
+            ],
+            "additionalProperties": false
+          },
+          "description": "3–7 sections in reading order. Each is a framed panel; half-width panels pair up two per row."
+        },
+        "takeaway": {
+          "description": "A closing one-liner in a banner at the bottom, e.g. 'Good notes today, better memory tomorrow.'",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "sections"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

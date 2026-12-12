@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import type { DiagramSpec } from "@/lib/notebooks/diagram";
 import type { IllustrationSpec } from "@/lib/notebooks/illustration";
 import type { SketchnoteSpec } from "@/lib/notebooks/sketchnote";
@@ -68,57 +66,12 @@ export type SelectionContent = { text: string; images: string[] };
 export const SELECTION_IMAGE_LIMIT = 4;
 export const SELECTION_TEXT_LIMIT = 16_000;
 
-const selectionSchema = z.object({
-  text: z.string().max(SELECTION_TEXT_LIMIT + 100),
-  images: z
-    .array(z.string().max(2_500_000).regex(/^data:image\/(jpeg|png|webp);base64,/))
-    .max(SELECTION_IMAGE_LIMIT)
-    .default([]),
-});
-
-export const explainRequestSchema = z.object({
-  selection: selectionSchema,
+/** What the AI cursor sends to be explained; the .NET backend checks it. */
+export type ExplainRequest = {
+  selection: SelectionContent;
   /** Text of selected files, already cut to a readable length. */
-  documents: z.array(z.object({ name: z.string().max(255), text: z.string().max(EXPLAIN_DOCUMENT_CHARS) })).max(3).default([]),
-});
-export type ExplainRequest = z.input<typeof explainRequestSchema>;
-
-const contextElementSchema = z.object({
-  id: z.string().max(64),
-  type: z.string().max(16),
-  x: z.number(),
-  y: z.number(),
-  w: z.number(),
-  h: z.number(),
-  data: z.unknown().optional(),
-});
-
-export const agentRequestSchema = z.object({
-  mode: z.enum(["chat", "write"]),
-  model: z.enum(AGENT_MODELS.map((m) => m.id) as [AgentModel, ...AgentModel[]]).default(DEFAULT_MODEL),
-  messages: z
-    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(60_000), selection: selectionSchema.optional() }))
-    .min(1)
-    .max(60),
-  context: z.object({
-    notebookTitle: z.string().max(200),
-    pageId: z.string().max(64),
-    pageNumber: z.number().int(),
-    pageCount: z.number().int(),
-    template: z.string().max(32),
-    summary: z.string().max(40_000),
-    freeAreas: z.array(z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() })).max(12),
-    elements: z.array(contextElementSchema).max(600),
-    otherPages: z.array(z.object({ id: z.string().max(64), number: z.number().int(), summary: z.string().max(600) })).max(500),
-  }),
-  documents: z
-    .array(z.object({ id: z.string().max(64), name: z.string().max(255), pages: z.number().int(), text: z.string().max(DOCUMENT_TEXT_LIMIT), truncated: z.boolean() }))
-    .max(3)
-    .default([]),
-  /** A cloud browser still open from an earlier turn of this chat (e.g. after the user signed in). */
-  browserSessionId: z.string().max(128).optional(),
-});
-export type AgentRequest = z.input<typeof agentRequestSchema>;
+  documents: { name: string; text: string }[];
+};
 
 /**
  * Placement hints the agent may give; the client always resolves overlaps.

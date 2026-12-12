@@ -1,6 +1,13 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- Generated from the frontend's AI agent code: how the AI shapes notes for each page template, its tools, and its skill playbooks. -->
+    <EmbeddedResource Include="Ai\template-guides.json" LogicalName="template-guides.json" />
+    <EmbeddedResource Include="Ai\agent-tools.json" LogicalName="agent-tools.json" />
+    <EmbeddedResource Include="Ai\agent-skills.json" LogicalName="agent-skills.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\KaiNoteBook.Domain\KaiNoteBook.Domain.csproj" />
   </ItemGroup>
 

@@ -22,7 +22,6 @@ Built with Next.js 16, React 19, PostgreSQL and the OpenAI SDK (pointed at Gemin
 - **Voice notes:** speech becomes text on the page.
 - **Sharing and export:** invite people by email, or export your pages.
 - **Plans:** Free, Monthly and Yearly, paid through Stripe.
-- **CloudHike Connect:** users can keep their data on their own backend.
 - **Installable app (PWA):** includes an offline page.
 
 ## Quick start

@@ -1,4 +1,5 @@
 using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Infrastructure.ExternalServices.Ai;
 using KaiNoteBook.Infrastructure.ExternalServices.Emailing;
 using KaiNoteBook.Infrastructure.ExternalServices.Speech;
 using KaiNoteBook.Infrastructure.ExternalServices.Storage;
@@ -28,6 +29,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddEmailSender(configuration);
         services.AddFileStorage(configuration);
         services.AddSpeechToText(configuration);
+        services.AddAi(configuration);
         services.AddSingleton<IAdminEmailPolicy, ConfiguredAdminEmailPolicy>();
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
@@ -56,6 +58,36 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton(options);
         services.AddSingleton(_ => S3FileStorage.CreateClient(options));
         services.AddSingleton<IFileStorage, S3FileStorage>();
+        return services;
+    }
+
+    /// <summary>Gemini when an API key is configured; otherwise a client that reports AI isn't set up, so the API still starts.</summary>
+    private static IServiceCollection AddAi(this IServiceCollection services, IConfiguration configuration)
+    {
+        var apiKey = configuration[AppSettings.Gemini.ApiKey];
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            services.AddSingleton<IAiClient, NotConfiguredAiClient>();
+            return services;
+        }
+
+        string Setting(string key, string fallback) => configuration[key] is { } v && !string.IsNullOrWhiteSpace(v) ? v.Trim() : fallback;
+        var options = new GeminiOptions(
+            apiKey.Trim(),
+            Setting(AppSettings.Gemini.BaseUrl, "https://generativelanguage.googleapis.com/v1beta/openai/").TrimEnd('/') + "/",
+            Setting(AppSettings.Gemini.Model, "gemini-3.5-flash-lite"));
+
+        services.AddSingleton(options);
+        services.AddHttpClient(GeminiAiClient.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri(options.BaseUrl);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.ApiKey);
+            client.Timeout = TimeSpan.FromSeconds(120);
+        });
+        services.AddSingleton<IAiClient>(provider => new GeminiAiClient(
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient(GeminiAiClient.HttpClientName),
+            options,
+            provider.GetRequiredService<ILogger<GeminiAiClient>>()));
         return services;
     }
 

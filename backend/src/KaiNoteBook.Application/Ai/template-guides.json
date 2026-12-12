@@ -1,0 +1,107 @@
+{
+  "blank": {
+    "name": "Blank",
+    "hasZones": false,
+    "format": "",
+    "zones": "",
+    "titleZone": null
+  },
+  "lined": {
+    "name": "Lined",
+    "hasZones": true,
+    "format": "This page is lined (ruled) paper. Text is written on the paper's lines, so write notes as a sequence of short paragraphs, \"-\" bullet lists and \"- [ ]\" checklists under an optional \"#\" title and \"##\" section headings. Avoid wide tables (they cover the lines); prefer lists.",
+    "zones": "- page (\"Page\"): the ruled writing area",
+    "titleZone": "page"
+  },
+  "grid": {
+    "name": "Grid",
+    "hasZones": true,
+    "format": "This page is grid paper. Text is written on the paper's lines, so write notes as a sequence of short paragraphs, \"-\" bullet lists and \"- [ ]\" checklists under an optional \"#\" title and \"##\" section headings. Avoid wide tables (they cover the lines); prefer lists. Tables and diagrams suit this paper well.",
+    "zones": "- page (\"Page\"): the grid writing area",
+    "titleZone": "page"
+  },
+  "dotted": {
+    "name": "Dotted",
+    "hasZones": true,
+    "format": "This page is dot-grid (bullet journal) paper. Text is written on the paper's lines, so write notes as a sequence of short paragraphs, \"-\" bullet lists and \"- [ ]\" checklists under an optional \"#\" title and \"##\" section headings. Avoid wide tables (they cover the lines); prefer lists. Prefer bullets and checklists, bullet-journal style.",
+    "zones": "- page (\"Page\"): the dot-grid writing area",
+    "titleZone": "page"
+  },
+  "daily": {
+    "name": "Daily planner",
+    "hasZones": true,
+    "format": "This page is a daily planner. Shape notes as:\n# <day or date>\n## Schedule\n- 9 am: <block>   (one item per hour, 7 am–9 pm; times without am/pm are read as the nearest daytime hour)\n## Top priorities\n1. <at most 3>\n## To-do\n- [ ] <at most 8 short tasks>\n## Notes\n<anything else, briefly>",
+    "zones": "- title (\"Today\"): the page title, one short line\n- date (\"Date\"): the date, one short line\n- schedule (\"Schedule\"): hour rows from 7 am to 9 pm; start each entry with its time\n- priorities (\"Top priorities\"): exactly 3 numbered rows\n- todo (\"To-do\"): 8 checkbox rows\n- notes (\"Notes\"): free notes",
+    "titleZone": "title"
+  },
+  "weekly": {
+    "name": "Weekly planner",
+    "hasZones": true,
+    "format": "This page is a weekly planner with one small ruled box per day. Shape notes as:\n# Week of <date>\n## Monday\n- <2–5 short items>\n## Tuesday\n…through ## Sunday, then\n## Notes\n<anything else>\nKeep each day to a few short lines; it is a small box.",
+    "zones": "- title (\"Week of\"): the page title, one short line\n- focus (\"Focus\"): the focus, one short line\n- days (\"Days\"): one ruled box per day, Monday to Sunday (slot = the day name)\n- notes (\"Notes\"): free notes for the week",
+    "titleZone": "title"
+  },
+  "monthly": {
+    "name": "Monthly planner",
+    "hasZones": true,
+    "format": "This page is a monthly calendar with tiny day cells. Shape notes as:\n# <Month>\n## Days\n- 3: <2–4 words>\n- 17: <2–4 words>   (one item per date that has something; start with the day number)\n## Goals\n- <monthly goals>",
+    "zones": "- title (\"Month\"): the page title, one short line\n- year (\"Year\"): the year, one short line\n- days (\"Days\"): calendar cells numbered 1–31 (slot = day number); a few words each\n- goals (\"Goals\"): goals for the month",
+    "titleZone": "title"
+  },
+  "content-plan": {
+    "name": "Content planner",
+    "hasZones": true,
+    "format": "This page is a content planner: a printed table with the columns Idea | Platform | Due | Status (16 rows). Put the plan in ONE Markdown table with exactly those four column headers, one row per piece of content, short cell values (Status like \"Idea\", \"Draft\", \"Scheduled\", \"Posted\").",
+    "zones": "- title (\"Content plan\"): the page title, one short line\n- month (\"Month\"): the month, one short line\n- plan (\"Plan\"): 16 table rows with columns Idea, Platform, Due, Status",
+    "titleZone": "title"
+  },
+  "brainstorm": {
+    "name": "Brainstorm",
+    "hasZones": true,
+    "format": "This page is a mind map: one central bubble and 6 small bubbles around it. Shape notes as:\n# <central topic, 1–4 words>\n## Ideas\n- <idea, 2–6 words>   (exactly 6 items or fewer)\nAny extra detail belongs in the chat, not on the map.",
+    "zones": "- main (\"Main idea\"): the central bubble: the topic in 1–4 words\n- ideas (\"Ideas\"): 6 bubbles around the centre (slot 1–6); a few words each",
+    "titleZone": "main"
+  },
+  "idea-journal": {
+    "name": "Idea journal",
+    "hasZones": true,
+    "format": "This page is an idea journal of 6 small ruled cards. Shape notes as one \"###\" heading per idea (its name) followed by one or two short sentences. At most 6 ideas.",
+    "zones": "- ideas (\"Ideas\"): 6 ruled idea cards (slot 1–6); a title line plus 1–3 lines each",
+    "titleZone": "ideas"
+  },
+  "study-notes": {
+    "name": "Study notes",
+    "hasZones": true,
+    "format": "This page is a study-notes sheet with printed sections. Shape notes as:\n# <topic>\n## Key points\n- <4–8 short bullets>\n## Details\n<short paragraphs or bullets with explanations and examples>\n## Recap\n<2–3 sentences>",
+    "zones": "- title (\"Topic\"): the page title, one short line\n- date (\"Date\"): the date, one short line\n- key-points (\"Key points\"): the main ideas as short bullets\n- details (\"Details\"): explanations, examples and definitions\n- recap (\"Recap\"): 2–3 line recap at the bottom",
+    "titleZone": "title"
+  },
+  "cornell": {
+    "name": "Cornell notes",
+    "hasZones": true,
+    "format": "This page uses the Cornell method. Shape notes as:\n# <topic>\n## Cues\n- <question or keyword per line, 4–8 items>\n## Notes\n<concise bullets and short paragraphs>\n## Summary\n<2–3 sentences>",
+    "zones": "- title (\"Title\"): the page title, one short line\n- date (\"Date\"): the date, one short line\n- cues (\"Cues\"): questions and keywords in the left column, one per line\n- notes (\"Notes\"): the main notes in the right column\n- summary (\"Summary\"): a short summary across the bottom",
+    "titleZone": "title"
+  },
+  "research": {
+    "name": "Research",
+    "hasZones": true,
+    "format": "This page is a research sheet. Shape notes as:\n# <topic>\n## Question\n<one question>\n## Sources\n1. <short citation, at most 5>\n## Findings\n- <findings as bullets or short paragraphs>",
+    "zones": "- title (\"Research topic\"): the page title, one short line\n- date (\"Date\"): the date, one short line\n- question (\"Question\"): the research question, up to 2 lines\n- sources (\"Sources\"): 5 numbered source rows, one short citation each\n- findings (\"Findings\"): what was found",
+    "titleZone": "title"
+  },
+  "project-plan": {
+    "name": "Project plan",
+    "hasZones": true,
+    "format": "This page is a project plan with a milestone timeline and a To do / In progress / Done board of small cards. Shape notes as:\n# <project>\n## Milestones\n- <1–3 words, at most 4>\n## To do\n- <short task, one card each, at most 5>\n## In progress\n- <…>\n## Done\n- <…>",
+    "zones": "- title (\"Project\"): the page title, one short line\n- deadline (\"Deadline\"): the deadline, one short line\n- milestones (\"Milestones\"): 4 milestones along a timeline (slot 1–4), 1–3 words each\n- todo (\"To do\"): 5 task cards (slot 1–5)\n- doing (\"In progress\"): 5 task cards (slot 1–5)\n- done (\"Done\"): 5 task cards (slot 1–5)",
+    "titleZone": "title"
+  },
+  "tech-notes": {
+    "name": "Technical notes",
+    "hasZones": true,
+    "format": "This page is a technical-notes sheet. Shape notes as:\n# <topic>\n## Context\n<2–3 sentences>\n## Code\n```<lang>\n<one snippet, at most ~12 lines>\n```\n## Decision\n<2–3 sentences>\n## Notes\n- <anything else>",
+    "zones": "- title (\"Topic\"): the page title, one short line\n- ticket (\"Ticket / PR\"): the ticket / pr, one short line\n- context (\"Context\"): the background, 2–3 lines\n- code (\"Code\"): the printed code block; one code snippet of at most ~12 lines\n- decision (\"Decision\"): the decision, 2–3 lines\n- notes (\"Notes\"): anything else",
+    "titleZone": "title"
+  }
+}

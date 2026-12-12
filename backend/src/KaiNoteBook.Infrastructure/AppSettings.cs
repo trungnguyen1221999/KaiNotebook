@@ -73,6 +73,22 @@ public static class AppSettings
         public const string Model = "FishAudio:Model";
     }
 
+    /// <summary>Keys under the "Gemini" section — the AI model behind the notebook assistant.</summary>
+    public static class Gemini
+    {
+        /// <summary>A real secret — never commit a value for this. Without it, AI features are reported as not configured.</summary>
+        public const string ApiKey = "Gemini:ApiKey";
+
+        /// <summary>Defaults to Google's OpenAI-compatible endpoint.</summary>
+        public const string BaseUrl = "Gemini:BaseUrl";
+
+        /// <summary>
+        /// The one model every AI feature uses. Change it here (or in appsettings/user secrets) to switch models;
+        /// the default is a cheap, quick "flash-lite" model.
+        /// </summary>
+        public const string Model = "Gemini:Model";
+    }
+
     /// <summary>Keys under the "S3" section — the bucket that holds users' files. The access keys are real secrets.</summary>
     public static class S3
     {

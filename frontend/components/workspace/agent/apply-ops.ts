@@ -10,9 +10,9 @@ import {
   type PlacementItem,
   type Rect,
 } from "@/components/workspace/element-factory";
-import { buildDiagram } from "@/lib/notebooks/diagram";
-import { buildIllustration } from "@/lib/notebooks/illustration";
-import { buildSketchnote } from "@/lib/notebooks/sketchnote";
+import { buildDiagram, coerceDiagram } from "@/lib/notebooks/diagram";
+import { buildIllustration, coerceIllustration } from "@/lib/notebooks/illustration";
+import { buildSketchnote, coerceSketchnote } from "@/lib/notebooks/sketchnote";
 import type { AgentOp, AuthoredElement } from "@/lib/agent/protocol";
 import { TEMPLATE_KEYS, type PageTemplate } from "@/lib/notebooks/templates";
 import type { NotebookDoc, NotebookPage, PageElement } from "@/lib/notebooks/elements";
@@ -39,6 +39,29 @@ export type AppliedRun = {
   pageIds: string[];
   changed: number;
 };
+
+/**
+ * An op from the backend, ready to apply. Drawings arrive as the model wrote them, so they are corrected here (near-miss
+ * colors, shapes and lengths are fixed rather than losing the drawing); one that can't be used at all is dropped.
+ */
+export function normalizeOp(op: AgentOp): AgentOp | null {
+  switch (op.op) {
+    case "diagram": {
+      const diagram = coerceDiagram(op.diagram);
+      return diagram ? { ...op, diagram } : null;
+    }
+    case "illustration": {
+      const illustration = coerceIllustration(op.illustration);
+      return illustration ? { ...op, illustration } : null;
+    }
+    case "sketchnote": {
+      const sketchnote = coerceSketchnote(op.sketchnote);
+      return sketchnote?.sections.length ? { ...op, sketchnote } : null;
+    }
+    default:
+      return op;
+  }
+}
 
 /** Markdown blocks or selections become "add" ops; pieces keep their template section. */
 export function authoredToOps(els: (AuthoredElement | AuthoredPiece)[], pageId: string): AgentOp[] {

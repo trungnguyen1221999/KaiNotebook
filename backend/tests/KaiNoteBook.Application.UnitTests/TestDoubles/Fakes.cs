@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Specifications;
 using KaiNoteBook.Domain.Common;
@@ -48,6 +49,40 @@ internal sealed class FakeVoiceSessionTokens : IVoiceSessionTokenService
     }
 
     public VoiceSessionTokenStatus Validate(string? token, Guid userId, Guid notebookId) => Status;
+}
+
+internal sealed class FakeAiClient : IAiClient
+{
+    public bool IsConfigured { get; init; } = true;
+    public Result<string> Reply { get; init; } = Result.Success("It means something.");
+
+    /// <summary>What each model turn says, in order: a chat is one turn, a run with tools is a turn per step.</summary>
+    public IReadOnlyList<IReadOnlyList<Result<AiStreamItem>>> Turns { get; init; } = [[Say("Hello "), Say("world")]];
+
+    public AiCompletionRequest? LastRequest { get; private set; }
+    public List<AiChatRequest> Chats { get; } = [];
+    public AiChatRequest? LastChat => Chats.Count > 0 ? Chats[^1] : null;
+
+    public static Result<AiStreamItem> Say(string text) => Result.Success<AiStreamItem>(new AiStreamItem.Text(text));
+
+    public static Result<AiStreamItem> Calls(params AiToolCall[] calls) => Result.Success<AiStreamItem>(new AiStreamItem.ToolCalls(calls));
+
+    public Task<Result<string>> CompleteAsync(AiCompletionRequest request, CancellationToken cancellationToken = default)
+    {
+        LastRequest = request;
+        return Task.FromResult(Reply);
+    }
+
+    public async IAsyncEnumerable<Result<AiStreamItem>> StreamAsync(AiChatRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        Chats.Add(request);
+        var turn = Turns[Math.Min(Chats.Count - 1, Turns.Count - 1)];
+        foreach (var piece in turn)
+        {
+            await Task.Yield();
+            yield return piece;
+        }
+    }
 }
 
 internal sealed class FakeUnitOfWork : IUnitOfWork

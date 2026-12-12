@@ -12,7 +12,6 @@ import { applyAgentOps, authoredToOps, type PendingRun } from "@/components/work
 import { AiPopover } from "@/components/workspace/ai-cursor/ai-popover";
 import { withAttachedNotes, type PendingNote } from "@/components/workspace/ai-cursor/notes";
 import { useAiCursor } from "@/components/workspace/ai-cursor/use-ai-cursor";
-import { buildPageContext } from "@/components/workspace/agent/page-context";
 import { queueReveal } from "@/components/workspace/agent/reveal";
 import { useAgentChat } from "@/components/workspace/agent/use-agent-chat";
 // Registers the DOM measurer for template zones (writing on a template's printed lines).
@@ -641,7 +640,7 @@ export function NotebookWorkspace({
   }, [pendingRaw, measure, update]);
 
   const chat = useAgentChat({
-    getContext: useCallback(() => buildPageContext(state.current.doc, activePage.current, notebook.title, measure), [notebook.title, measure]),
+    getTarget: useCallback(() => ({ notebookId: notebook.id, pageId: activePage.current }), [notebook.id]),
     applyOps: applyRun,
     previewOps: previewRun,
   });

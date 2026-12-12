@@ -5,17 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useBilling } from "@/components/billing/billing-provider";
 import type { CapturedSelection } from "@/components/workspace/ai-cursor/capture-selection";
 import { newId } from "@/components/workspace/element-factory";
+import { normalizeOp } from "@/components/workspace/agent/apply-ops";
 import {
-  DEFAULT_MODEL,
   DOCUMENT_LIMIT_BYTES,
   SELECTION_IMAGE_LIMIT,
   type AgentDocument,
   type AgentEvent,
   type AgentMode,
-  type AgentModel,
   type AgentOp,
-  type AgentRequest,
-  type PageContext,
   type SelectionContent,
   type TakeoverKind,
 } from "@/lib/agent/protocol";
@@ -103,14 +100,13 @@ function describeUI(ui: ChatUI): string {
   }
 }
 
-const MODEL_KEY = "notebook:agent-model:v2";
 const MAX_DOCUMENTS = 3;
 
 type Options = {
   /** Where requests go: the notebook agent (default) or another agent speaking the same protocol. */
   endpoint?: string;
-  /** Reads the current page fresh, right before each request. Without it, no page context or documents are sent. */
-  getContext?: () => PageContext;
+  /** Which page of which notebook the chat is about, read fresh before each request. The backend reads the page itself. */
+  getTarget?: () => { notebookId: string; pageId: string };
   /** Extra fields for each request (e.g. the user's timezone). */
   extraBody?: () => Record<string, unknown>;
   /** Applies a finished run as one undo step; returns its tag and change count. */
@@ -138,7 +134,7 @@ async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<Age
   if (buffer.trim()) yield JSON.parse(buffer) as AgentEvent;
 }
 
-export function useAgentChat({ endpoint = "/api/agent", getContext, extraBody, applyOps: applyOpsOption, previewOps }: Options) {
+export function useAgentChat({ endpoint = "/api/agent", getTarget, extraBody, applyOps: applyOpsOption, previewOps }: Options) {
   const applyOps = useCallback(
     (ops: AgentOp[], messageId: string) => applyOpsOption?.(ops, messageId) ?? null,
     [applyOpsOption],
@@ -155,7 +151,6 @@ export function useAgentChat({ endpoint = "/api/agent", getContext, extraBody, a
   }, []);
   const [uploading, setUploading] = useState<string | null>(null);
   const [mode, setMode] = useState<AgentMode>("chat");
-  const [model, setModelState] = useState<AgentModel>(DEFAULT_MODEL);
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   /** The open cloud browser, if any: sent with each request so the agent continues in it. */
@@ -169,27 +164,6 @@ export function useAgentChat({ endpoint = "/api/agent", getContext, extraBody, a
   useEffect(() => {
     messagesRef.current = messages;
   });
-
-  useEffect(() => {
-    let saved: string | null = null;
-    try {
-      saved = window.localStorage.getItem(MODEL_KEY);
-    } catch {
-      // Storage blocked: keep the default model.
-    }
-    if (saved !== "fast" && saved !== "smart") return;
-    const frame = requestAnimationFrame(() => setModelState(saved as AgentModel));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-
-  const setModel = useCallback((m: AgentModel) => {
-    setModelState(m);
-    try {
-      window.localStorage.setItem(MODEL_KEY, m);
-    } catch {
-      // Not remembered; still used for this session.
-    }
-  }, []);
 
   const patch = (id: string, fn: (m: ChatMessage) => ChatMessage) => setMessages((list) => list.map((m) => (m.id === id ? fn(m) : m)));
 
@@ -258,17 +232,10 @@ export function useAgentChat({ endpoint = "/api/agent", getContext, extraBody, a
             .join("\n\n"),
         }));
         const browserField = browserRef.current ? { browserSessionId: browserRef.current } : {};
-        const body: AgentRequest | Record<string, unknown> = getContext
-          ? {
-              mode: runMode,
-              model,
-              // The page is read now, so every message sees the latest content.
-              context: getContext(),
-              documents,
-              ...browserField,
-              messages: history,
-            }
-          : { model, messages: history, ...browserField, ...extraBody?.() };
+        // The backend reads the page itself, so only say which one; other agents (the dashboard) send what they need.
+        const body: Record<string, unknown> = getTarget
+          ? { mode: runMode, ...getTarget(), documents, messages: history }
+          : { messages: history, ...browserField, ...extraBody?.() };
         const res = await fetch(endpoint, {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -290,8 +257,10 @@ export function useAgentChat({ endpoint = "/api/agent", getContext, extraBody, a
           if (event.t === "text") patch(reply.id, (m) => ({ ...m, content: m.content + event.v }));
           else if (event.t === "tool") patch(reply.id, (m) => (m.steps.at(-1) === event.label ? m : { ...m, steps: [...m.steps, event.label] }));
           else if (event.t === "op") {
+            // The backend sends a drawing as the model wrote it: correct near-miss colors, shapes and lengths before it is drawn.
+            const op = normalizeOp(event.op);
+            if (!op) continue;
             // A streaming diagram sends growing versions of itself under one id: replace, don't add.
-            const op = event.op;
             const at = op.op === "diagram" || op.op === "sketchnote" || op.op === "illustration" ? ops.findIndex((o) => o.op === op.op && o.id === op.id) : -1;
             if (at >= 0) ops[at] = op;
             else ops.push(op);
@@ -377,7 +346,7 @@ export function useAgentChat({ endpoint = "/api/agent", getContext, extraBody, a
         setBusy(false);
       }
     },
-    [setSelection, mode, model, documents, endpoint, getContext, extraBody, applyOps, previewOps, closeBrowser, noteAiUse, markAiExhausted, openUpgrade],
+    [setSelection, mode, documents, endpoint, getTarget, extraBody, applyOps, previewOps, closeBrowser, noteAiUse, markAiExhausted, openUpgrade],
   );
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
@@ -502,8 +471,6 @@ export function useAgentChat({ endpoint = "/api/agent", getContext, extraBody, a
     uploading,
     mode,
     setMode,
-    model,
-    setModel,
     busy,
     send,
     stop,

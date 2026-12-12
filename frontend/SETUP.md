@@ -82,26 +82,15 @@ Without these the backend still starts, but anything that needs storage (custom 
 
 ### AI
 
-Pick one provider.
+AI runs in the .NET backend through [Google Gemini](https://aistudio.google.com/apikey), so nothing is set in this app's `.env`. Set these in the backend (user secrets or environment variables, e.g. `Gemini__ApiKey`):
 
-**Gemini (default)**
+| Setting | Value |
+| --- | --- |
+| `Gemini:ApiKey` | Gemini API key |
+| `Gemini:Model` | The one model every AI feature uses. Defaults to `gemini-3.5-flash-lite`; change it here to switch. |
+| `Gemini:BaseUrl` | Optional. Use a different Gemini-compatible address. |
 
-```env
-AI_PROVIDER=gemini
-GEMINI_API_KEY=your_key
-GEMINI_MODEL_FAST=gemini-2.5-flash
-GEMINI_MODEL_SMART=gemini-2.5-pro
-```
-
-**CloudHike AI gateway (Claude models)**
-
-```env
-AI_PROVIDER=cloudhike
-AI_BASE_URL=your_gateway_url
-AI_API_KEY=your_key
-```
-
-Restart the server after changing `AI_PROVIDER`.
+For example: `dotnet user-secrets set "Gemini:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api`. Without a key the backend still starts and AI features report that AI isn't configured. So far the AI cursor's quick explanations use the backend; the agent chat and scheduled tasks are still being moved there.
 
 ## 5. Create the database tables
 
@@ -188,22 +177,6 @@ Speech-to-text runs in the .NET backend through [Fish Audio](https://docs.fish.a
 
 For example: `dotnet user-secrets set "FishAudio:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api`. Without a key, starting a voice note reports that voice notes aren't configured. Browsers only allow the microphone on `localhost` or HTTPS.
 
-### CloudHike Connect
-
-Lets users keep their data on their own CloudHike account. In CloudHike, open **Settings → API & apps → Developer apps** and register this callback:
-
-```text
-http://localhost:3000/api/cloudhike/callback
-```
-
-| Variable | Value |
-| --- | --- |
-| `CLOUDHIKE_CLIENT_ID` | Client ID |
-| `CLOUDHIKE_CLIENT_SECRET` | Client secret |
-| `CONNECT_ENCRYPTION_KEY` | Optional. Encrypts saved tokens; made from the client secret if empty. |
-
-If you change the encryption key, users must connect again. If `CONNECT_ENCRYPTION_KEY` is empty, changing the client secret has the same effect.
-
 ### Stripe payments
 
 1. Create two recurring prices: **$5 per month** and **$39.99 per year**.
@@ -227,15 +200,6 @@ To test on your computer, run this and use the secret it prints as `STRIPE_WEBHO
 ```bash
 stripe listen --forward-to localhost:3000/api/stripe/webhook
 ```
-
-### Advanced overrides
-
-Most people never need these. They are not in `.env.example`.
-
-| Variable | Use |
-| --- | --- |
-| `GEMINI_BASE_URL` | Use a different Gemini-compatible address |
-| `CLOUDHIKE_URL` | Use a different CloudHike address |
 
 ## 8. Deploy to Vercel
 

@@ -1,8 +1,6 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
-
-import { db as platformDb, notebooks, type Db } from "@/db";
+import { db as platformDb, type Db } from "@/db";
 import { platformJobs, type JobsCreds } from "@/lib/scheduler/jobs";
 
 /**
@@ -25,10 +23,4 @@ export function platformStore(ownerId: string): Store {
 /** The store holding `ownerId`'s data. `mode` is kept for call-site compatibility; it no longer changes anything. */
 export async function storeFor(ownerId: string, _mode: "read" | "write" = "read"): Promise<Store> {
   return platformStore(ownerId);
-}
-
-/** The store holding a notebook, found from its id alone, or null when it doesn't exist. */
-export async function locateNotebook(notebookId: string, mode: "read" | "write" = "read"): Promise<Store | null> {
-  const [row] = await platformDb.select({ ownerId: notebooks.userId }).from(notebooks).where(eq(notebooks.id, notebookId)).limit(1);
-  return row ? storeFor(row.ownerId, mode) : null;
 }
