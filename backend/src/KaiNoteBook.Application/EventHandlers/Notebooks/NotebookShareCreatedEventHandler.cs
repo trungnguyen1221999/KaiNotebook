@@ -1,6 +1,5 @@
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
-using KaiNoteBook.Application.Specifications.Users;
 using KaiNoteBook.Domain.Notebooks.Events;
 using KaiNoteBook.Domain.Users.Entities;
 using MediatR;
@@ -36,8 +35,6 @@ public sealed class NotebookShareCreatedEventHandler : INotificationHandler<Doma
             var inviter = domainEvent.InvitedBy is { } inviterId
                 ? await _users.FindByIdAsync(inviterId, cancellationToken)
                 : null;
-            var inviteeHasAccount = await _users.FirstOrDefaultAsync(
-                new UsersByEmailsSpecification([domainEvent.Email.Value]), cancellationToken) is not null;
 
             var email = new NotebookInviteEmail(
                 domainEvent.Email,
@@ -47,7 +44,6 @@ public sealed class NotebookShareCreatedEventHandler : INotificationHandler<Doma
                 domainEvent.Role,
                 inviter?.Name,
                 inviter?.Email?.Value,
-                inviteeHasAccount,
                 domainEvent.Message);
 
             await _emailSender.SendNotebookInviteAsync(email, cancellationToken);

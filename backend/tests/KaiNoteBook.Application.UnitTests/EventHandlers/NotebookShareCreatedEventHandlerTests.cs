@@ -58,32 +58,19 @@ public class NotebookShareCreatedEventHandlerTests
     }
 
     [Fact]
-    public async Task Sends_the_invite_with_the_inviters_details_and_whether_the_invitee_has_an_account()
+    public async Task Sends_the_invite_with_the_inviters_details()
     {
         var owner = Owner();
-        var friend = User.CreateFromGoogle("g-2", Email.Create("friend@example.com"), "Friend", null);
         var sender = new FakeEmailSender();
 
-        await HandlerFor(sender, owner, friend).Handle(InviteEvent(owner, "friend@example.com", message: "Take a look"), CancellationToken.None);
+        await HandlerFor(sender, owner).Handle(InviteEvent(owner, "friend@example.com", message: "Take a look"), CancellationToken.None);
 
         var email = Assert.Single(sender.Sent);
         Assert.Equal("friend@example.com", email.To.Value);
         Assert.Equal("Ada Owner", email.InviterName);
         Assert.Equal("owner@example.com", email.InviterEmail);
-        Assert.True(email.InviteeHasAccount);
         Assert.Equal(ShareRole.Edit, email.Role);
         Assert.Equal("Take a look", email.Message);
-    }
-
-    [Fact]
-    public async Task Marks_an_invitee_without_an_account()
-    {
-        var owner = Owner();
-        var sender = new FakeEmailSender();
-
-        await HandlerFor(sender, owner).Handle(InviteEvent(owner, "new@example.com"), CancellationToken.None);
-
-        Assert.False(Assert.Single(sender.Sent).InviteeHasAccount);
     }
 
     [Fact]

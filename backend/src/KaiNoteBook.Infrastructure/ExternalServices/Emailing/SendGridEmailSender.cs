@@ -12,6 +12,16 @@ public sealed partial class SendGridEmailSender : IEmailSender
     private readonly ISendGridClient _client;
     private readonly SendGridOptions _options;
 
+    // The logo is copied from frontend/app/apple-icon.png and embedded as "kai-logo.png".
+    private static readonly Lazy<string> LogoBase64 = new(() =>
+    {
+        using var stream = typeof(SendGridEmailSender).Assembly.GetManifestResourceStream("kai-logo.png")
+            ?? throw new InvalidOperationException("The embedded email logo is missing.");
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return Convert.ToBase64String(buffer.ToArray());
+    });
+
     public SendGridEmailSender(ISendGridClient client, SendGridOptions options)
     {
         _client = client;
@@ -20,10 +30,7 @@ public sealed partial class SendGridEmailSender : IEmailSender
 
     public async Task SendNotebookInviteAsync(NotebookInviteEmail email, CancellationToken cancellationToken = default)
     {
-        var path = $"/notebooks/{email.NotebookId}";
-        var url = email.InviteeHasAccount
-            ? $"{_options.FrontendOrigin}{path}"
-            : $"{_options.FrontendOrigin}/sign-up?next={Uri.EscapeDataString(path)}";
+        var url = $"{_options.FrontendOrigin}/notebooks/{email.NotebookId}";
         var (subject, html, text) = NotebookInviteEmailTemplate.Render(email, url);
 
         var inviter = string.IsNullOrWhiteSpace(email.InviterName) ? null : SafeDisplayName(email.InviterName);
@@ -34,6 +41,8 @@ public sealed partial class SendGridEmailSender : IEmailSender
             text,
             html);
         if (email.InviterEmail is not null) message.SetReplyTo(new EmailAddress(email.InviterEmail, email.InviterName));
+        // Attached inline (not linked) so the logo shows even though the frontend isn't publicly reachable in development.
+        message.AddAttachment("logo.png", LogoBase64.Value, "image/png", "inline", NotebookInviteEmailTemplate.LogoContentId);
 
         var response = await _client.SendEmailAsync(message, cancellationToken);
         if (!response.IsSuccessStatusCode)

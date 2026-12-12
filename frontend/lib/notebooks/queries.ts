@@ -8,6 +8,7 @@ import { backendApi, backendApiOrNull, fromApiRole, fromApiTemplate, type Notebo
 import type { NotebookRole } from "@/lib/notebooks/sharing";
 import type { NotebookDoc, PageElement } from "@/lib/notebooks/elements";
 import { presignDownload } from "@/lib/storage/s3";
+import { backendUrl } from "@/lib/auth/constants";
 import { isCover, type NotebookCover } from "@/lib/notebooks/covers";
 import { isTemplate, type PageTemplate } from "@/lib/notebooks/templates";
 
@@ -64,6 +65,19 @@ export async function getAccessibleNotebook(id: string): Promise<AccessibleNoteb
 }
 
 type Shared = Notebook & { role: NotebookRole };
+
+export type InvitePreview = { title: string; emoji: string; ownerName: string | null };
+
+/**
+ * What a signed-out visitor may see of a notebook (title, emoji, owner's name) for the invite
+ * sign-in page. Public on the backend, so no session is sent. Null if the notebook doesn't exist.
+ */
+export async function getInvitePreview(id: string): Promise<InvitePreview | null> {
+  const res = await fetch(backendUrl(`/api/notebooks/${id}/invite-preview`), { cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Could not load the invite (${res.status}).`);
+  return (await res.json()) as InvitePreview;
+}
 
 /** Notebooks other people invited the user to by email, most recently updated first. A guest has no email, so never any. */
 export async function getSharedNotebooks(user: { id: string; email: string | null }): Promise<Shared[]> {

@@ -61,9 +61,10 @@ trust it the same way. Export the certificate once per machine and point Node at
 dotnet dev-certs https --export-path frontend/certs/localhost-dev.pem --format Pem
 ```
 
-`NODE_EXTRA_CA_CERTS=./certs/localhost-dev.pem` in `.env.example` already points to it —
-without this, notebook actions (and anything else this app calls the backend for
-server-side) fail with `TypeError: fetch failed` even though the backend itself is up.
+`npm run dev` already points Node at it (`NODE_EXTRA_CA_CERTS=./certs/localhost-dev.pem` is set in the script,
+because Node only reads that variable at startup, so putting it in `.env` has no effect). Without the exported
+file, notebook actions (and anything else this app calls the backend for server-side) fail with
+`TypeError: fetch failed` even though the backend itself is up. Restart `npm run dev` after exporting it.
 
 ### File storage
 

@@ -33,6 +33,7 @@ export default async function NotebookPage({ params, searchParams }: Props) {
       notebook={{ id: notebook.id, title: notebook.title, emoji: notebook.emoji, template: notebook.template, role: notebook.role }}
       initialDoc={content}
       initialPageId={typeof page === "string" ? page : undefined}
+      canInvite={user.accountType === "Google"}
     />
     </BillingProvider>
   );

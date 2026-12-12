@@ -12,5 +12,4 @@ public sealed record NotebookInviteEmail(
     ShareRole Role,
     string? InviterName,
     string? InviterEmail,
-    bool InviteeHasAccount,
     string? Message);

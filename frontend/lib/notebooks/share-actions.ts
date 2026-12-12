@@ -65,8 +65,9 @@ const inviteSchema = z.object({
  * The backend emails people who are new to the notebook (when `notify`).
  */
 export async function shareNotebook(input: z.input<typeof inviteSchema>): Promise<Result<{ added: number }>> {
-  await requireUser();
-
+  const user = await requireUser();
+  // The backend refuses accounts without an email (guests), so say why instead of a generic "no permission".
+  if (!user.email) return { ok: false, error: "Sign in with Google to invite people by email. As a guest, you can still share with the link below." };
   const parsed = inviteSchema.safeParse({ ...input, emails: input.emails.map((e) => e.trim().toLowerCase()).filter(Boolean) });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the email addresses." };
   const { notebookId, emails, role, notify, message } = parsed.data;

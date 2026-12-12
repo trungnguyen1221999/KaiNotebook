@@ -77,6 +77,18 @@ public sealed class NotebooksController : ControllerBase
         return ToActionResult(result);
     }
 
+    /// <summary>
+    /// What a signed-out visitor sees on the invite sign-in page: the notebook's title, emoji and its
+    /// owner's name. Public on purpose (no access info), and the id is an unguessable GUID. 404 if it doesn't exist.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("{id:guid}/invite-preview")]
+    public async Task<ActionResult<NotebookInvitePreviewDto>> GetInvitePreview(Guid id, CancellationToken cancellationToken)
+    {
+        var preview = await _sender.Send(new GetNotebookInvitePreviewQuery(id), cancellationToken);
+        return preview is null ? NotFound() : Ok(preview);
+    }
+
     /// <summary>A notebook's pages and elements. 404 whether it doesn't exist or the caller has no access.</summary>
     [HttpGet("{id:guid}/content")]
     public async Task<ActionResult<NotebookContentDto>> GetContent(Guid id, CancellationToken cancellationToken)

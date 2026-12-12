@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "cross-env NODE_EXTRA_CA_CERTS=./certs/localhost-dev.pem next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -59,6 +59,7 @@
     "@types/node": "^20.14.10",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.10",
+    "cross-env": "^10.1.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.16.0",
     "eslint-config-next": "^16.2.6",

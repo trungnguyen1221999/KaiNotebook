@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { GoogleButton } from "@/components/auth/google-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -39,10 +40,12 @@ type Props = {
   notebookId: string;
   title: string;
   role: NotebookRole;
+  /** False for guests (no email): sharing is replaced by a Google sign-in prompt. */
+  canInvite: boolean;
 };
 
 /** Share a notebook: invite people by email, set link access, copy the link. */
-export function ShareDialog({ open, onOpenChange, notebookId, title, role }: Props) {
+export function ShareDialog({ open, onOpenChange, notebookId, title, role, canInvite }: Props) {
   const isOwner = role === "owner";
 
   return (
@@ -51,16 +54,18 @@ export function ShareDialog({ open, onOpenChange, notebookId, title, role }: Pro
         <DialogHeader>
           <DialogTitle className="truncate pr-8">Share “{title}”</DialogTitle>
           <DialogDescription>
-            {isOwner
-              ? "Invite people by email or share the link. Choose whether they can only view or also edit."
-              : `You can ${role === "edit" ? "view and edit" : "view"} this notebook. Only its owner can change who has access.`}
+            {!isOwner
+              ? `You can ${role === "edit" ? "view and edit" : "view"} this notebook. Only its owner can change who has access.`
+              : canInvite
+                ? "Invite people by email or share the link. Choose whether they can only view or also edit."
+                : "Share this notebook with other people."}
           </DialogDescription>
         </DialogHeader>
 
-        {isOwner && open && <OwnerPanel notebookId={notebookId} />}
+        {isOwner && open && (canInvite ? <OwnerPanel notebookId={notebookId} /> : <GuestSharePrompt notebookId={notebookId} />)}
 
         <DialogFooter className="items-center sm:justify-between">
-          <CopyLinkButton notebookId={notebookId} />
+          {canInvite || !isOwner ? <CopyLinkButton notebookId={notebookId} /> : <span />}
           <Button size="lg" onClick={() => onOpenChange(false)} className="px-4">
             Done
           </Button>
@@ -118,9 +123,21 @@ function OwnerPanel({ notebookId }: { notebookId: string }) {
 
   return (
     <>
-      <InviteForm notebookId={notebookId} disabled={!settings} onInvited={load} />
-      {settings ? <AccessList notebookId={notebookId} settings={settings} onChange={setSettings} /> : <AccessSkeleton />}
+      <InviteForm notebookId={notebookId} disabled={!settings} onInvited={load} />      {settings ? <AccessList notebookId={notebookId} settings={settings} onChange={setSettings} /> : <AccessSkeleton />}
     </>
+  );
+}
+
+/** Guests have no email, so they can't share at all; signing in with Google upgrades the same account, keeping this notebook. */
+function GuestSharePrompt({ notebookId }: { notebookId: string }) {
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1">
+        <p className="text-sm font-medium">Sign in with Google to share</p>
+        <p className="text-xs text-muted-foreground">Sharing needs an account.</p>
+      </div>
+      <GoogleButton next={`/notebooks/${notebookId}`} />
+    </div>
   );
 }
 

@@ -38,7 +38,7 @@ export function GuestButton({ next }: { next?: string }) {
       const sessionRes = await fetch("/api/auth/session", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify({ token, next }),
       });
       const data = await sessionRes.json().catch(() => ({}));
       if (!sessionRes.ok) throw new Error(data.message || "Could not continue as guest. Please try again.");

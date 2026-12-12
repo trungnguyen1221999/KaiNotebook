@@ -115,11 +115,12 @@ export async function backendApi(path: string, init?: RequestInit): Promise<Resp
   return res;
 }
 
-/** Like `backendApi`, but a 404 (or any other failure) resolves to `null` instead of throwing — for reads where "not found" is a normal outcome. */
+/** Like `backendApi`, but a 404 or 403 resolves to `null` instead of throwing — for reads where "not found / no access" is a normal outcome. Other failures (backend down, 5xx) still throw so they aren't mistaken for a missing notebook. */
 export async function backendApiOrNull(path: string, init?: RequestInit): Promise<Response | null> {
   try {
     return await backendApi(path, init);
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof BackendApiError && (err.status === 404 || err.status === 403)) return null;
+    throw err;
   }
 }

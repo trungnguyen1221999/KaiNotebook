@@ -149,11 +149,14 @@ export function NotebookWorkspace({
   notebook,
   initialDoc,
   initialPageId,
+  canInvite,
 }: {
   notebook: WorkspaceNotebook;
   initialDoc: NotebookDoc;
   /** Open at this page (e.g. the page a scheduled run wrote). */
   initialPageId?: string;
+  /** False for guests: they have no email, so sharing needs a Google sign-in. */
+  canInvite: boolean;
 }) {
   const readOnly = notebook.role === "view";
   const history = useNotebookDoc(initialDoc);
@@ -1383,6 +1386,7 @@ export function NotebookWorkspace({
               notebookId={notebook.id}
               title={notebook.title}
               role={notebook.role}
+              canInvite={canInvite}
             />
             <ExportDialog
               open={exportOpen}

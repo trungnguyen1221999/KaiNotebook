@@ -4,75 +4,73 @@ using KaiNoteBook.Domain.Notebooks.ValueObjects;
 
 namespace KaiNoteBook.Infrastructure.ExternalServices.Emailing;
 
-/// <summary>The "notebook shared with you" email, ported from the previous Next.js template.</summary>
+/// <summary>
+/// The "notebook shared with you" email. Colors mirror the frontend's light theme
+/// (frontend/app/globals.css): a white card on a light gray page, dark text, and the
+/// gold brand accent used by the logo.
+/// </summary>
 internal static class NotebookInviteEmailTemplate
 {
+    /// <summary>The Content-ID the logo is attached under; the HTML references it as <c>cid:kai-logo</c>.</summary>
+    public const string LogoContentId = "kai-logo";
+
+    private const string Brand = "#f59e0b";
+    private const string BrandForeground = "#18181b";
+    private const string Foreground = "#0a0a0a";
+    private const string Muted = "#f5f5f5";
+    private const string MutedForeground = "#737373";
+    private const string Border = "#ebebeb";
+    private const string FontStack = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
     public static (string Subject, string Html, string Text) Render(NotebookInviteEmail email, string url)
     {
         var who = string.IsNullOrWhiteSpace(email.InviterName) ? email.InviterEmail ?? "Someone" : email.InviterName.Trim();
         var can = email.Role == ShareRole.Edit ? "view and edit" : "view";
         var subject = $"{who} shared “{email.NotebookTitle}” with you";
         if (subject.Length > 200) subject = subject[..200];
-        var cta = email.InviteeHasAccount ? "Open notebook" : "Create account & open";
-        var hint = email.InviteeHasAccount
-            ? "Sign in as this email address to open it."
-            : "Create a free account with this email address to open it.";
-        var reply = email.InviterEmail is null ? "" : $" Reply to this email to reach {who} ({email.InviterEmail}).";
+        var hint = $"Sign in with {email.To.Value} to open it.";
 
-        var h = new
-        {
-            Who = Encode(who),
-            Reply = Encode(reply),
-            Title = Encode(email.NotebookTitle),
-            Emoji = Encode(email.NotebookEmoji),
-            Url = Encode(url),
-            Hint = Encode(hint),
-            Message = string.IsNullOrWhiteSpace(email.Message) ? "" : Encode(email.Message).Replace("\n", "<br>"),
-        };
-
-        var messageRow = h.Message.Length == 0
+        var messageRow = string.IsNullOrWhiteSpace(email.Message)
             ? ""
             : $$"""
-                <tr><td style="padding:16px 32px 0;">
-                  <div style="border-left:3px solid #c4b5fd;padding:4px 0 4px 12px;font-size:14px;line-height:1.55;color:#3f3f46;">{{h.Message}}</div>
+                <tr><td style="padding:0 32px 20px;">
+                  <div style="border-left:3px solid {{Brand}};padding:2px 0 2px 12px;font-size:15px;line-height:1.55;color:{{Foreground}};">{{Encode(email.Message).Replace("\n", "<br>")}}</div>
                 </td></tr>
                 """;
-        var footer = email.InviterEmail is null
-            ? ""
-            : $$"""<p style="margin:16px 0 0;font-size:11px;color:#a1a1aa;">You got this because {{Encode(email.InviterEmail)}} shared a notebook with this address.</p>""";
 
         var html = $$"""
             <!doctype html>
             <html lang="en">
             <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{Encode(subject)}}</title></head>
-            <body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#18181b;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:32px 16px;">
+            <body style="margin:0;padding:0;background:{{Muted}};font-family:{{FontStack}};color:{{Foreground}};">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{{Muted}};padding:32px 16px;">
                 <tr><td align="center">
-                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e4e4e7;overflow:hidden;">
-                    <tr><td style="height:4px;background:linear-gradient(90deg,#6366f1,#8b5cf6,#d946ef);background-color:#8b5cf6;font-size:0;line-height:0;">&nbsp;</td></tr>
-                    <tr><td style="padding:32px 32px 8px;">
-                      <p style="margin:0 0 20px;font-size:13px;font-weight:600;color:#71717a;">Kai NoteBook</p>
-                      <p style="margin:0 0 6px;font-size:18px;line-height:1.4;font-weight:600;">{{h.Who}} shared a notebook with you</p>
-                      <p style="margin:0;font-size:14px;line-height:1.5;color:#52525b;">You can {{can}} it.</p>
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid {{Border}};">
+                    <tr><td style="padding:28px 32px 20px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+                        <td style="padding-right:10px;"><img src="cid:{{LogoContentId}}" width="36" height="36" alt="" style="display:block;border-radius:9px;border:0;"></td>
+                        <td style="font-size:18px;font-weight:700;letter-spacing:-0.01em;color:{{Foreground}};">Kai NoteBook</td>
+                      </tr></table>
+                    </td></tr>
+                    <tr><td style="padding:0 32px 20px;">
+                      <p style="margin:0 0 6px;font-size:20px;line-height:1.35;font-weight:700;color:{{Foreground}};">{{Encode(who)}} shared a notebook with you</p>
+                      <p style="margin:0;font-size:14px;line-height:1.5;color:{{MutedForeground}};">You can {{can}} it.</p>
                     </td></tr>
                     {{messageRow}}
-                    <tr><td style="padding:20px 32px 0;">
-                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e4e4e7;border-radius:12px;">
+                    <tr><td style="padding:0 32px 24px;">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{{Muted}};border:1px solid {{Border}};border-radius:12px;">
                         <tr>
-                          <td width="44" style="padding:12px 0 12px 12px;"><div style="width:36px;height:36px;border-radius:10px;background:#f4f4f5;text-align:center;line-height:36px;font-size:18px;">{{h.Emoji}}</div></td>
-                          <td style="padding:12px;font-size:15px;font-weight:600;">{{h.Title}}</td>
-                          <td align="right" style="padding:12px;font-size:12px;color:#71717a;white-space:nowrap;">{{(email.Role == ShareRole.Edit ? "Can edit" : "Can view")}}</td>
+                          <td width="40" style="padding:12px 0 12px 14px;font-size:22px;line-height:1;">{{Encode(email.NotebookEmoji)}}</td>
+                          <td style="padding:12px 12px 12px 10px;font-size:15px;font-weight:600;color:{{Foreground}};">{{Encode(email.NotebookTitle)}}</td>
+                          <td align="right" style="padding:12px 14px 12px 0;font-size:12px;color:{{MutedForeground}};white-space:nowrap;">{{(email.Role == ShareRole.Edit ? "Can edit" : "Can view")}}</td>
                         </tr>
                       </table>
                     </td></tr>
-                    <tr><td style="padding:24px 32px 8px;">
-                      <a href="{{h.Url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:11px 20px;border-radius:10px;">{{cta}}</a>
+                    <tr><td style="padding:0 32px 20px;">
+                      <a href="{{Encode(url)}}" style="display:inline-block;background:{{Brand}};color:{{BrandForeground}};text-decoration:none;font-size:15px;font-weight:700;padding:11px 28px;border-radius:10px;">Open</a>
                     </td></tr>
-                    <tr><td style="padding:8px 32px 32px;font-size:12px;line-height:1.5;color:#71717a;">
-                      {{h.Hint}}{{h.Reply}}
-                    </td></tr>
+                    <tr><td style="padding:0 32px 28px;font-size:12px;line-height:1.5;color:{{MutedForeground}};">{{Encode(hint)}}</td></tr>
                   </table>
-                  {{footer}}
                 </td></tr>
               </table>
             </body>
@@ -85,9 +83,9 @@ internal static class NotebookInviteEmailTemplate
             $"You can {can} it.",
         };
         if (!string.IsNullOrWhiteSpace(email.Message)) textLines.Add($"\n\"{email.Message}\"\n");
-        textLines.Add($"{cta}: {url}");
+        textLines.Add($"Open: {url}");
         textLines.Add("");
-        textLines.Add(hint + reply);
+        textLines.Add(hint);
 
         return (subject, html, string.Join("\n", textLines));
     }

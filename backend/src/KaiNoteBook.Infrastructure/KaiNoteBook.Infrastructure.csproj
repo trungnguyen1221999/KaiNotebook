@@ -1,6 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="ExternalServices\Emailing\Assets\logo.png" LogicalName="kai-logo.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\KaiNoteBook.Application\KaiNoteBook.Application.csproj" />
   </ItemGroup>
 
@@ -23,6 +27,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <UserSecretsId>97a2e626-4ceb-40b6-a099-e54ae0712c25</UserSecretsId>
   </PropertyGroup>
 
 </Project>
