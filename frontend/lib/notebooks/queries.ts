@@ -1,47 +1,51 @@
 import "server-only";
 
-import { and, desc, eq, ilike } from "drizzle-orm";
-
-import { notebookShares, notebooks, type NotebookRow } from "@/db";
-import { platformStore, storeFor, type Store } from "@/lib/data/store";
-import { backendApi, backendApiOrNull, fromApiRole, fromApiTemplate, type NotebookApiDto, type NotebookContentApiDto } from "@/lib/notebooks/api";
+import { backendUrl } from "@/lib/auth/constants";
+import {
+  backendApi,
+  backendApiOrNull,
+  fromApiCover,
+  fromApiRole,
+  fromApiTemplate,
+  type NotebookApiDto,
+  type NotebookContentApiDto,
+} from "@/lib/notebooks/api";
 import type { NotebookRole } from "@/lib/notebooks/sharing";
 import type { NotebookDoc, PageElement } from "@/lib/notebooks/elements";
-import { presignDownload } from "@/lib/storage/s3";
-import { backendUrl } from "@/lib/auth/constants";
-import { isCover, type NotebookCover } from "@/lib/notebooks/covers";
-import { isTemplate, type PageTemplate } from "@/lib/notebooks/templates";
+import type { NotebookCover } from "@/lib/notebooks/covers";
+import type { PageTemplate } from "@/lib/notebooks/templates";
 
 export type Notebook = {
   id: string;
   title: string;
   emoji: string;
   cover: NotebookCover;
-  /** Presigned URL for a custom cover image (expires after an hour). */
+  /** Signed URL for a custom cover image (expires after an hour). */
   coverImageUrl: string | null;
   template: PageTemplate;
   noteCount: number;
   updatedAt: Date;
 };
 
-/** Escape LIKE wildcards so a search for "50%" matches literally. */
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+function toNotebook(dto: NotebookApiDto): Notebook {
+  return {
+    id: dto.id,
+    title: dto.title,
+    emoji: dto.emoji,
+    cover: fromApiCover(dto.cover.preset),
+    coverImageUrl: dto.coverImageUrl,
+    template: fromApiTemplate(dto.template),
+    // TODO: count pages once the backend returns it.
+    noteCount: 0,
+    updatedAt: new Date(dto.updatedAt),
+  };
+}
 
-export async function getNotebooks(userId: string, query?: string): Promise<Notebook[]> {
+/** The signed-in user's own notebooks, most recently updated first; `query` filters by title. */
+export async function getNotebooks(query?: string): Promise<Notebook[]> {
   const q = query?.trim();
-  const store = await storeFor(userId);
-  const rows = await store.db
-    .select()
-    .from(notebooks)
-    .where(
-      and(
-        eq(notebooks.userId, userId),
-        q ? ilike(notebooks.title, `%${escapeLike(q)}%`) : undefined,
-      ),
-    )
-    .orderBy(desc(notebooks.updatedAt));
-
-  return Promise.all(rows.map((row) => toNotebook(store, row)));
+  const res = await backendApi(`/api/notebooks${q ? `?search=${encodeURIComponent(q)}` : ""}`);
+  return ((await res.json()) as NotebookApiDto[]).map(toNotebook);
 }
 
 export type AccessibleNotebook = { id: string; title: string; emoji: string; template: PageTemplate; role: NotebookRole };
@@ -80,42 +84,12 @@ export async function getInvitePreview(id: string): Promise<InvitePreview | null
 }
 
 /** Notebooks other people invited the user to by email, most recently updated first. A guest has no email, so never any. */
-export async function getSharedNotebooks(user: { id: string; email: string | null }): Promise<Shared[]> {
-  if (!user.email) return [];
-  const email = user.email.trim().toLowerCase();
-  const store = platformStore(user.id);
-  const rows = await store.db
-    .select({ notebook: notebooks, role: notebookShares.role })
-    .from(notebookShares)
-    .innerJoin(notebooks, eq(notebooks.id, notebookShares.notebookId))
-    .where(eq(notebookShares.email, email));
-
-  const shared = await Promise.all(
-    rows
-      .filter((r) => r.notebook.userId !== user.id)
-      .map(async (r) => ({ ...(await toNotebook(store, r.notebook)), role: r.role === "edit" ? ("edit" as const) : ("view" as const) })),
-  );
-  return shared.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-}
-
-
-async function toNotebook(store: Store, row: NotebookRow): Promise<Notebook> {
-  return {
-    id: row.id,
-    title: row.title,
-    emoji: row.emoji,
-    cover: isCover(row.cover) ? row.cover : "indigo",
-    coverImageUrl: row.coverImageKey
-      ? await presignDownload(store.bucket(), row.coverImageKey).catch((err) => {
-          console.error("Could not sign cover image URL", err);
-          return null;
-        })
-      : null,
-    template: isTemplate(row.template) ? row.template : "blank",
-    // TODO: count pages once the pages table lands.
-    noteCount: 0,
-    updatedAt: row.updatedAt,
-  };
+export async function getSharedNotebooks(): Promise<Shared[]> {
+  const res = await backendApi("/api/notebooks/shared");
+  const rows = (await res.json()) as { notebook: NotebookApiDto; role: string }[];
+  return rows
+    .map((r) => ({ ...toNotebook(r.notebook), role: fromApiRole(r.role) }))
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 }
 
 /** A notebook's pages and elements, read from the .NET backend (which already checked the caller's access). */

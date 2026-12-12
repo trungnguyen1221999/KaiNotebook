@@ -124,4 +124,10 @@ public sealed class Notebook : AuditableEntity
         _shares.RemoveAll(s => s.Id == shareId);
         Touch();
     }
+
+    /// <summary>
+    /// Call right before removing the notebook from its repository; raises the event that lets
+    /// the system clean up what this notebook left behind (uploaded files).
+    /// </summary>
+    public void Delete() => AddDomainEvent(new NotebookDeletedEvent(Id, OwnerId, Cover.CustomImageKey));
 }

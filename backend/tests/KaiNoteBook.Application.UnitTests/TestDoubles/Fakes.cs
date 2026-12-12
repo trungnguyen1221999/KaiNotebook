@@ -1,0 +1,54 @@
+using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Application.Common.Specifications;
+using KaiNoteBook.Domain.Common;
+
+namespace KaiNoteBook.Application.UnitTests.TestDoubles;
+
+internal sealed class FakeRepository<T> : IRepository<T> where T : Entity
+{
+    private readonly List<T> _items;
+    public FakeRepository(params T[] items) => _items = [.. items];
+
+    public Task<T?> FindByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_items.FirstOrDefault(i => i.Id == id));
+
+    public Task<T?> FirstOrDefaultAsync(ISpecification<T> specification, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_items.FirstOrDefault(specification.Criteria!.Compile()));
+
+    public Task<IReadOnlyList<T>> ListAsync(ISpecification<T> specification, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<T>>([.. _items.Where(specification.Criteria!.Compile())]);
+
+    public void Add(T entity) => _items.Add(entity);
+    public void Remove(T entity) => _items.Remove(entity);
+}
+
+internal sealed class FakeFileStorage : IFileStorage
+{
+    public Dictionary<string, StoredFileInfo> Files { get; } = [];
+    public List<string> DeletedKeys { get; } = [];
+    public List<string> DeletedPrefixes { get; } = [];
+    public bool FailDeletes { get; init; }
+
+    public Task<string> CreateUploadUrlAsync(string key, string contentType, CancellationToken cancellationToken = default) =>
+        Task.FromResult($"https://storage.test/upload/{key}");
+
+    public Task<string> CreateDownloadUrlAsync(string key, string? downloadName = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult($"https://storage.test/download/{key}");
+
+    public Task<StoredFileInfo?> GetInfoAsync(string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Files.TryGetValue(key, out var info) ? info : null);
+
+    public Task DeleteAsync(string key, CancellationToken cancellationToken = default)
+    {
+        if (FailDeletes) throw new InvalidOperationException("storage down");
+        DeletedKeys.Add(key);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
+    {
+        if (FailDeletes) throw new InvalidOperationException("storage down");
+        DeletedPrefixes.Add(prefix);
+        return Task.CompletedTask;
+    }
+}

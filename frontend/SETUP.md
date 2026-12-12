@@ -9,7 +9,7 @@ Follow steps 1–6 to run the app on your computer. Steps 7 and 8 cover optional
 | Node.js 20.9+ and npm | Runs the app |
 | PostgreSQL database | Stores notebooks (shared with the .NET backend) |
 | KaiNoteBook .NET backend (`backend/`) running | Sign-in (Google + guest) |
-| [CloudHike](https://cloudhike.dev) project with Storage | File uploads |
+| [CloudHike](https://cloudhike.dev) project with Storage | File uploads (configured in the backend) |
 | [Gemini API key](https://aistudio.google.com/apikey) | Powers the AI agent |
 
 CloudHike can also host the PostgreSQL database.
@@ -68,17 +68,17 @@ file, notebook actions (and anything else this app calls the backend for server-
 
 ### File storage
 
-Copy these from CloudHike Storage.
+Covers, images and files are handled by the .NET backend, not this app. Set the bucket in the backend (user secrets or environment variables, e.g. `S3__Bucket`):
 
-| Variable | Value |
+| Setting | Value |
 | --- | --- |
-| `S3_ENDPOINT` | Storage address |
-| `S3_REGION` | Region |
-| `S3_BUCKET` | Bucket name |
-| `S3_ACCESS_KEY_ID` | Access key |
-| `S3_SECRET_ACCESS_KEY` | Secret key |
+| `S3:Endpoint` | Storage address |
+| `S3:Region` | Region |
+| `S3:Bucket` | Bucket name |
+| `S3:AccessKeyId` | Access key |
+| `S3:SecretAccessKey` | Secret key |
 
-Uploads go straight from the browser to storage. Add your app's address under **Storage → Settings → Allowed upload domains**.
+Without these the backend still starts, but anything that needs storage (custom covers, images, files) fails. Uploads go straight from the browser to storage using URLs the backend signs. Add your app's address under **Storage → Settings → Allowed upload domains** (CORS). When a notebook is deleted, the backend also deletes its cover and uploaded files.
 
 ### AI
 

@@ -12,11 +12,13 @@ public sealed class RenameNotebookCommandHandler : IRequestHandler<RenameNoteboo
 {
     private readonly IRepository<Notebook> _notebooks;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IFileStorage _storage;
 
-    public RenameNotebookCommandHandler(IRepository<Notebook> notebooks, IUnitOfWork unitOfWork)
+    public RenameNotebookCommandHandler(IRepository<Notebook> notebooks, IUnitOfWork unitOfWork, IFileStorage storage)
     {
         _notebooks = notebooks;
         _unitOfWork = unitOfWork;
+        _storage = storage;
     }
 
     public async Task<Result<NotebookDto>> Handle(RenameNotebookCommand request, CancellationToken cancellationToken)
@@ -35,6 +37,6 @@ public sealed class RenameNotebookCommandHandler : IRequestHandler<RenameNoteboo
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success(NotebookDto.FromEntity(notebook));
+        return Result.Success(await NotebookDtoFactory.CreateAsync(_storage, notebook, cancellationToken));
     }
 }

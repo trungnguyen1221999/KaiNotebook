@@ -63,6 +63,18 @@ public static class AppSettings
         public const string FromName = "SendGrid:FromName";
     }
 
+    /// <summary>Keys under the "S3" section — the bucket that holds users' files. The access keys are real secrets.</summary>
+    public static class S3
+    {
+        public const string Endpoint = "S3:Endpoint";
+        public const string Region = "S3:Region";
+        public const string Bucket = "S3:Bucket";
+        public const string AccessKeyId = "S3:AccessKeyId";
+
+        /// <summary>A real secret — never commit a value for this.</summary>
+        public const string SecretAccessKey = "S3:SecretAccessKey";
+    }
+
     /// <summary>Keys under the "Frontend" section.</summary>
     public static class Frontend
     {

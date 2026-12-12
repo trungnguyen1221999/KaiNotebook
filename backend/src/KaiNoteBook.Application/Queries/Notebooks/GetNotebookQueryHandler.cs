@@ -10,10 +10,12 @@ namespace KaiNoteBook.Application.Queries.Notebooks;
 public sealed class GetNotebookQueryHandler : IRequestHandler<GetNotebookQuery, NotebookWithRoleDto?>
 {
     private readonly IRepository<Notebook> _notebooks;
+    private readonly IFileStorage _storage;
 
-    public GetNotebookQueryHandler(IRepository<Notebook> notebooks)
+    public GetNotebookQueryHandler(IRepository<Notebook> notebooks, IFileStorage storage)
     {
         _notebooks = notebooks;
+        _storage = storage;
     }
 
     public async Task<NotebookWithRoleDto?> Handle(GetNotebookQuery request, CancellationToken cancellationToken)
@@ -22,6 +24,6 @@ public sealed class GetNotebookQueryHandler : IRequestHandler<GetNotebookQuery, 
         if (notebook is null) return null;
 
         var role = NotebookAccess.Resolve(notebook, request.RequestingUserId, request.RequestingUserEmail);
-        return role is null ? null : new NotebookWithRoleDto(NotebookDto.FromEntity(notebook), role.Value);
+        return role is null ? null : new NotebookWithRoleDto(await NotebookDtoFactory.CreateAsync(_storage, notebook, cancellationToken), role.Value);
     }
 }

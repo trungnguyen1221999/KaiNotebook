@@ -2,9 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { DOCUMENT_LIMIT_BYTES, DOCUMENT_TEXT_LIMIT, type AgentDocument } from "@/lib/agent/protocol";
 import { getCurrentUser } from "@/lib/auth/session";
-import { assetStore } from "@/lib/notebooks/assets";
+import { getAsset } from "@/lib/notebooks/assets";
 import { UPLOAD_LIMITS } from "@/lib/notebooks/elements";
-import { headObject, presignDownload } from "@/lib/storage/s3";
 
 export const runtime = "nodejs";
 
@@ -29,14 +28,12 @@ export async function POST(request: NextRequest) {
     if (typeof body?.key !== "string" || typeof body.name !== "string") return NextResponse.json({ error: "No file was sent." }, { status: 400 });
     name = body.name.slice(0, 255);
     try {
-      const store = await assetStore(user, body.key);
-      const bucket = store?.bucket();
-      const head = bucket ? await headObject(bucket, body.key) : null;
-      if (!bucket || !head) return NextResponse.json({ error: "That file is no longer available." }, { status: 404 });
-      if (head.size > UPLOAD_LIMITS.fileBytes) return NextResponse.json({ error: "That file is too large to read." }, { status: 413 });
-      const res = await fetch(await presignDownload(bucket, body.key));
+      const asset = await getAsset(body.key, { info: true });
+      if (!asset) return NextResponse.json({ error: "That file is no longer available." }, { status: 404 });
+      if ((asset.size ?? 0) > UPLOAD_LIMITS.fileBytes) return NextResponse.json({ error: "That file is too large to read." }, { status: 413 });
+      const res = await fetch(asset.url);
       if (!res.ok) throw new Error(`Storage returned ${res.status}`);
-      type = head.contentType;
+      type = asset.contentType ?? "";
       bytes = new Uint8Array(await res.arrayBuffer());
     } catch (err) {
       console.error("Could not load the uploaded file", err);

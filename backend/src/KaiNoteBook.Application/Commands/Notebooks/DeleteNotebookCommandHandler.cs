@@ -26,6 +26,7 @@ public sealed class DeleteNotebookCommandHandler : IRequestHandler<DeleteNoteboo
         if (notebook is null) return Result.Failure(NotebookApplicationErrors.NotFound);
         if (notebook.OwnerId != request.RequestingUserId) return Result.Failure(NotebookApplicationErrors.OwnerOnly);
 
+        notebook.Delete();
         _notebooks.Remove(notebook);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();

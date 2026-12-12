@@ -1,21 +1,18 @@
 import "server-only";
 
-import { storeFor, type Store } from "@/lib/data/store";
-import { notebookAccess } from "@/lib/notebooks/access";
-
-/** `notebooks/<ownerId>/<notebookId>/<file>` */
-const KEY = /^notebooks\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/[^/]+$/i;
+import { backendApiOrNull, type AssetApiDto } from "@/lib/notebooks/api";
 
 /**
- * The store holding an upload, when `user` may read it: their own, or one in
- * a notebook shared with them. Null otherwise.
+ * A signed URL for a file uploaded into a notebook, from the .NET backend, which checks that the
+ * signed-in user may open that notebook (its owner, an invited person, or through link access).
+ * With `info`, also its size and type. Null when the key isn't a notebook file, it isn't in storage
+ * (with `info`), or the user has no access.
  */
-export async function assetStore(user: { id: string; email: string | null }, key: string): Promise<Store | null> {
-  if (key.includes("..") || key.length > 300) return null;
-  // Files live in the bucket of the notebook owner's backend.
-  if (key.startsWith(`notebooks/${user.id}/`)) return storeFor(user.id);
-  // Someone else's upload: allowed when it belongs to a notebook shared with this user.
-  const match = KEY.exec(key);
-  const access = match ? await notebookAccess(user, match[2]) : null;
-  return access && access.row.userId === match![1] ? access.store : null;
+export async function getAsset(key: string, options: { download?: string; info?: boolean } = {}): Promise<AssetApiDto | null> {
+  const params = new URLSearchParams({ key });
+  if (options.download) params.set("download", options.download);
+  if (options.info) params.set("info", "true");
+
+  const res = await backendApiOrNull(`/api/notebooks/assets?${params}`);
+  return res ? ((await res.json()) as AssetApiDto) : null;
 }

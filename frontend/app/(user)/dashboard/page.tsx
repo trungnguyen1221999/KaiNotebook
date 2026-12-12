@@ -61,8 +61,8 @@ export default async function NotebookShelfPage({
   const [user, { q }] = await Promise.all([requireUser("/dashboard"), searchParams]);
   const query = q?.trim() ?? "";
   const [notebooks, shared] = await Promise.all([
-    getNotebooks(user.id, query),
-    query ? Promise.resolve([]) : getSharedNotebooks(user).catch(() => []),
+    getNotebooks(query),
+    query ? Promise.resolve([]) : getSharedNotebooks().catch(() => []),
   ]);
   const firstName = user.name?.trim().split(/\s+/)[0];
 

@@ -54,7 +54,15 @@ export type NotebookApiDto = {
   template: string;
   linkAccess: string;
   updatedAt: string;
+  /** A short-lived signed URL for the custom cover image, when there is one. */
+  coverImageUrl: string | null;
 };
+
+/** Where to upload a file (the browser PUTs straight to storage), and the key to keep afterwards. */
+export type UploadTicketApiDto = { key: string; url: string; contentType: string };
+
+/** A readable stored file: a signed URL, plus size and type when asked for. */
+export type AssetApiDto = { url: string; size: number | null; contentType: string | null };
 
 /** The `PageDto`/`ElementDto`/`NotebookContentDto` shapes returned by `GET /api/notebooks/{id}/content`. */
 export type PageApiDto = { id: string; position: number; template: string };

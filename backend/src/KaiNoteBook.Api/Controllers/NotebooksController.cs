@@ -21,6 +21,8 @@ public sealed record SaveContentRequest(
 public sealed record InviteByEmailRequest(IReadOnlyList<string> Emails, ShareRole Role, bool Notify = true, string? Message = null);
 public sealed record UpdateSharePersonRequest(string Email, ShareRole? NewRole);
 public sealed record SetLinkAccessRequest(LinkAccess Access);
+public sealed record CoverUploadRequest(string ContentType, long Size);
+public sealed record AssetUploadRequest(AssetKind Kind, string Name, string ContentType, long Size);
 
 [Authorize]
 [ApiController]
@@ -87,6 +89,30 @@ public sealed class NotebooksController : ControllerBase
     {
         var preview = await _sender.Send(new GetNotebookInvitePreviewQuery(id), cancellationToken);
         return preview is null ? NotFound() : Ok(preview);
+    }
+
+    /// <summary>Step 1 of a custom cover: validates the file and returns where the browser should upload it (directly to storage).</summary>
+    [HttpPost("cover-upload")]
+    public async Task<ActionResult<UploadTicketDto>> RequestCoverUpload([FromBody] CoverUploadRequest request, CancellationToken cancellationToken) =>
+        ToActionResult(await _sender.Send(new RequestCoverUploadCommand(User.GetUserId(), request.ContentType, request.Size), cancellationToken));
+
+    /// <summary>Validates an image or file about to be placed on a page and returns where the browser should upload it. Owner or editor only.</summary>
+    [HttpPost("{id:guid}/assets/upload")]
+    public async Task<ActionResult<UploadTicketDto>> RequestAssetUpload(Guid id, [FromBody] AssetUploadRequest request, CancellationToken cancellationToken)
+    {
+        var command = new RequestAssetUploadCommand(id, User.GetUserId(), User.GetEmail(), request.Kind, request.Name, request.ContentType, request.Size);
+        return ToActionResult(await _sender.Send(command, cancellationToken));
+    }
+
+    /// <summary>
+    /// A signed URL for reading a file uploaded into a notebook the caller can open. With <paramref name="info"/>,
+    /// also its size and type. 404 if the key isn't such a file or the caller has no access.
+    /// </summary>
+    [HttpGet("assets")]
+    public async Task<ActionResult<AssetDto>> GetAsset([FromQuery] string key, [FromQuery] string? download, [FromQuery] bool info, CancellationToken cancellationToken)
+    {
+        var asset = await _sender.Send(new GetAssetQuery(User.GetUserId(), User.GetEmail(), key, download, info), cancellationToken);
+        return asset is null ? NotFound() : Ok(asset);
     }
 
     /// <summary>A notebook's pages and elements. 404 whether it doesn't exist or the caller has no access.</summary>
