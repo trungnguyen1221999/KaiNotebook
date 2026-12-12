@@ -294,7 +294,9 @@ export class VoiceSession {
     for (let attempt = 0; ; attempt++) {
       try {
         const lang = this.opts.language;
-        const res = await fetch(`/api/voice/transcribe${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`, {
+        const params = new URLSearchParams({ notebook: this.opts.notebookId });
+        if (lang) params.set("lang", lang);
+        const res = await fetch(`/api/voice/transcribe?${params}`, {
           method: "POST",
           headers: { "content-type": "audio/wav", "x-voice-token": await this.token! },
           body,

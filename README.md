@@ -38,12 +38,12 @@ Open <http://localhost:3000>. See [SETUP.md](SETUP.md) for where each value come
 | App              | Next.js 16 (App Router), React 19, TypeScript      |
 | Styling          | Tailwind CSS 4, shadcn, Base UI                    |
 | Database         | PostgreSQL with Drizzle ORM                        |
-| Sign-in          | CloudHike Auth (email and Google)                  |
+| Sign-in          | OAuth (Google)                                     |
 | File storage     | CloudHike Storage (S3-compatible)                  |
 | AI               | Gemini, or Claude through the CloudHike AI gateway |
 | Web browsing     | Browserbase with Playwright                        |
 | Background tasks | CloudHike Jobs                                     |
-| Email            | CloudHike Email                                    |
+| Email            | SendGrid Email                                     |
 | Payments         | Stripe                                             |
 | Speech to text   | Fish Audio                                         |
 

@@ -22,6 +22,34 @@ internal sealed class FakeRepository<T> : IRepository<T> where T : Entity
     public void Remove(T entity) => _items.Remove(entity);
 }
 
+internal sealed class FakeSpeechToText : ISpeechToTextService
+{
+    public bool IsConfigured { get; init; } = true;
+    public string Transcript { get; init; } = "hello world";
+    public string? LastLanguage { get; private set; }
+    public int Calls { get; private set; }
+
+    public Task<Result<string>> TranscribeAsync(ReadOnlyMemory<byte> wavAudio, string? language, CancellationToken cancellationToken = default)
+    {
+        Calls++;
+        LastLanguage = language;
+        return Task.FromResult(Result.Success(Transcript));
+    }
+}
+
+internal sealed class FakeVoiceSessionTokens : IVoiceSessionTokenService
+{
+    public VoiceSessionTokenStatus Status { get; init; } = VoiceSessionTokenStatus.Valid;
+
+    public string Issue(Guid userId, Guid notebookId, out DateTimeOffset expiresAt)
+    {
+        expiresAt = DateTimeOffset.UtcNow.AddHours(3);
+        return "voice-token";
+    }
+
+    public VoiceSessionTokenStatus Validate(string? token, Guid userId, Guid notebookId) => Status;
+}
+
 internal sealed class FakeFileStorage : IFileStorage
 {
     public Dictionary<string, StoredFileInfo> Files { get; } = [];

@@ -137,6 +137,29 @@ public sealed class NotebooksController : ControllerBase
         return ToActionResult(await _sender.Send(command, cancellationToken));
     }
 
+    /// <summary>
+    /// Starts a voice-note recording and returns the token every transcription request must carry.
+    /// 503 when speech-to-text isn't configured; owner or editor only.
+    /// </summary>
+    [HttpPost("{id:guid}/voice/session")]
+    public async Task<ActionResult<VoiceSessionDto>> StartVoiceSession(Guid id, CancellationToken cancellationToken) =>
+        ToActionResult(await _sender.Send(new StartVoiceSessionCommand(id, User.GetUserId(), User.GetEmail()), cancellationToken));
+
+    /// <summary>
+    /// Transcribes one spoken phrase. The body is the raw WAV file (16 kHz mono, a few seconds to ~20 s);
+    /// <paramref name="lang"/> is an optional ISO 639-1 hint. Needs the token from the voice session endpoint.
+    /// </summary>
+    [HttpPost("{id:guid}/voice/transcribe")]
+    [RequestSizeLimit(VoiceNoteErrors.MaxAudioBytes)]
+    public async Task<ActionResult<TranscriptDto>> TranscribeVoiceNote(
+        Guid id, [FromQuery] string? lang, [FromHeader(Name = "X-Voice-Token")] string? voiceToken, CancellationToken cancellationToken)
+    {
+        using var audio = new MemoryStream();
+        await Request.Body.CopyToAsync(audio, cancellationToken);
+        var command = new TranscribeVoiceNoteCommand(id, User.GetUserId(), User.GetEmail(), voiceToken, audio.ToArray(), lang);
+        return ToActionResult(await _sender.Send(command, cancellationToken));
+    }
+
     /// <summary>Who has access and the link access setting. 404 unless the caller owns the notebook.</summary>
     [HttpGet("{id:guid}/share")]
     public async Task<ActionResult<ShareSettingsDto>> GetShareSettings(Guid id, CancellationToken cancellationToken)
@@ -169,26 +192,19 @@ public sealed class NotebooksController : ControllerBase
         return ToActionResult(await _sender.Send(command, cancellationToken));
     }
 
-    /// <summary>Maps a failed <see cref="Result"/> to the right HTTP status: 404 not found, 403 a permission check, else 400.</summary>
-    private ActionResult ToActionResult(Result result)
-    {
-        if (result.IsSuccess) return Ok();
-        return result.Error switch
-        {
-            NotebookApplicationErrors.NotFound => NotFound(result.Error),
-            NotebookApplicationErrors.OwnerOnly or NotebookApplicationErrors.NoEditAccess => Forbid(),
-            _ => BadRequest(result.Error),
-        };
-    }
+    /// <summary>Maps a failed <see cref="Result"/> to the right HTTP status: 404 not found, 403 a permission check, 429/503 the speech service, else 400.</summary>
+    private ActionResult ToActionResult(Result result) => result.IsSuccess ? Ok() : FailureResult(result.Error);
 
-    private ActionResult<T> ToActionResult<T>(Result<T> result)
+    private ActionResult<T> ToActionResult<T>(Result<T> result) => result.IsSuccess ? Ok(result.Value) : FailureResult(result.Error);
+
+    private ActionResult FailureResult(string? error) => error switch
     {
-        if (result.IsSuccess) return Ok(result.Value);
-        return result.Error switch
-        {
-            NotebookApplicationErrors.NotFound => NotFound(result.Error),
-            NotebookApplicationErrors.OwnerOnly or NotebookApplicationErrors.NoEditAccess => Forbid(),
-            _ => BadRequest(result.Error),
-        };
-    }
+        NotebookApplicationErrors.NotFound => NotFound(error),
+        NotebookApplicationErrors.OwnerOnly or NotebookApplicationErrors.NoEditAccess => Forbid(),
+        VoiceNoteErrors.Busy => StatusCode(StatusCodes.Status429TooManyRequests, error),
+        VoiceNoteErrors.NotConfigured or VoiceNoteErrors.Unavailable => StatusCode(StatusCodes.Status503ServiceUnavailable, error),
+        VoiceNoteErrors.AudioTooLarge => StatusCode(StatusCodes.Status413PayloadTooLarge, error),
+        VoiceNoteErrors.SessionInvalid or VoiceNoteErrors.SessionExpired => StatusCode(StatusCodes.Status401Unauthorized, error),
+        _ => BadRequest(error),
+    };
 }

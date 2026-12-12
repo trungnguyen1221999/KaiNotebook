@@ -179,7 +179,14 @@ Without an API key the backend only logs the emails. Sharing works either way; i
 
 ### Voice notes
 
-Set `FISH_AUDIO_API_KEY` from [Fish Audio](https://docs.fish.audio). Browsers only allow the microphone on `localhost` or HTTPS.
+Speech-to-text runs in the .NET backend through [Fish Audio](https://docs.fish.audio) (`transcribe-2-pro`), so nothing is set in this app's `.env`. There is no free speech-to-text model: the API needs [API credit](https://fish.audio/app/developers/billing) (separate from subscription credit), billed per second of audio (about $0.06 per hour through 2026, $0.16 after). The browser detects speech locally and only sends spoken phrases, so silence isn't billed. Set these in the backend (user secrets or environment variables, e.g. `FishAudio__ApiKey`):
+
+| Setting | Value |
+| --- | --- |
+| `FishAudio:ApiKey` | Fish Audio API key |
+| `FishAudio:Model` | Optional. Defaults to `transcribe-2-pro`. |
+
+For example: `dotnet user-secrets set "FishAudio:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api`. Without a key, starting a voice note reports that voice notes aren't configured. Browsers only allow the microphone on `localhost` or HTTPS.
 
 ### CloudHike Connect
 

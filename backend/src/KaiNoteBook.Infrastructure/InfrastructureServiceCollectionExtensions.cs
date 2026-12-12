@@ -1,6 +1,8 @@
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Infrastructure.ExternalServices.Emailing;
+using KaiNoteBook.Infrastructure.ExternalServices.Speech;
 using KaiNoteBook.Infrastructure.ExternalServices.Storage;
+using System.Net.Http.Headers;
 using Amazon.S3;
 using KaiNoteBook.Infrastructure.Events;
 using KaiNoteBook.Infrastructure.Identity;
@@ -8,6 +10,7 @@ using KaiNoteBook.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SendGrid;
 
 namespace KaiNoteBook.Infrastructure;
@@ -24,9 +27,11 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IDomainEventDispatcher, MediatRDomainEventDispatcher>();
         services.AddEmailSender(configuration);
         services.AddFileStorage(configuration);
+        services.AddSpeechToText(configuration);
         services.AddSingleton<IAdminEmailPolicy, ConfiguredAdminEmailPolicy>();
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddSingleton<IVoiceSessionTokenService, VoiceSessionTokenService>();
 
         return services;
     }
@@ -51,6 +56,31 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton(options);
         services.AddSingleton(_ => S3FileStorage.CreateClient(options));
         services.AddSingleton<IFileStorage, S3FileStorage>();
+        return services;
+    }
+
+    /// <summary>Fish Audio when an API key is configured; otherwise a service that reports voice notes aren't set up, so the API still starts.</summary>
+    private static IServiceCollection AddSpeechToText(this IServiceCollection services, IConfiguration configuration)
+    {
+        var apiKey = configuration[AppSettings.FishAudio.ApiKey];
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            services.AddSingleton<ISpeechToTextService, NotConfiguredSpeechToTextService>();
+            return services;
+        }
+
+        var model = configuration[AppSettings.FishAudio.Model];
+        services.AddSingleton(new FishAudioOptions(apiKey.Trim(), string.IsNullOrWhiteSpace(model) ? "transcribe-2-pro" : model.Trim()));
+        services.AddHttpClient(FishAudioSpeechToTextService.HttpClientName, (provider, client) =>
+        {
+            client.BaseAddress = new Uri("https://api.fish.audio/");
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", provider.GetRequiredService<FishAudioOptions>().ApiKey);
+            client.Timeout = TimeSpan.FromSeconds(45);
+        });
+        services.AddSingleton<ISpeechToTextService>(provider => new FishAudioSpeechToTextService(
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient(FishAudioSpeechToTextService.HttpClientName),
+            provider.GetRequiredService<FishAudioOptions>(),
+            provider.GetRequiredService<ILogger<FishAudioSpeechToTextService>>()));
         return services;
     }
 

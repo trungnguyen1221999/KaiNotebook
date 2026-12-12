@@ -63,6 +63,16 @@ public static class AppSettings
         public const string FromName = "SendGrid:FromName";
     }
 
+    /// <summary>Keys under the "FishAudio" section — speech-to-text for voice notes.</summary>
+    public static class FishAudio
+    {
+        /// <summary>A real secret — never commit a value for this. Without it, voice notes are reported as not configured.</summary>
+        public const string ApiKey = "FishAudio:ApiKey";
+
+        /// <summary>The speech-to-text model; defaults to <c>transcribe-2-pro</c>.</summary>
+        public const string Model = "FishAudio:Model";
+    }
+
     /// <summary>Keys under the "S3" section — the bucket that holds users' files. The access keys are real secrets.</summary>
     public static class S3
     {
