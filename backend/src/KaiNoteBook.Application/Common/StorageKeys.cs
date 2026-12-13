@@ -33,7 +33,10 @@ public static partial class StorageKeys
     public static bool IsCoverKeyOf(Guid userId, string key) =>
         CoverKey().Match(key) is { Success: true } m && m.Groups[1].Value.Equals(userId.ToString(), StringComparison.OrdinalIgnoreCase);
 
-    public static string NotebookPrefix(Guid ownerId, Guid notebookId) => $"notebooks/{ownerId}/{notebookId}/";
+    public static string NotebookPrefix(Guid ownerId, Guid notebookId) => $"{OwnerPrefix(ownerId)}{notebookId}/";
+
+    /// <summary>Everything uploaded into any notebook this user owns.</summary>
+    public static string OwnerPrefix(Guid ownerId) => $"notebooks/{ownerId}/";
 
     public static string NewAssetKey(Guid ownerId, Guid notebookId, string fileName)
     {

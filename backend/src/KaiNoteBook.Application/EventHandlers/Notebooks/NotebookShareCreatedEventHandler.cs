@@ -1,5 +1,6 @@
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Application.Specifications.Users;
 using KaiNoteBook.Domain.Notebooks.Events;
 using KaiNoteBook.Domain.Users.Entities;
 using MediatR;
@@ -32,6 +33,10 @@ public sealed class NotebookShareCreatedEventHandler : INotificationHandler<Doma
 
         try
         {
+            // An invitee who turned share emails off in Settings isn't emailed, whatever the inviter chose.
+            var invitees = await _users.ListAsync(new UsersByEmailsSpecification([domainEvent.Email.Value]), cancellationToken);
+            if (invitees.Any(u => !u.NotifyOnShare)) return;
+
             var inviter = domainEvent.InvitedBy is { } inviterId
                 ? await _users.FindByIdAsync(inviterId, cancellationToken)
                 : null;

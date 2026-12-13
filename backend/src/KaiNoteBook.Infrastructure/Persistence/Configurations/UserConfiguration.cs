@@ -32,6 +32,9 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         // Always exactly 32 hex characters: Guid.NewGuid().ToString("N").
         builder.Property(u => u.GuestToken).HasColumnName("guest_token").HasMaxLength(32);
 
+        builder.Property(u => u.NotifyOnShare).HasColumnName("notify_on_share").HasDefaultValue(true).IsRequired();
+        builder.Property(u => u.NotifyOnTaskRun).HasColumnName("notify_on_task_run").HasDefaultValue(true).IsRequired();
+
         builder.Property(u => u.CreatedAt).HasColumnName("created_at");
         builder.Property(u => u.UpdatedAt).HasColumnName("updated_at");
 

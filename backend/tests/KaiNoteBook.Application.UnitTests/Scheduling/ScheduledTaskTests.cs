@@ -203,6 +203,24 @@ public class ScheduledTaskTests
     }
 
     [Fact]
+    public async Task An_owner_who_turned_task_emails_off_in_settings_gets_none_even_when_the_task_has_them_on()
+    {
+        var owner = User.CreateFromGoogle("google-2", Email.Create("quiet@example.com"), "Quiet", null);
+        owner.SetNotificationPreferences(null, notifyOnTaskRun: false);
+        var notebook = Notebook.Create(owner.Id, "News", Template.Blank);
+        var page = notebook.AddPage(0);
+        var task = ScheduledTask.Create(owner.Id, "Morning news", "Summarize the top tech news.", "0 8 * * *", "UTC", TaskOutput.Page, notebook.Id, null, Template.Blank, DateTimeOffset.UtcNow.AddHours(1));
+        var run = TaskRun.Start(task.Id, owner.Id, RunTrigger.Manual, DateTimeOffset.UtcNow);
+        var email = new RecordingEmailSender();
+        var ai = new FakeAiClient { Turns = [[Calls(AddText("Tech news", "lg"))], [Say("Wrote the news.")]] };
+
+        await Runner(task, run, new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai, email: email, owner: owner).ExecuteAsync(run.Id, CancellationToken.None);
+
+        Assert.Equal(RunStatus.Succeeded, run.Status);
+        Assert.Empty(email.TaskRuns);
+    }
+
+    [Fact]
     public async Task A_mail_problem_does_not_undo_a_finished_run()
     {
         var (task, run, notebook, page) = Scheduled();

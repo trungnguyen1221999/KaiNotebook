@@ -199,7 +199,7 @@ public sealed class ScheduledTaskRunner
         try
         {
             var owner = await _users.FindByIdAsync(task.OwnerId, CancellationToken.None);
-            if (owner?.Email is not { } to) return;
+            if (owner?.Email is not { } to || !owner.NotifyOnTaskRun) return;
 
             await _email.SendTaskRunAsync(
                 new TaskRunEmail(to, task.Id, task.Name, run.Status == RunStatus.Succeeded, run.Summary, run.Error, run.NotebookId, notebook?.Title, run.Changes, run.FinishedAt ?? _clock.GetUtcNow()),

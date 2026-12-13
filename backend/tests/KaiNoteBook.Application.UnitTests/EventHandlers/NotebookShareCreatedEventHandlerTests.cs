@@ -87,6 +87,19 @@ public class NotebookShareCreatedEventHandlerTests
     }
 
     [Fact]
+    public async Task Sends_nothing_to_an_invitee_who_turned_share_emails_off()
+    {
+        var owner = Owner();
+        var invitee = User.CreateFromGoogle("g-2", Email.Create("friend@example.com"), "Friend", null);
+        invitee.SetNotificationPreferences(notifyOnShare: false, null);
+        var sender = new FakeEmailSender();
+
+        await HandlerFor(sender, owner, invitee).Handle(InviteEvent(owner, "friend@example.com"), CancellationToken.None);
+
+        Assert.Empty(sender.Sent);
+    }
+
+    [Fact]
     public async Task Does_not_throw_when_the_email_provider_fails()
     {
         var owner = Owner();

@@ -1,31 +1,16 @@
-import type { UserPreferences } from "@/db/schema";
-
-/** Notification switches on Settings → Notifications, with their defaults. */
+/** Notification switches on Settings → Notifications; each key is a field of the backend's account. */
 export const NOTIFICATION_OPTIONS = [
   {
-    key: "shareInvites",
+    key: "notifyOnShare",
     label: "Shared notebooks",
     description: "Email me when someone shares a notebook with me.",
-    default: true,
   },
   {
-    key: "taskFailures",
-    label: "Scheduled task failures",
-    description: "Email me when a scheduled AI task fails to run.",
-    default: true,
-  },
-  {
-    key: "productUpdates",
-    label: "Product updates",
-    description: "Occasional emails about new features and improvements.",
-    default: false,
+    key: "notifyOnTaskRun",
+    label: "Scheduled task results",
+    description: "Email me when a scheduled task finishes. Turn this off to silence every task, whatever each one is set to.",
   },
 ] as const;
 
 export type NotificationKey = (typeof NOTIFICATION_OPTIONS)[number]["key"];
 export type NotificationSettings = Record<NotificationKey, boolean>;
-
-export function notificationsOf(prefs: UserPreferences | null | undefined): NotificationSettings {
-  const saved = prefs?.notifications ?? {};
-  return Object.fromEntries(NOTIFICATION_OPTIONS.map((o) => [o.key, saved[o.key] ?? o.default])) as NotificationSettings;
-}

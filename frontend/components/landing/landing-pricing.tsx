@@ -12,14 +12,14 @@ import { cn } from "@/lib/utils";
 
 const ORDER: PlanId[] = ["free", "monthly", "yearly"];
 
-// Sign-in isn't required: every plan opens straight into the dashboard as a guest.
-export function LandingPricing() {
+// Signed-out visitors start at the sign-in page (which also offers "Continue as guest").
+export function LandingPricing({ signedIn }: { signedIn: boolean }) {
   return (
     <div className="mx-auto grid max-w-5xl gap-4 md:grid-cols-3">
       {ORDER.map((id) => {
         const plan = PLANS[id];
         const featured = id === "yearly";
-        const href = id === "free" ? "/dashboard" : "/dashboard/pricing";
+        const href = !signedIn ? "/sign-in" : id === "free" ? "/dashboard" : "/dashboard/pricing";
         return (
           <article
             key={id}
@@ -58,7 +58,7 @@ export function LandingPricing() {
               render={<Link href={href} />}
               className="mt-8 h-10 w-full rounded-xl"
             >
-              {id === "free" ? "Open dashboard" : `Get ${plan.name}`}
+              {id === "free" ? (signedIn ? "Open dashboard" : "Get started") : `Get ${plan.name}`}
             </Button>
           </article>
         );

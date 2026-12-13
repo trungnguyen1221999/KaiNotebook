@@ -20,7 +20,8 @@ type UserMenuProps = {
   name: string | null;
   email: string | null;
   image: string | null;
-  plan: PlanId;
+  /** Left out where the plan isn't known (e.g. the landing page): no plan badge is shown. */
+  plan?: PlanId;
 };
 
 function initials(name: string | null, email: string | null) {
@@ -64,15 +65,17 @@ export function UserMenu({ name, email, image, plan }: UserMenuProps) {
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-sm font-medium">
               <span className="truncate">{name ?? "Your account"}</span>
-              <span
-                className={
-                  plan === "free"
-                    ? "shrink-0 rounded-full bg-muted px-1.5 text-[10px] leading-4 font-medium text-muted-foreground"
-                    : "shrink-0 rounded-full bg-brand px-1.5 text-[10px] leading-4 font-medium text-brand-foreground"
-                }
-              >
-                {PLANS[plan].name}
-              </span>
+              {plan && (
+                <span
+                  className={
+                    plan === "free"
+                      ? "shrink-0 rounded-full bg-muted px-1.5 text-[10px] leading-4 font-medium text-muted-foreground"
+                      : "shrink-0 rounded-full bg-brand px-1.5 text-[10px] leading-4 font-medium text-brand-foreground"
+                  }
+                >
+                  {PLANS[plan].name}
+                </span>
+              )}
             </p>
             <p className="truncate text-xs text-muted-foreground">{email}</p>
           </div>

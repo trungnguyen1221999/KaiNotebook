@@ -4,6 +4,7 @@ import { ArrowRight, LayoutTemplate, MessageSquareText, Share2, Sparkles } from 
 
 import { Logo } from "@/components/auth/logo";
 import { PricingFaq } from "@/components/billing/pricing-plans";
+import { getCurrentUser } from "@/lib/auth/session";
 import { FeatureGrid } from "@/components/landing/feature-grid";
 import { HeroMockup } from "@/components/landing/hero-mockup";
 import { LandingNav } from "@/components/landing/landing-nav";
@@ -49,12 +50,14 @@ const STEPS = [
 ];
 
 export default async function Home() {
-  // Sign-in isn't required: every visitor can start writing straight away as a guest.
-  const primary = { href: "/dashboard", label: "Start writing — it’s free" };
+  const user = await getCurrentUser();
+  const signedIn = user !== null;
+  // Signed-out visitors go through the sign-in page, which also offers "Continue as guest".
+  const primary = signedIn ? { href: "/dashboard", label: "Open notebooks" } : { href: "/sign-in", label: "Start writing — it’s free" };
 
   return (
     <div className="relative overflow-x-clip">
-      <LandingNav />
+      <LandingNav user={user} />
 
       <main>
         {/* Hero */}
@@ -183,7 +186,7 @@ export default async function Home() {
             body="Start free, forever. Upgrade when you want unlimited notebooks and more AI, or bring your own CloudHike backend and skip our limits altogether."
           />
           <div className="mt-14">
-            <LandingPricing />
+            <LandingPricing signedIn={signedIn} />
           </div>
           <div id="faq" className="scroll-mt-20">
             <PricingFaq />

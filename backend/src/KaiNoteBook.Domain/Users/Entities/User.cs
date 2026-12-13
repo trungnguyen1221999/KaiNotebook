@@ -28,6 +28,12 @@ public sealed class User : AuditableEntity
     /// </summary>
     public string? GuestToken { get; private set; }
 
+    /// <summary>Whether to email this user when someone shares a notebook with them.</summary>
+    public bool NotifyOnShare { get; private set; } = true;
+
+    /// <summary>The master switch for emailing the result of their scheduled tasks; off overrides each task's own setting.</summary>
+    public bool NotifyOnTaskRun { get; private set; } = true;
+
 #pragma warning disable CS8618 // EF Core materializes entities through this constructor, then sets properties by reflection.
     private User() { }
 #pragma warning restore CS8618
@@ -91,6 +97,13 @@ public sealed class User : AuditableEntity
 
         Name = name?.Trim();
         AvatarUrl = avatarUrl?.Trim();
+        Touch();
+    }
+
+    public void SetNotificationPreferences(bool? notifyOnShare, bool? notifyOnTaskRun)
+    {
+        NotifyOnShare = notifyOnShare ?? NotifyOnShare;
+        NotifyOnTaskRun = notifyOnTaskRun ?? NotifyOnTaskRun;
         Touch();
     }
 

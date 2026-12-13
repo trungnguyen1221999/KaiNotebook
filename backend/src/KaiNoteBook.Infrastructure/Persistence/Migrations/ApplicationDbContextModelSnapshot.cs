@@ -429,6 +429,18 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<bool>("NotifyOnShare")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("notify_on_share");
+
+                    b.Property<bool>("NotifyOnTaskRun")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("notify_on_task_run");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text")
