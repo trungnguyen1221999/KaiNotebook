@@ -1,13 +1,12 @@
 # Kai NoteBook
 
-A digital notebook with a built-in AI agent. The agent can answer questions, write on your pages, draw diagrams, browse the web, and run tasks on a schedule.
+A digital notebook with a built-in AI agent. The agent can answer questions, write on your pages, draw diagrams, search the web and YouTube, and run tasks on a schedule.
 
-Built with Next.js 16, React 19, PostgreSQL and the OpenAI SDK (pointed at Gemini or the CloudHike AI gateway).
+Built with Next.js 16, React 19, a .NET 10 backend (where the AI, scheduled tasks and every notebook edit live) and PostgreSQL.
 
-| Guide                  | Read it to                                               |
-| ---------------------- | -------------------------------------------------------- |
-| [SETUP.md](SETUP.md)   | Install, configure and deploy the app                    |
-| [prompt.md](prompt.md) | See every AI prompt, what it is for and how to change it |
+| Guide                | Read it to                            |
+| -------------------- | ------------------------------------- |
+| [SETUP.md](SETUP.md) | Install, configure and deploy the app |
 
 ## Features
 
@@ -17,8 +16,8 @@ Built with Next.js 16, React 19, PostgreSQL and the OpenAI SDK (pointed at Gemin
 - **AI drawing:** diagrams, labeled illustrations and full sketchnote pages.
 - **Documents:** attach a PDF, Word or text file (up to 5 MB) and ask about it.
 - **AI cursor:** select anything on a page, then explain it or ask about it.
-- **Cloud browser:** watch the agent browse the web live, and take over for sign-ins.
-- **Scheduled tasks:** the agent works at set times and saves results to a notebook.
+- **Web and YouTube search:** the agent looks things up live and cites links.
+- **Scheduled tasks:** the agent works at set times, saves results to a notebook and emails you when it is done.
 - **Voice notes:** speech becomes text on the page.
 - **Sharing and export:** invite people by email, or export your pages.
 - **Plans:** Free, Monthly and Yearly, paid through Stripe.
@@ -39,9 +38,9 @@ Open <http://localhost:3000>. See [SETUP.md](SETUP.md) for where each value come
 | Database         | PostgreSQL with Drizzle ORM                        |
 | Sign-in          | OAuth (Google)                                     |
 | File storage     | CloudHike Storage (S3-compatible)                  |
-| AI               | Gemini, or Claude through the CloudHike AI gateway |
-| Web browsing     | Browserbase with Playwright                        |
-| Background tasks | CloudHike Jobs                                     |
+| AI               | Gemini, through the .NET backend                   |
+| Web search       | Tavily (web) and the YouTube Data API              |
+| Background tasks | A background service in the .NET backend           |
 | Email            | SendGrid Email                                     |
 | Payments         | Stripe                                             |
 | Speech to text   | Fish Audio                                         |

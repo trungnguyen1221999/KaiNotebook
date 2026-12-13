@@ -90,7 +90,7 @@ AI runs in the .NET backend through [Google Gemini](https://aistudio.google.com/
 | `Gemini:Model` | The one model every AI feature uses. Defaults to `gemini-3.5-flash-lite`; change it here to switch. |
 | `Gemini:BaseUrl` | Optional. Use a different Gemini-compatible address. |
 
-For example: `dotnet user-secrets set "Gemini:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api`. Without a key the backend still starts and AI features report that AI isn't configured. So far the AI cursor's quick explanations and the notebook chat use the backend; the dashboard agent and scheduled tasks are still being moved there.
+For example: `dotnet user-secrets set "Gemini:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api`. Without a key the backend still starts and AI features report that AI isn't configured. The AI cursor's quick explanations, the notebook chat (including its diagrams, illustrations and illustrated notes) and scheduled tasks all run in the backend.
 
 #### Web and YouTube search (optional)
 
@@ -136,36 +136,17 @@ It only works with `npm run dev`.
 
 Without these values, only the matching feature is off.
 
-### Cloud browser
-
-Create a key at [Browserbase](https://www.browserbase.com/settings).
-
-| Variable | Value |
-| --- | --- |
-| `BROWSERBASE_API_KEY` | API key |
-| `BROWSERBASE_PROJECT_ID` | Optional. Found from the key if empty. |
-
 ### Scheduled tasks
 
-Enable [CloudHike Jobs](https://cloudhike.dev/docs/md/jobs).
+Scheduled tasks run inside the .NET backend: a background service checks for due tasks every 30 seconds, so nothing is set in this app's `.env` and no outside scheduler or tunnel is needed. The backend has to be running at the time a task is due. A run needs the Gemini key (and, to search, the Tavily and YouTube keys above). Tasks can run every 15 minutes at most; each run can last up to 5 minutes.
 
-| Variable | Value |
-| --- | --- |
-| `JOBS_API_URL` | Jobs address |
-| `JOBS_API_KEY` | Jobs key |
-| `JOBS_TARGET_URL` | Public address of this app. Defaults to `NEXT_PUBLIC_APP_URL`. |
+To stop an instance from starting tasks (for example a second copy sharing the same database), set `Scheduler:Enabled` to `false` in the backend.
 
-Jobs cannot reach `localhost`. When developing, open a tunnel and use its address:
+When a run finishes, the owner gets an email with a summary and a link to the notebook (or the reason it failed) unless they turn it off on the task. Guests have no email address, so the form asks them to sign in with Google. It uses the SendGrid settings below.
 
-```bash
-cloudflared tunnel --url http://localhost:3000
-```
+### Share and task emails
 
-Tasks can run every 15 minutes at most. Each run can last up to 5 minutes.
-
-### Share emails
-
-Invite emails are sent by the .NET backend through [SendGrid](https://sendgrid.com) when a notebook is shared. Set these in the backend (user secrets or environment variables, e.g. `SendGrid__ApiKey`):
+Emails are sent by the .NET backend through [SendGrid](https://sendgrid.com): notebook invites, and the "your scheduled task finished" notice. Set these in the backend (user secrets or environment variables, e.g. `SendGrid__ApiKey`):
 
 | Setting | Value |
 | --- | --- |
