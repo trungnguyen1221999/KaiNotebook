@@ -4,12 +4,14 @@ using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.UnitTests.TestDoubles;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
+using KaiNoteBook.Domain.Users.Entities;
 
 namespace KaiNoteBook.Application.UnitTests.Commands;
 
 public class TranscribeVoiceNoteTests
 {
-    private static readonly Guid OwnerId = Guid.NewGuid();
+    private static readonly User Owner = TestEntitlements.GoogleUser();
+    private static readonly Guid OwnerId = Owner.Id;
     private static readonly byte[] Wav = new byte[1000];
 
     private static Notebook NewNotebook() => Notebook.Create(OwnerId, "Plans", Template.Blank);
@@ -90,8 +92,9 @@ public class TranscribeVoiceNoteTests
     {
         var notebook = NewNotebook();
         notebook.InviteByEmail("viewer@example.com", ShareRole.View);
+        var usage = new FakeAiUsageStore();
         StartVoiceSessionCommandHandler Start(bool configured = true) =>
-            new(new FakeRepository<Notebook>(notebook), new FakeSpeechToText { IsConfigured = configured }, new FakeVoiceSessionTokens());
+            new(new FakeRepository<Notebook>(notebook), new FakeSpeechToText { IsConfigured = configured }, new FakeVoiceSessionTokens(), TestEntitlements.For(Owner, usage: usage));
 
         var owner = await Start().Handle(new(notebook.Id, OwnerId, null), CancellationToken.None);
         var viewer = await Start().Handle(new(notebook.Id, Guid.NewGuid(), "viewer@example.com"), CancellationToken.None);
@@ -100,5 +103,19 @@ public class TranscribeVoiceNoteTests
         Assert.Equal("voice-token", owner.Value.Token);
         Assert.Equal(NotebookApplicationErrors.NoEditAccess, viewer.Error);
         Assert.Equal(VoiceNoteErrors.NotConfigured, off.Error);
+        // The session used one AI use; the refused requests used none.
+        Assert.Equal(1, usage.TotalUsed);
+    }
+
+    [Fact]
+    public async Task A_guest_cannot_start_a_session()
+    {
+        var guest = User.CreateGuest();
+        var notebook = Notebook.Create(guest.Id, "Plans", Template.Blank);
+        var start = new StartVoiceSessionCommandHandler(new FakeRepository<Notebook>(notebook), new FakeSpeechToText(), new FakeVoiceSessionTokens(), TestEntitlements.For(guest));
+
+        var result = await start.Handle(new(notebook.Id, guest.Id, null), CancellationToken.None);
+
+        Assert.Equal(BillingApplicationErrors.GoogleRequired, result.Error);
     }
 }

@@ -42,10 +42,13 @@ public class ScheduledTaskTests
 
     private static ScheduledTaskRunner Runner(
         ScheduledTask task, TaskRun run, FakeRepository<Notebook> notebooks, FakeRepository<Page> pages, FakeAiClient ai, FakeUnitOfWork? uow = null,
-        RecordingEmailSender? email = null, User? owner = null) =>
-        new(new FakeRepository<ScheduledTask>(task), new FakeRepository<TaskRun>(run), notebooks, pages, new FakeRepository<User>(owner ?? Owner), email ?? new RecordingEmailSender(), ai,
+        RecordingEmailSender? email = null, User? owner = null, FakeRepository<ScheduledTask>? tasks = null)
+    {
+        tasks ??= new FakeRepository<ScheduledTask>(task);
+        return new(tasks, new FakeRepository<TaskRun>(run), notebooks, pages, new FakeRepository<User>(owner ?? Owner), email ?? new RecordingEmailSender(), ai,
             new SearchTools(new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = false }), uow ?? new FakeUnitOfWork(),
-            TimeProvider.System, NullLogger<ScheduledTaskRunner>.Instance);
+            TimeProvider.System, TestEntitlements.For(owner ?? Owner, notebooks, tasks), NullLogger<ScheduledTaskRunner>.Instance);
+    }
 
     private static TaskDtoFactory Dtos(FakeRepository<Notebook>? notebooks = null) => new(notebooks ?? new FakeRepository<Notebook>(), TimeProvider.System);
 
@@ -241,7 +244,7 @@ public class ScheduledTaskTests
         var tasks = new FakeRepository<ScheduledTask>();
         var notebooks = new FakeRepository<Notebook>(notebook, someoneElses);
         var uow = new FakeUnitOfWork();
-        var handler = new CreateScheduledTaskCommandHandler(tasks, notebooks, new FakeRepository<Page>(), uow, Dtos(notebooks), TimeProvider.System);
+        var handler = new CreateScheduledTaskCommandHandler(tasks, notebooks, new FakeRepository<Page>(), uow, Dtos(notebooks), TimeProvider.System, TestEntitlements.For(Owner, notebooks, tasks));
 
         var created = await handler.Handle(new(OwnerId, Draft(notebook.Id)), CancellationToken.None);
         var tooOften = await handler.Handle(new(OwnerId, Draft(notebook.Id, "*/5 * * * *")), CancellationToken.None);

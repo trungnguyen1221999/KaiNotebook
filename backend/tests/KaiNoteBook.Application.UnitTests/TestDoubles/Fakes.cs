@@ -1,8 +1,12 @@
 using System.Runtime.CompilerServices;
+using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Common.Specifications;
 using KaiNoteBook.Domain.Common;
+using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Scheduling.Entities;
+using KaiNoteBook.Domain.Users.Entities;
 
 namespace KaiNoteBook.Application.UnitTests.TestDoubles;
 
@@ -114,6 +118,44 @@ internal sealed class RecordingEmailSender : IEmailSender
         TaskRuns.Add(email);
         return Task.CompletedTask;
     }
+}
+
+internal sealed class FakeAiUsageStore : IAiUsageStore
+{
+    private readonly Dictionary<(Guid, DateTimeOffset), int> _used = [];
+
+    public Task<bool> TryReserveAsync(Guid userId, DateTimeOffset periodStart, int limit, CancellationToken cancellationToken = default)
+    {
+        _used.TryGetValue((userId, periodStart), out var used);
+        if (used >= limit) return Task.FromResult(false);
+        _used[(userId, periodStart)] = used + 1;
+        return Task.FromResult(true);
+    }
+
+    public Task ReleaseAsync(Guid userId, DateTimeOffset periodStart, CancellationToken cancellationToken = default)
+    {
+        if (_used.TryGetValue((userId, periodStart), out var used)) _used[(userId, periodStart)] = Math.Max(used - 1, 0);
+        return Task.CompletedTask;
+    }
+
+    public Task<int> GetUsedAsync(Guid userId, DateTimeOffset periodStart, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_used.TryGetValue((userId, periodStart), out var used) ? used : 0);
+
+    public int TotalUsed => _used.Values.Sum();
+}
+
+internal static class TestEntitlements
+{
+    /// <summary>An entitlement service for <paramref name="user"/>, with whatever notebooks and tasks they already have.</summary>
+    public static EntitlementService For(
+        User user,
+        FakeRepository<Notebook>? notebooks = null,
+        FakeRepository<ScheduledTask>? tasks = null,
+        FakeAiUsageStore? usage = null,
+        TimeProvider? clock = null) =>
+        new(new FakeRepository<User>(user), notebooks ?? new FakeRepository<Notebook>(), tasks ?? new FakeRepository<ScheduledTask>(), usage ?? new FakeAiUsageStore(), clock ?? TimeProvider.System);
+
+    public static User GoogleUser(string email = "owner@example.com") => User.CreateFromGoogle("google-" + Guid.NewGuid(), Email.Create(email), "Owner", null);
 }
 
 internal sealed class FakeUnitOfWork : IUnitOfWork

@@ -14,6 +14,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton<Ai.SearchTools>();
         services.AddScoped<Scheduling.TaskDtoFactory>();
         services.AddScoped<Scheduling.ScheduledTaskRunner>();
+        services.AddScoped<Billing.EntitlementService>();
         return services;
     }
 }

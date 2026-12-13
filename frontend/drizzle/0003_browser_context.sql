@@ -1,1 +1,0 @@
-ALTER TABLE "users" ADD COLUMN "browser_context_id" text;

@@ -7,7 +7,7 @@ Follow steps 1–6 to run the app on your computer. Steps 7 and 8 cover optional
 | Need | Why |
 | --- | --- |
 | Node.js 20.9+ and npm | Runs the app |
-| PostgreSQL database | Stores notebooks (shared with the .NET backend) |
+| PostgreSQL database | Stores everything (used by the .NET backend) |
 | KaiNoteBook .NET backend (`backend/`) running | Sign-in (Google + guest) |
 | [CloudHike](https://cloudhike.dev) project with Storage | File uploads (configured in the backend) |
 | [Gemini API key](https://aistudio.google.com/apikey) | Powers the AI agent |
@@ -28,19 +28,17 @@ npm ci
 cp .env.example .env
 ```
 
-Use `.env`, not `.env.local`: the database commands do not read `.env.local`. Git ignores `.env`, so your keys stay private.
+Use `.env`, not `.env.local`. Git ignores `.env`, so your keys stay private.
 
 ## 4. Fill in the required values
 
-### App and database
+### App
 
 | Variable | Value |
 | --- | --- |
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` |
-| `DATABASE_URL` | Your PostgreSQL connection string |
-| `DIRECT_URL` | Direct (non-pooled) connection, used for migrations. With one connection string, use it for both. |
 
-If a password contains special characters, URL-encode it. For example, `@` becomes `%40`.
+The database connection is configured in the .NET backend (`ConnectionStrings:DefaultConnection`, in user secrets), not here.
 
 ### Sign-in
 
@@ -103,13 +101,11 @@ The notebook AI can search the web and YouTube and cite links. Each search is on
 
 ## 5. Create the database tables
 
+The .NET backend owns the database. Apply its migrations from the repository root:
+
 ```bash
-npm run db:migrate
+dotnet ef database update --project backend/src/KaiNoteBook.Infrastructure --startup-project backend/src/KaiNoteBook.Api
 ```
-
-Use `db:migrate` every time. `db:push` changes tables without recording a migration, so mixing the two can make later migrations fail.
-
-After changing `db/schema.ts`, run `npm run db:generate`, then `npm run db:migrate`.
 
 ## 6. Run and check
 
@@ -119,18 +115,22 @@ npm run dev
 
 Open <http://localhost:3000> and check that you can:
 
-1. Sign up and sign in.
+1. Sign in with Google (or continue as a guest).
 2. Create a notebook and add text.
 3. Upload an image.
-4. Send a message to the AI agent.
+4. Send a message to the AI agent (this needs a Google account).
 
-Free accounts get 2 notebooks and 5 AI uses. To lift the AI limit while developing, add this to `.env`:
+### Plans and limits
 
-```env
-AI_LIMITS_PAUSED=true
-```
+The backend enforces the plans, so nothing is set in this app's `.env`:
 
-It only works with `npm run dev`.
+| | Free | Pro ($29.99 a month) |
+| --- | --- | --- |
+| Notebooks | 5 | Unlimited |
+| AI uses (chat, Explain, one voice-note session) | 20 a month, starting over on the account's monthly anniversary | Unlimited |
+| Scheduled tasks that can exist at once | 2 | 50 |
+
+Guests count as Free, but AI, scheduled tasks and voice notes need a Google account. Users with the Admin role get Pro for free, which is the easiest way to lift the limits while developing. Paying for Pro (Stripe) is not wired up yet.
 
 ## 7. Optional features
 
@@ -154,7 +154,7 @@ Emails are sent by the .NET backend through [SendGrid](https://sendgrid.com): no
 | `SendGrid:FromEmail` | A sender address verified in SendGrid |
 | `SendGrid:FromName` | Optional display name. Defaults to `Kai NoteBook`. |
 
-Without an API key the backend only logs the emails. Sharing works either way; invited people just don't get a message. `EMAIL_API_URL` and `EMAIL_API_KEY` in this app now only send task-failure notifications.
+Without an API key the backend only logs the emails. Sharing works either way; invited people just don't get a message. People can turn the invite and task emails off in Settings → Notifications, and a task can also turn off its own email.
 
 ### Voice notes
 
@@ -167,38 +167,17 @@ Speech-to-text runs in the .NET backend through [Fish Audio](https://docs.fish.a
 
 For example: `dotnet user-secrets set "FishAudio:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api`. Without a key, starting a voice note reports that voice notes aren't configured. Browsers only allow the microphone on `localhost` or HTTPS.
 
-### Stripe payments
+### Payments (Stripe)
 
-1. Create two recurring prices: **$5 per month** and **$39.99 per year**.
-2. Turn on the **Customer portal** in Stripe's billing settings.
-3. Add a webhook for `https://your-domain.com/api/stripe/webhook` with these events:
-   - `checkout.session.completed`
-   - `customer.subscription.created`, `.updated`, `.deleted`, `.paused` and `.resumed`
-   - `invoice.paid`
-   - `invoice.payment_failed`
-4. Fill in the values:
-
-| Variable | Value |
-| --- | --- |
-| `STRIPE_SECRET_KEY` | Secret key |
-| `STRIPE_WEBHOOK_SECRET` | Webhook signing secret |
-| `STRIPE_PRICE_MONTHLY` | Monthly price ID |
-| `STRIPE_PRICE_YEARLY` | Yearly price ID |
-
-To test on your computer, run this and use the secret it prints as `STRIPE_WEBHOOK_SECRET`:
-
-```bash
-stripe listen --forward-to localhost:3000/api/stripe/webhook
-```
+Not wired up yet. Pro is a single plan at $29.99 a month; checkout, the billing portal and the webhook will live in the .NET backend, with their keys set there.
 
 ## 8. Deploy to Vercel
 
 1. Import the repository into Vercel.
 2. Add your environment variables. Set `NEXT_PUBLIC_APP_URL` to your HTTPS address with no slash at the end.
-3. Leave out `JOBS_TARGET_URL`, or set it to the same address.
-4. Run `npm run db:migrate` against the production database. The build does not do this for you.
-5. Replace `localhost` with your domain in CloudHike Auth, Storage and Connect, and in Stripe.
-6. Deploy, then repeat the checks in step 6.
+3. Apply the backend's migrations to the production database (`dotnet ef database update`). The build does not do this for you.
+4. Replace `localhost` with your domain in CloudHike Auth and Storage.
+5. Deploy, then repeat the checks in step 6.
 
 Agent and scheduled task routes can run for 300 seconds. Make sure your Vercel plan allows that.
 
@@ -216,11 +195,10 @@ npm run build
 | --- | --- |
 | `AI is not configured` | Set the key named in the message, then restart |
 | `NEXT_PUBLIC_API_URL` not set / sign-in redirects fail | Make sure the .NET backend is running and `NEXT_PUBLIC_API_URL` points to it |
-| `relation "..." does not exist` | Run `npm run db:migrate` |
-| Migration cannot connect | Check `DIRECT_URL`, and use `.env` |
+| `relation "..." does not exist` | Apply the backend's migrations (`dotnet ef database update`) |
 | Upload fails with a CORS error | Add your address to the allowed upload domains |
-| Scheduled task never starts | Set `JOBS_TARGET_URL` to a public address |
-| Task returns `Bad signature` | Make sure `JOBS_API_KEY` belongs to the same Jobs service |
-| Stripe returns `Invalid signature` | Use the secret from the running webhook or `stripe listen` |
+| Scheduled task never starts | Make sure the backend is running and `Scheduler:Enabled` isn't `false` |
+| AI says "Sign in with Google to use AI" | Guests can't use AI, scheduled tasks or voice notes; sign in with Google |
+| AI says you've used all your AI uses | The Free plan has 20 a month; they start over on the account's monthly anniversary |
 | PDF has no readable text | Scanned PDFs without a text layer are not supported |
 | Changed `.env`, nothing happened | Restart the server |

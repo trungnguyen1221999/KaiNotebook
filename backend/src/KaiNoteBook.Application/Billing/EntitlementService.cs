@@ -1,0 +1,154 @@
+using KaiNoteBook.Application.Common;
+using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Application.Specifications.Notebooks;
+using KaiNoteBook.Application.Specifications.Scheduling;
+using KaiNoteBook.Domain.Billing;
+using KaiNoteBook.Domain.Common;
+using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Scheduling.Entities;
+using KaiNoteBook.Domain.Users.Entities;
+using KaiNoteBook.Domain.Users.ValueObjects;
+
+namespace KaiNoteBook.Application.Billing;
+
+/// <summary>One AI use taken from a user's allowance; give it back when the request produced nothing.</summary>
+public sealed class AiReservation
+{
+    /// <summary>For plans without a limit, where nothing is counted.</summary>
+    public static readonly AiReservation None = new(null);
+
+    private Func<Task>? _release;
+
+    internal AiReservation(Func<Task>? release)
+    {
+        _release = release;
+    }
+
+    public Task ReleaseAsync() => Interlocked.Exchange(ref _release, null)?.Invoke() ?? Task.CompletedTask;
+}
+
+/// <summary>
+/// Decides what a user's plan allows and counts their AI uses. Every limit is checked here, in the backend, so
+/// the pages only mirror it.
+/// </summary>
+public sealed class EntitlementService
+{
+    private readonly IRepository<User> _users;
+    private readonly IRepository<Notebook> _notebooks;
+    private readonly IRepository<ScheduledTask> _tasks;
+    private readonly IAiUsageStore _usage;
+    private readonly TimeProvider _clock;
+
+    public EntitlementService(
+        IRepository<User> users,
+        IRepository<Notebook> notebooks,
+        IRepository<ScheduledTask> tasks,
+        IAiUsageStore usage,
+        TimeProvider clock)
+    {
+        _users = users;
+        _notebooks = notebooks;
+        _tasks = tasks;
+        _usage = usage;
+        _clock = clock;
+    }
+
+    /// <summary>Admins get the paid plan for free; everyone else is on the free plan until subscriptions exist.</summary>
+    public static Plan PlanOf(User user) => user.Role == Role.Admin ? Plan.Paid : Plan.Free;
+
+    /// <summary>
+    /// The free plan's AI period: a month long, starting on the account's monthly anniversary (its day of the month,
+    /// kept as close as short months allow).
+    /// </summary>
+    public static (DateTimeOffset Start, DateTimeOffset End) FreePeriod(DateTimeOffset createdAt, DateTimeOffset now)
+    {
+        var anchor = createdAt.ToUniversalTime();
+        var months = (now.Year - anchor.Year) * 12 + now.Month - anchor.Month;
+        if (months < 0) months = 0;
+        var start = anchor.AddMonths(months);
+        if (start > now)
+        {
+            months--;
+            start = anchor.AddMonths(months);
+        }
+
+        return (start, anchor.AddMonths(months + 1));
+    }
+
+    public async Task<EntitlementsDto?> GetAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await _users.FindByIdAsync(userId, cancellationToken);
+        if (user is null) return null;
+
+        var plan = PlanOf(user);
+        var limits = PlanCatalog.For(plan);
+        var (start, end) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
+
+        var aiUsed = limits.AiUses is null ? 0 : await _usage.GetUsedAsync(user.Id, start, cancellationToken);
+        var notebooks = limits.Notebooks is null ? 0 : (await _notebooks.ListAsync(new NotebooksByOwnerSpecification(user.Id), cancellationToken)).Count;
+        var tasks = (await _tasks.ListAsync(new ScheduledTasksByOwnerSpecification(user.Id), cancellationToken)).Count;
+
+        return new EntitlementsDto(
+            plan,
+            Complimentary: user.Role == Role.Admin,
+            CanUseAi: user.AccountType == AccountType.Google,
+            new AiUsageDto(aiUsed, limits.AiUses, limits.AiUses is null ? null : end),
+            new UsageDto(notebooks, limits.Notebooks),
+            new UsageDto(tasks, limits.Tasks));
+    }
+
+    /// <summary>Takes one AI use for a chat message, an Explain or a voice-note session.</summary>
+    public async Task<Result<AiReservation>> ReserveAiUseAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await _users.FindByIdAsync(userId, cancellationToken);
+        if (user is null) return Result.Failure<AiReservation>(UserApplicationErrors.NotFound);
+        if (user.AccountType != AccountType.Google) return Result.Failure<AiReservation>(BillingApplicationErrors.GoogleRequired);
+
+        var limit = PlanCatalog.For(PlanOf(user)).AiUses;
+        if (limit is null) return Result.Success(AiReservation.None);
+
+        var (start, _) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
+        if (!await _usage.TryReserveAsync(user.Id, start, limit.Value, cancellationToken))
+            return Result.Failure<AiReservation>(BillingApplicationErrors.AiLimitReached);
+
+        return Result.Success(new AiReservation(() => _usage.ReleaseAsync(user.Id, start, CancellationToken.None)));
+    }
+
+    public async Task<Result> CheckCanCreateNotebookAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await _users.FindByIdAsync(userId, cancellationToken);
+        if (user is null) return Result.Failure(UserApplicationErrors.NotFound);
+
+        var limit = PlanCatalog.For(PlanOf(user)).Notebooks;
+        if (limit is null) return Result.Success();
+
+        var owned = (await _notebooks.ListAsync(new NotebooksByOwnerSpecification(user.Id), cancellationToken)).Count;
+        return owned >= limit ? Result.Failure(BillingApplicationErrors.NotebookLimitReached) : Result.Success();
+    }
+
+    /// <summary>Tasks run the AI, so they need a Google account, and only as many as the plan includes can exist.</summary>
+    public async Task<Result> CheckCanCreateTaskAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await _users.FindByIdAsync(userId, cancellationToken);
+        if (user is null) return Result.Failure(UserApplicationErrors.NotFound);
+        if (user.AccountType != AccountType.Google) return Result.Failure(BillingApplicationErrors.GoogleRequired);
+
+        var existing = (await _tasks.ListAsync(new ScheduledTasksByOwnerSpecification(user.Id), cancellationToken)).Count;
+        return existing >= PlanCatalog.For(PlanOf(user)).Tasks ? Result.Failure(BillingApplicationErrors.TaskLimitReached) : Result.Success();
+    }
+
+    /// <summary>
+    /// Whether a task's owner may still have it run: a plan that was downgraded can leave more tasks than it includes,
+    /// and those stop running until some are deleted.
+    /// </summary>
+    public async Task<Result> CheckCanRunTasksAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await _users.FindByIdAsync(userId, cancellationToken);
+        if (user is null) return Result.Failure(UserApplicationErrors.NotFound);
+        if (user.AccountType != AccountType.Google) return Result.Failure(BillingApplicationErrors.GoogleRequired);
+
+        var existing = (await _tasks.ListAsync(new ScheduledTasksByOwnerSpecification(user.Id), cancellationToken)).Count;
+        return existing > PlanCatalog.For(PlanOf(user)).Tasks ? Result.Failure(BillingApplicationErrors.TooManyTasks) : Result.Success();
+    }
+}

@@ -21,7 +21,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const user = await requireUser("/dashboard");
   const [counts, entitlements] = await Promise.all([
     dashboardCounts().catch(() => ({ notebooks: 0, tasks: 0, running: 0 })),
-    getEntitlements(user.id),
+    getEntitlements(),
   ]);
 
   return (

@@ -464,6 +464,25 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("KaiNoteBook.Infrastructure.Persistence.AiUsageRow", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("PeriodStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("period_start");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer")
+                        .HasColumnName("count");
+
+                    b.HasKey("UserId", "PeriodStart");
+
+                    b.ToTable("ai_usage", (string)null);
+                });
+
             modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.Element", b =>
                 {
                     b.HasOne("KaiNoteBook.Domain.Notebooks.Entities.Page", null)
@@ -550,6 +569,15 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                     b.HasOne("KaiNoteBook.Domain.Scheduling.Entities.ScheduledTask", null)
                         .WithMany()
                         .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("KaiNoteBook.Infrastructure.Persistence.AiUsageRow", b =>
+                {
+                    b.HasOne("KaiNoteBook.Domain.Users.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

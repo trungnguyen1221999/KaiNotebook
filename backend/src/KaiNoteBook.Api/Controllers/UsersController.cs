@@ -31,6 +31,14 @@ public sealed class UsersController : ControllerBase
         return me is null ? NotFound(UserApplicationErrors.NotFound) : Ok(me);
     }
 
+    /// <summary>The caller's plan, what it allows, and how much of it they have used.</summary>
+    [HttpGet("entitlements")]
+    public async Task<ActionResult<EntitlementsDto>> GetEntitlements(CancellationToken cancellationToken)
+    {
+        var entitlements = await _sender.Send(new GetEntitlementsQuery(User.GetUserId()), cancellationToken);
+        return entitlements is null ? NotFound(UserApplicationErrors.NotFound) : Ok(entitlements);
+    }
+
     /// <summary>Turns email notifications on or off; a switch left out of the body is not changed.</summary>
     [HttpPatch("notifications")]
     public async Task<ActionResult<MeDto>> UpdateNotifications([FromBody] UpdateNotificationsRequest request, CancellationToken cancellationToken)

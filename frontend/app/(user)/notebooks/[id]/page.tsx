@@ -24,7 +24,7 @@ export default async function NotebookPage({ params, searchParams }: Props) {
   const [content, entitlements] = await Promise.all([
     getNotebookContent(notebook.id),
     // AI requests count against the signed-in user's plan, whoever owns the notebook.
-    getEntitlements(user.id),
+    getEntitlements(),
   ]);
 
   return (

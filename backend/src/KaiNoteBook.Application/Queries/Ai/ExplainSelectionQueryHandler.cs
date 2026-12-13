@@ -1,3 +1,4 @@
+using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
@@ -33,10 +34,12 @@ public sealed class ExplainSelectionQueryHandler : IRequestHandler<ExplainSelect
     private static readonly string[] ImagePrefixes = ["data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,"];
 
     private readonly IAiClient _ai;
+    private readonly EntitlementService _entitlements;
 
-    public ExplainSelectionQueryHandler(IAiClient ai)
+    public ExplainSelectionQueryHandler(IAiClient ai, EntitlementService entitlements)
     {
         _ai = ai;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<ExplainDto>> Handle(ExplainSelectionQuery request, CancellationToken cancellationToken)
@@ -44,13 +47,25 @@ public sealed class ExplainSelectionQueryHandler : IRequestHandler<ExplainSelect
         if (!_ai.IsConfigured) return Result.Failure<ExplainDto>(AiErrors.NotConfigured);
         if (!IsValid(request)) return Result.Failure<ExplainDto>(AiErrors.SelectionInvalid);
 
+        var reservation = await _entitlements.ReserveAiUseAsync(request.RequestingUserId, cancellationToken);
+        if (reservation.IsFailure) return Result.Failure<ExplainDto>(reservation.Error!);
+
         var result = await _ai.CompleteAsync(
             new AiCompletionRequest(System, UserText(request), request.Images, MaxTokens),
             cancellationToken);
-        if (result.IsFailure) return Result.Failure<ExplainDto>(result.Error!);
+        if (result.IsFailure)
+        {
+            await reservation.Value.ReleaseAsync();
+            return Result.Failure<ExplainDto>(result.Error!);
+        }
 
         var text = PlainText.StripInline(result.Value).Trim();
-        if (text.Length == 0) return Result.Failure<ExplainDto>(AiErrors.NothingReturned);
+        if (text.Length == 0)
+        {
+            await reservation.Value.ReleaseAsync();
+            return Result.Failure<ExplainDto>(AiErrors.NothingReturned);
+        }
+
         return Result.Success(new ExplainDto(text.Length > MaxNoteChars ? text[..MaxNoteChars] : text));
     }
 

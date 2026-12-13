@@ -1,3 +1,4 @@
+using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
@@ -14,17 +15,22 @@ public sealed class CreateNotebookCommandHandler : IRequestHandler<CreateNoteboo
     private readonly IRepository<Page> _pages;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IFileStorage _storage;
+    private readonly EntitlementService _entitlements;
 
-    public CreateNotebookCommandHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IUnitOfWork unitOfWork, IFileStorage storage)
+    public CreateNotebookCommandHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IUnitOfWork unitOfWork, IFileStorage storage, EntitlementService entitlements)
     {
         _notebooks = notebooks;
         _pages = pages;
         _unitOfWork = unitOfWork;
         _storage = storage;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<NotebookDto>> Handle(CreateNotebookCommand request, CancellationToken cancellationToken)
     {
+        var allowed = await _entitlements.CheckCanCreateNotebookAsync(request.OwnerId, cancellationToken);
+        if (allowed.IsFailure) return Result.Failure<NotebookDto>(allowed.Error!);
+
         if (request.CoverImageKey is { } coverKey && await CheckCoverUploadAsync(request.OwnerId, coverKey, cancellationToken) is { } problem)
             return Result.Failure<NotebookDto>(problem);
 

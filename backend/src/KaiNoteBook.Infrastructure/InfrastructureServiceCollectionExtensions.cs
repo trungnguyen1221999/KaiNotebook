@@ -36,6 +36,7 @@ public static class InfrastructureServiceCollectionExtensions
         if (configuration.GetValue(AppSettings.Scheduler.Enabled, true)) services.AddHostedService<ScheduledTaskService>();
         services.AddSingleton<IAdminEmailPolicy, ConfiguredAdminEmailPolicy>();
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
+        services.AddScoped<IAiUsageStore, AiUsageStore>();
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddSingleton<IVoiceSessionTokenService, VoiceSessionTokenService>();
 

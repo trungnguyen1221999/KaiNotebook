@@ -49,7 +49,7 @@ export type CreateNotebookInput = z.input<typeof createNotebookSchema>;
 /** Step 2: saves the notebook. A custom cover must already be uploaded via `requestCoverUpload`. */
 export async function createNotebook(
   input: CreateNotebookInput,
-): Promise<{ ok: true; id: string } | { ok: false; error: string; limit?: never }> {
+): Promise<{ ok: true; id: string } | { ok: false; error: string; limit?: "notebooks" }> {
   await requireUser();
 
   const parsed = createNotebookSchema.safeParse(input);
@@ -75,10 +75,9 @@ export async function createNotebook(
     revalidatePath("/dashboard");
     return { ok: true, id: dto.id };
   } catch (err) {
-    // NOTE: the backend doesn't enforce a per-plan notebook limit yet (billing hasn't
-    // been migrated there), so `limit` is never set — the dialog's upgrade prompt is
-    // effectively dormant until that happens.
     console.error("createNotebook failed", err);
+    // 402: the plan's notebook limit, which the dialog answers with an upgrade prompt.
+    if (err instanceof BackendApiError && err.status === 402) return { ok: false, error: err.message, limit: "notebooks" };
     return { ok: false, error: err instanceof BackendApiError ? err.message : "Could not create the notebook. Please try again." };
   }
 }

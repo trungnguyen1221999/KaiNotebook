@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { LogOut, Trash2, TriangleAlert } from "lucide-react";
 
 import { signOutAction } from "@/app/(auth)/actions";
@@ -34,6 +35,7 @@ const CONFIRM_WORD = "delete";
 
 /** Deletes the account for good, after the user types a confirmation word. */
 export function DeleteAccountButton() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -53,9 +55,9 @@ export function DeleteAccountButton() {
     start(async () => {
       const result = await deleteAccount().catch(() => ({ ok: false as const, error: "Couldn't delete your account. Please try again." }));
       if (!result.ok) return setError(result.error);
-      // A full navigation, so nothing from the deleted account stays on screen; the guest id it left behind is useless now.
+      // The guest id the deleted account left behind is useless now.
       localStorage.removeItem(GUEST_TOKEN_STORAGE_KEY);
-      window.location.assign("/");
+      router.replace("/");
     });
   };
 

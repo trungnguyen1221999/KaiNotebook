@@ -44,6 +44,7 @@ public sealed class AiController : ControllerBase
         if (request.Selection is null) return BadRequest(AiErrors.SelectionInvalid);
 
         var query = new ExplainSelectionQuery(
+            User.GetUserId(),
             request.Selection.Text ?? "",
             request.Selection.Images ?? [],
             [.. (request.Documents ?? []).Select(d => new ExplainDocument(d.Name ?? "", d.Text ?? ""))]);
@@ -103,6 +104,8 @@ public sealed class AiController : ControllerBase
         NotebookApplicationErrors.NotFound or NotebookApplicationErrors.PageNotFound => StatusCode(StatusCodes.Status404NotFound, error),
         AiErrors.Busy => StatusCode(StatusCodes.Status429TooManyRequests, error),
         AiErrors.NotConfigured => StatusCode(StatusCodes.Status503ServiceUnavailable, error),
+        BillingApplicationErrors.GoogleRequired => StatusCode(StatusCodes.Status403Forbidden, error),
+        _ when BillingApplicationErrors.IsLimit(error) => StatusCode(StatusCodes.Status402PaymentRequired, error),
         _ => StatusCode(StatusCodes.Status502BadGateway, error),
     };
 }

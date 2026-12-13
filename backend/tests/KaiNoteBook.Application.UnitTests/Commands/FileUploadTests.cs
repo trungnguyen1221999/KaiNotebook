@@ -12,7 +12,8 @@ namespace KaiNoteBook.Application.UnitTests.Commands;
 
 public class FileUploadTests
 {
-    private static readonly Guid OwnerId = Guid.NewGuid();
+    private static readonly KaiNoteBook.Domain.Users.Entities.User Owner = TestEntitlements.GoogleUser();
+    private static readonly Guid OwnerId = Owner.Id;
 
     private static Notebook NewNotebook(LinkAccess access = LinkAccess.Restricted)
     {
@@ -102,7 +103,7 @@ public class FileUploadTests
     }
 
     private static CreateNotebookCommandHandler CreateHandler(FakeFileStorage storage) =>
-        new(new FakeRepository<Notebook>(), new FakeRepository<Page>(), new NoopUnitOfWork(), storage);
+        new(new FakeRepository<Notebook>(), new FakeRepository<Page>(), new NoopUnitOfWork(), storage, TestEntitlements.For(Owner));
 
     private sealed class NoopUnitOfWork : IUnitOfWork
     {

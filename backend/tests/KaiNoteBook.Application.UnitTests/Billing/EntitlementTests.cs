@@ -1,0 +1,152 @@
+using KaiNoteBook.Application.Ai;
+using KaiNoteBook.Application.Billing;
+using KaiNoteBook.Application.Commands.Notebooks;
+using KaiNoteBook.Application.Commands.Scheduling;
+using KaiNoteBook.Application.Common;
+using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Application.Scheduling;
+using KaiNoteBook.Application.UnitTests.TestDoubles;
+using KaiNoteBook.Domain.Billing;
+using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Notebooks.ValueObjects;
+using KaiNoteBook.Domain.Scheduling.Entities;
+using KaiNoteBook.Domain.Scheduling.ValueObjects;
+using KaiNoteBook.Domain.Users.Entities;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace KaiNoteBook.Application.UnitTests.Billing;
+
+public class EntitlementTests
+{
+    private static User Admin()
+    {
+        var admin = TestEntitlements.GoogleUser("admin@example.com");
+        admin.PromoteToAdmin();
+        return admin;
+    }
+
+    private static FakeRepository<Notebook> NotebooksOf(User user, int count) =>
+        new([.. Enumerable.Range(0, count).Select(i => Notebook.Create(user.Id, $"Notebook {i}", Template.Blank))]);
+
+    private static ScheduledTask NewTask(User user) =>
+        ScheduledTask.Create(user.Id, "Daily", "Summarize the news every day.", "0 8 * * *", "UTC", TaskOutput.Notebook, null, "Daily news", Template.Blank, DateTimeOffset.UtcNow.AddHours(1));
+
+    private static FakeRepository<ScheduledTask> TasksOf(User user, int count) =>
+        new([.. Enumerable.Range(0, count).Select(_ => NewTask(user))]);
+
+    [Fact]
+    public void The_free_period_starts_on_the_accounts_monthly_anniversary()
+    {
+        var created = new DateTimeOffset(2026, 1, 31, 10, 0, 0, TimeSpan.Zero);
+
+        var (start, end) = EntitlementService.FreePeriod(created, new DateTimeOffset(2026, 3, 15, 0, 0, 0, TimeSpan.Zero));
+        var (firstStart, firstEnd) = EntitlementService.FreePeriod(created, created.AddHours(1));
+
+        Assert.Equal(new DateTimeOffset(2026, 2, 28, 10, 0, 0, TimeSpan.Zero), start);
+        Assert.Equal(new DateTimeOffset(2026, 3, 31, 10, 0, 0, TimeSpan.Zero), end);
+        Assert.Equal(created, firstStart);
+        Assert.Equal(new DateTimeOffset(2026, 2, 28, 10, 0, 0, TimeSpan.Zero), firstEnd);
+    }
+
+    [Fact]
+    public async Task A_free_user_sees_the_free_limits_and_what_they_used_and_a_guest_cannot_use_AI()
+    {
+        var user = TestEntitlements.GoogleUser();
+        var service = TestEntitlements.For(user, NotebooksOf(user, 3), TasksOf(user, 1), new FakeAiUsageStore());
+        for (var i = 0; i < 4; i++) await service.ReserveAiUseAsync(user.Id, CancellationToken.None);
+
+        var e = (await service.GetAsync(user.Id, CancellationToken.None))!;
+
+        Assert.Equal(Plan.Free, e.Plan);
+        Assert.True(e.CanUseAi);
+        Assert.Equal(4, e.Ai.Used);
+        Assert.Equal(20, e.Ai.Limit);
+        Assert.NotNull(e.Ai.ResetsAt);
+        Assert.Equal(new UsageDto(3, 5), e.Notebooks);
+        Assert.Equal(new UsageDto(1, 2), e.Tasks);
+
+        var guest = User.CreateGuest();
+        Assert.False((await TestEntitlements.For(guest).GetAsync(guest.Id, CancellationToken.None))!.CanUseAi);
+    }
+
+    [Fact]
+    public async Task An_admin_has_the_paid_plan_with_unlimited_notebooks_and_AI_and_fifty_tasks()
+    {
+        var admin = Admin();
+
+        var e = (await TestEntitlements.For(admin, NotebooksOf(admin, 9), TasksOf(admin, 3)).GetAsync(admin.Id, CancellationToken.None))!;
+
+        Assert.Equal(Plan.Paid, e.Plan);
+        Assert.True(e.Complimentary);
+        Assert.Null(e.Ai.Limit);
+        Assert.Null(e.Ai.ResetsAt);
+        Assert.Null(e.Notebooks.Limit);
+        Assert.Equal(new UsageDto(3, 50), e.Tasks);
+    }
+
+    [Fact]
+    public async Task A_free_user_cannot_create_a_sixth_notebook_but_an_admin_can()
+    {
+        var user = TestEntitlements.GoogleUser();
+        var full = NotebooksOf(user, 5);
+        var admin = Admin();
+        var adminNotebooks = NotebooksOf(admin, 9);
+
+        var blocked = await new CreateNotebookCommandHandler(full, new FakeRepository<Page>(), new FakeUnitOfWork(), new FakeFileStorage(), TestEntitlements.For(user, full))
+            .Handle(new(user.Id, "One more", Template.Blank), CancellationToken.None);
+        var allowed = await new CreateNotebookCommandHandler(adminNotebooks, new FakeRepository<Page>(), new FakeUnitOfWork(), new FakeFileStorage(), TestEntitlements.For(admin, adminNotebooks))
+            .Handle(new(admin.Id, "One more", Template.Blank), CancellationToken.None);
+
+        Assert.Equal(BillingApplicationErrors.NotebookLimitReached, blocked.Error);
+        Assert.Equal(5, full.Items.Count);
+        Assert.True(allowed.IsSuccess);
+    }
+
+    [Fact]
+    public async Task Tasks_need_a_Google_account_and_a_free_user_has_two()
+    {
+        var user = TestEntitlements.GoogleUser();
+        var notebooks = new FakeRepository<Notebook>();
+        var guest = User.CreateGuest();
+        var draft = new TaskDraft("Daily", "Summarize the news every day.", "0 8 * * *", "UTC", new TaskDestination(DestinationKind.PerRun, null, "Daily news"), Template.Blank);
+        CreateScheduledTaskCommandHandler Handler(User who, FakeRepository<ScheduledTask> existing) =>
+            new(existing, notebooks, new FakeRepository<Page>(), new FakeUnitOfWork(), new TaskDtoFactory(notebooks, TimeProvider.System), TimeProvider.System, TestEntitlements.For(who, notebooks, existing));
+
+        var third = await Handler(user, TasksOf(user, 2)).Handle(new(user.Id, draft), CancellationToken.None);
+        var asGuest = await Handler(guest, new FakeRepository<ScheduledTask>()).Handle(new(guest.Id, draft), CancellationToken.None);
+        var second = await Handler(user, TasksOf(user, 1)).Handle(new(user.Id, draft), CancellationToken.None);
+
+        Assert.Equal(BillingApplicationErrors.TaskLimitReached, third.Error);
+        Assert.Equal(BillingApplicationErrors.GoogleRequired, asGuest.Error);
+        Assert.True(second.IsSuccess);
+    }
+
+    [Fact]
+    public async Task A_run_fails_for_tasks_over_the_plan_and_for_a_new_notebook_over_the_limit_without_asking_the_model()
+    {
+        var user = TestEntitlements.GoogleUser();
+        var tooMany = TasksOf(user, 3);
+        var run = TaskRun.Start(tooMany.Items[0].Id, user.Id, RunTrigger.Schedule, DateTimeOffset.UtcNow);
+        var ai = new FakeAiClient();
+
+        await Runner(run, new FakeRepository<Notebook>(), ai, user, tooMany).ExecuteAsync(run.Id, CancellationToken.None);
+
+        Assert.Equal(RunStatus.Failed, run.Status);
+        Assert.Equal(BillingApplicationErrors.TooManyTasks, run.Error);
+
+        var task = NewTask(user);
+        var full = NotebooksOf(user, 5);
+        var second = TaskRun.Start(task.Id, user.Id, RunTrigger.Schedule, DateTimeOffset.UtcNow);
+
+        await Runner(second, full, ai, user, new FakeRepository<ScheduledTask>(task)).ExecuteAsync(second.Id, CancellationToken.None);
+
+        Assert.Equal(BillingApplicationErrors.NotebookLimitReached, second.Error);
+        Assert.Empty(ai.Chats);
+        Assert.Equal(5, full.Items.Count);
+    }
+
+    private static ScheduledTaskRunner Runner(TaskRun run, FakeRepository<Notebook> notebooks, FakeAiClient ai, User owner, FakeRepository<ScheduledTask> tasks) =>
+        new(tasks, new FakeRepository<TaskRun>(run), notebooks, new FakeRepository<Page>(), new FakeRepository<User>(owner), new RecordingEmailSender(), ai,
+            new SearchTools(new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = false }), new FakeUnitOfWork(), TimeProvider.System,
+            TestEntitlements.For(owner, notebooks, tasks), NullLogger<ScheduledTaskRunner>.Instance);
+}

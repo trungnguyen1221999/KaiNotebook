@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 
+import { useBilling } from "@/components/billing/billing-provider";
+import { useIsGuest } from "@/components/dashboard/account-context";
 import { ScheduleForm } from "@/components/scheduler/schedule-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -35,9 +37,17 @@ export function NewTaskButton({
 }: React.ComponentProps<typeof Button> & { notebooks: NotebookOption[]; preset?: TaskPreset }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const guest = useIsGuest();
+  const { entitlements, openUpgrade } = useBilling();
+  // A guest has to sign in first, and a plan only allows so many tasks at once.
+  const openForm = () => {
+    if (guest) return openUpgrade("signin");
+    if (entitlements?.tasks.limit != null && entitlements.tasks.used >= entitlements.tasks.limit) return openUpgrade("tasks");
+    setOpen(true);
+  };
   return (
     <>
-      <Button {...props} onClick={() => setOpen(true)}>
+      <Button {...props} onClick={openForm}>
         {props.children ?? (
           <>
             <Plus data-icon="inline-start" />

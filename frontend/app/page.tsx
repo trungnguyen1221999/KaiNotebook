@@ -183,7 +183,7 @@ export default async function Home() {
           <SectionHeading
             eyebrow="Pricing"
             title="Plans simple enough to explain in one breath"
-            body="Start free, forever. Upgrade when you want unlimited notebooks and more AI, or bring your own CloudHike backend and skip our limits altogether."
+            body="Start free, forever. Go Pro when you want unlimited notebooks and AI, and up to 50 scheduled tasks."
           />
           <div className="mt-14">
             <LandingPricing signedIn={signedIn} />
@@ -208,7 +208,7 @@ export default async function Home() {
                 </span>
               </h2>
               <p className="mx-auto mt-4 max-w-xl text-pretty text-muted-foreground sm:text-lg">
-                Your first two notebooks and five AI generations are on the house. No card, no catch.
+                Five notebooks, 20 AI uses a month and two scheduled tasks are on the house. No card, no catch.
               </p>
               <Button
                 nativeButton={false}

@@ -8,8 +8,8 @@ import { getEntitlements } from "@/lib/billing/service";
 export const metadata: Metadata = { title: "Pricing · Kai NoteBook" };
 
 export default async function PricingPage() {
-  const user = await requireUser("/dashboard/pricing");
-  const entitlements = await getEntitlements(user.id);
+  await requireUser("/dashboard/pricing");
+  const entitlements = await getEntitlements();
 
   return (
     <main className="relative mx-auto max-w-6xl px-4 pt-12 pb-20 sm:px-6 sm:pt-16">
@@ -18,10 +18,7 @@ export default async function PricingPage() {
       <section className="mx-auto max-w-2xl text-center">
         <p className="text-sm font-medium text-brand-accent">Pricing</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Simple plans for every notebook</h1>
-        <p className="mt-3 text-muted-foreground text-pretty">
-          Start free. Upgrade for unlimited notebooks and a monthly AI allowance, or bring your own CloudHike backend and skip the
-          platform’s limits entirely.
-        </p>
+        <p className="mt-3 text-muted-foreground text-pretty">Start free. Go Pro for unlimited notebooks and AI, and up to 50 scheduled tasks.</p>
       </section>
 
       <PricingPlans entitlements={entitlements} />

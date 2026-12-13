@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using KaiNoteBook.Application.Ai;
+using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
@@ -32,8 +33,9 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
     private readonly SearchTools _search;
     private readonly AgentLoop _loop;
     private readonly TimeProvider _clock;
+    private readonly EntitlementService _entitlements;
 
-    public ChatWithNotebookQueryHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IAiClient ai, SearchTools search, TimeProvider clock)
+    public ChatWithNotebookQueryHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IAiClient ai, SearchTools search, TimeProvider clock, EntitlementService entitlements)
     {
         _notebooks = notebooks;
         _pages = pages;
@@ -41,6 +43,7 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
         _search = search;
         _loop = new AgentLoop(ai, search);
         _clock = clock;
+        _entitlements = entitlements;
     }
 
     private sealed record Prepared(string System, List<AiChatMessage> History, AgentWorkspace Workspace, bool Write, string Request);
@@ -60,6 +63,14 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
 
         var (system, history, workspace, write, ask) = prepared.Value;
 
+        // Counted once the request is known to be valid, and given back if the model answers nothing at all.
+        var reservation = await _entitlements.ReserveAiUseAsync(request.RequestingUserId, cancellationToken);
+        if (reservation.IsFailure)
+        {
+            yield return AgentEvent.Failed(reservation.Error!);
+            yield break;
+        }
+
         // A request for a picture always gets one: the first step must draw. Illustrated notes get a whole sketchnote page,
         // and a picture of a physical thing's parts gets a labeled illustration, not boxes.
         var mustSketch = DrawingIntent.WantsSketchnote(ask);
@@ -69,8 +80,14 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
         var forceExact = mustSketch || mustIllustrate;
         DrawingPlan? drawing = DrawingIntent.Wants(ask) ? new DrawingPlan(forced, forceExact) : null;
 
+        var first = true;
         await foreach (var e in _loop.RunAsync(system, history, workspace, write, drawing, write ? MaxStepsWrite : MaxStepsChat, cancellationToken))
+        {
+            // A first event that is an error means the model never answered: that request doesn't use up an AI use.
+            if (first && e.Type == AgentEvent.ErrorType) await reservation.Value.ReleaseAsync();
+            first = false;
             yield return e;
+        }
     }
 
     private async Task<Result<Prepared>> PrepareAsync(ChatWithNotebookQuery request, CancellationToken cancellationToken)

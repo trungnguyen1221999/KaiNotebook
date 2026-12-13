@@ -3,7 +3,6 @@ import {
   CalendarClock,
   Check,
   Code2,
-  Database,
   FileDown,
   Globe,
   ImageIcon,
@@ -12,13 +11,13 @@ import {
   PenLine,
   Search,
   Shapes,
+  Share2,
   Sigma,
   Sparkles,
   StickyNote,
   Table2,
 } from "lucide-react";
 
-import { BrandIcon } from "@/components/ui/brand-icon";
 import { cn } from "@/lib/utils";
 
 function Card({
@@ -95,12 +94,12 @@ function BrowserVisual() {
     <div className="overflow-hidden rounded-2xl border bg-background text-xs">
       <div className="flex items-center gap-2 border-b bg-muted/50 px-3 py-2">
         <Search className="size-3 text-muted-foreground" />
-        <span className="truncate text-muted-foreground">bing.com/search?q=best+study+techniques</span>
+        <span className="truncate text-muted-foreground">web search: best study techniques</span>
       </div>
       <ul className="space-y-2 p-3">
         {[
-          { label: "Search for recent studies", done: true },
-          { label: "Read 3 top sources", done: true },
+          { label: "Search the web for recent studies", done: true },
+          { label: "Find 3 helpful videos", done: true },
           { label: "Write findings to page 4", done: false },
         ].map(({ label, done }) => (
           <li key={label} className="flex items-center gap-2">
@@ -205,22 +204,22 @@ function ExportVisual() {
   );
 }
 
-function BackendVisual() {
+function ShareVisual() {
   return (
-    <div className="flex items-center gap-3 rounded-2xl border bg-background p-4 text-xs">
-      <BrandIcon className="size-9 rounded-xl">
-        <Sparkles className="size-4" />
-      </BrandIcon>
-      <span aria-hidden className="h-px flex-1 bg-[repeating-linear-gradient(90deg,var(--border)_0_6px,transparent_6px_10px)]" />
-      <span className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-1 font-medium text-emerald-700 dark:text-emerald-400">
-        <span className="size-1.5 rounded-full bg-emerald-500" />
-        Connected
-      </span>
-      <span aria-hidden className="h-px flex-1 bg-[repeating-linear-gradient(90deg,var(--border)_0_6px,transparent_6px_10px)]" />
-      <span className="flex size-9 items-center justify-center rounded-xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900">
-        <Database className="size-4" />
-      </span>
-    </div>
+    <ul className="space-y-2 text-xs">
+      {[
+        { who: "maya@example.com", role: "Can edit" },
+        { who: "Anyone with the link", role: "Can view" },
+      ].map(({ who, role }) => (
+        <li key={who} className="flex items-center gap-3 rounded-xl border bg-background px-3 py-2.5">
+          <span className="flex size-6 items-center justify-center rounded-full bg-brand text-[10px] font-semibold text-brand-foreground">
+            {who[0].toUpperCase()}
+          </span>
+          <span className="truncate font-medium">{who}</span>
+          <span className="ml-auto shrink-0 text-muted-foreground">{role}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -239,7 +238,7 @@ export function FeatureGrid() {
       <Card
         icon={Globe}
         title="It'll actually Google it for you"
-        body="The agent opens a real browser, reads through a bunch of tabs so you don't have to, then writes up what it found straight into your notebook."
+        body="The agent searches the web and YouTube, reads what it finds, then writes it up straight into your notebook, links included."
       >
         <BrowserVisual />
       </Card>
@@ -278,11 +277,11 @@ export function FeatureGrid() {
       </Card>
 
       <Card
-        icon={Database}
-        title="Or bring your own everything"
-        body="Hook up your own CloudHike project and run your notebooks and AI on your own database and key — no limits, no asking us for permission."
+        icon={Share2}
+        title="Share it your way"
+        body="Invite people by email to view or edit, or send a link anyone can open. Only you can change who's in."
       >
-        <BackendVisual />
+        <ShareVisual />
       </Card>
     </div>
   );

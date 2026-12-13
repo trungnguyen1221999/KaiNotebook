@@ -1,3 +1,4 @@
+using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
@@ -13,12 +14,14 @@ public sealed class StartVoiceSessionCommandHandler : IRequestHandler<StartVoice
     private readonly IRepository<Notebook> _notebooks;
     private readonly ISpeechToTextService _speechToText;
     private readonly IVoiceSessionTokenService _tokens;
+    private readonly EntitlementService _entitlements;
 
-    public StartVoiceSessionCommandHandler(IRepository<Notebook> notebooks, ISpeechToTextService speechToText, IVoiceSessionTokenService tokens)
+    public StartVoiceSessionCommandHandler(IRepository<Notebook> notebooks, ISpeechToTextService speechToText, IVoiceSessionTokenService tokens, EntitlementService entitlements)
     {
         _notebooks = notebooks;
         _speechToText = speechToText;
         _tokens = tokens;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<VoiceSessionDto>> Handle(StartVoiceSessionCommand request, CancellationToken cancellationToken)
@@ -29,6 +32,10 @@ public sealed class StartVoiceSessionCommandHandler : IRequestHandler<StartVoice
         var role = notebook is null ? null : NotebookAccess.Resolve(notebook, request.RequestingUserId, request.RequestingUserEmail);
         if (notebook is null || role is null) return Result.Failure<VoiceSessionDto>(NotebookApplicationErrors.NotFound);
         if (!NotebookAccess.CanEdit(role.Value)) return Result.Failure<VoiceSessionDto>(NotebookApplicationErrors.NoEditAccess);
+
+        // One recording session is one AI use, however many phrases it transcribes.
+        var reservation = await _entitlements.ReserveAiUseAsync(request.RequestingUserId, cancellationToken);
+        if (reservation.IsFailure) return Result.Failure<VoiceSessionDto>(reservation.Error!);
 
         var token = _tokens.Issue(request.RequestingUserId, notebook.Id, out var expiresAt);
         return Result.Success(new VoiceSessionDto(token, expiresAt));

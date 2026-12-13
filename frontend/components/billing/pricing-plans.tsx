@@ -3,57 +3,50 @@
 import Link from "next/link";
 import { Check, Crown, Sparkles } from "lucide-react";
 
-import { useCheckout } from "@/components/billing/use-checkout";
+import { GoogleButton } from "@/components/auth/google-button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
-import { PLANS, YEARLY_SAVINGS, formatPrice, type Entitlements, type PlanId } from "@/lib/billing/plans";
+import { LIMITS, PAYMENTS_ENABLED, PLANS, formatPrice, type Entitlements, type PlanId } from "@/lib/billing/plans";
 import { cn } from "@/lib/utils";
 
-const ORDER: PlanId[] = ["free", "monthly", "yearly"];
+const ORDER: PlanId[] = ["free", "paid"];
 
-/** The three plan cards, with the action that fits the user's current plan. */
+/** The two plan cards, with the action that fits the user's current plan. */
 export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
-  const { pendingPlan, pending, error, checkout, switchTo } = useCheckout();
   const current = entitlements.plan;
+  const guest = !entitlements.canUseAi;
 
   return (
     <>
-      <div className="mx-auto mt-12 grid max-w-5xl gap-5 md:grid-cols-3 md:items-stretch">
+      <div className="mx-auto mt-12 grid max-w-3xl gap-5 md:grid-cols-2 md:items-stretch">
         {ORDER.map((id) => {
           const plan = PLANS[id];
-          const featured = id === "yearly";
+          const featured = id === "paid";
           const isCurrent = current === id;
-          const monthlyEquivalent = plan.interval === "year" ? plan.price / 12 : null;
 
-          let action: React.ReactNode;
+          let action: React.ReactNode = null;
           if (isCurrent) {
             action = (
               <Button size="lg" variant="outline" className="w-full rounded-xl" disabled>
                 <Check data-icon="inline-start" />
-                Current plan
+                {entitlements.complimentary ? "Included with your account" : "Current plan"}
               </Button>
             );
-          } else if (id === "free") {
-            action = current === "free" ? null : (
-              <Button size="lg" variant="ghost" className="w-full rounded-xl" nativeButton={false} render={<Link href="/dashboard/settings/billing" />}>
-                Manage in Billing
-              </Button>
-            );
-          } else if (entitlements.complimentary) {
-            action = null;
-          } else {
-            const paid = id;
+          } else if (featured) {
             action = (
               <Button
                 size="lg"
-                variant={featured ? "default" : "outline"}
-                className={cn("w-full rounded-xl", featured && "bg-brand text-brand-foreground hover:opacity-95")}
-                disabled={pending || !entitlements.billingEnabled}
-                onClick={() => (current === "free" ? checkout(paid) : switchTo(paid))}
+                className="w-full rounded-xl bg-brand text-brand-foreground hover:opacity-95"
+                disabled={!PAYMENTS_ENABLED || guest}
               >
-                {pendingPlan === paid ? <Spinner data-icon="inline-start" /> : featured ? <Sparkles data-icon="inline-start" /> : null}
-                {current === "free" ? `Get ${plan.name}` : `Switch to ${plan.name}`}
+                <Sparkles data-icon="inline-start" />
+                {PAYMENTS_ENABLED ? `Get ${plan.name}` : "Coming soon"}
+              </Button>
+            );
+          } else {
+            action = (
+              <Button size="lg" variant="ghost" className="w-full rounded-xl" nativeButton={false} render={<Link href="/dashboard/settings/billing" />}>
+                Manage in Billing
               </Button>
             );
           }
@@ -69,7 +62,7 @@ export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
               {featured && (
                 <span className="absolute -top-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-brand px-3 py-1 text-xs font-medium whitespace-nowrap text-brand-foreground shadow-md">
                   <Crown className="size-3.5" />
-                  Best value · Save {YEARLY_SAVINGS}%
+                  No limits
                 </span>
               )}
 
@@ -83,9 +76,7 @@ export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
                 <span className="text-4xl font-semibold tracking-tight tabular-nums">{formatPrice(plan.price)}</span>
                 <span className="text-sm text-muted-foreground">{plan.interval ? `/ ${plan.interval}` : "forever"}</span>
               </div>
-              <p className="mt-1 h-5 text-xs text-muted-foreground">
-                {monthlyEquivalent ? `Just ${formatPrice(Math.floor(monthlyEquivalent * 100) / 100)} a month, billed yearly` : id === "monthly" ? "Billed monthly" : "No card needed"}
-              </p>
+              <p className="mt-1 h-5 text-xs text-muted-foreground">{featured ? "Billed monthly" : "No card needed"}</p>
 
               <ul className="mt-6 flex-1 space-y-2.5 text-sm">
                 {plan.features.map((f) => (
@@ -109,30 +100,41 @@ export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
         })}
       </div>
 
-      {error && <p className="mt-6 text-center text-sm text-destructive">{error}</p>}
-      {!entitlements.billingEnabled && (
-        <p className="mt-6 text-center text-sm text-muted-foreground">Payments aren’t set up on this server yet, so upgrades are unavailable.</p>
+      {guest && (
+        <div className="mx-auto mt-8 max-w-sm space-y-3 text-center">
+          <p className="text-sm text-muted-foreground">AI, scheduled tasks and subscribing need a Google account. Everything you made as a guest stays with you.</p>
+          <GoogleButton next="/dashboard/pricing" label="Sign in with Google" />
+        </div>
       )}
+      {!PAYMENTS_ENABLED && <p className="mt-6 text-center text-sm text-muted-foreground">Upgrades aren’t open yet. We’ll announce Pro soon.</p>}
     </>
   );
 }
 
 const FAQ = [
   {
-    q: "What counts as an AI generation?",
-    a: "One “generation” = one ask: a message to the agent in a notebook or on the dashboard, or one scheduled task doing its thing. If a request fails before it even gets started, we don't charge you for the attempt.",
+    q: "What counts as an AI use?",
+    a: `A message to the AI agent in a notebook, an Explain on something you selected, or one voice-note session. A request that fails before the AI answers doesn’t count. Scheduled tasks don’t use your AI uses: they have their own limit.`,
   },
   {
-    q: "When do AI generations reset?",
-    a: "On paid plans, your allowance tops back up on the 1st of every month (UTC). The Free plan gives you 5 generations total, forever, just to kick the tires.",
+    q: "When do my AI uses come back?",
+    a: `On Free you get ${LIMITS.free.aiUses} AI uses a month. They start over on the same day of the month your account was created. Pro has unlimited AI, so there is nothing to count.`,
+  },
+  {
+    q: "What is a scheduled task, and how many can I have?",
+    a: `A scheduled task runs the AI for you on a schedule, writes the result into a notebook, and can email you when it finishes. Free includes ${LIMITS.free.tasks} tasks at a time and Pro up to ${LIMITS.paid.tasks}. Delete a task and you can make another.`,
+  },
+  {
+    q: "Do I need to sign in with Google?",
+    a: `You can start as a guest and make up to ${LIMITS.free.notebooks} notebooks. AI, scheduled tasks, voice notes and email notifications need a Google account. Sign in any time and everything you made as a guest comes with you.`,
   },
   {
     q: "Can I cancel anytime?",
-    a: "Yep, anytime. Head to Settings → Billing, hit cancel, and you keep your plan until the period you already paid for runs out. Your notebooks are never deleted — we're not monsters.",
+    a: "Yep, anytime. Head to Settings → Billing and cancel, and you keep Pro until the period you already paid for runs out. Your notebooks are never deleted.",
   },
   {
-    q: "What happens to my notebooks if I go back to Free?",
-    a: "Nothing gets deleted. You can still open and edit every notebook you've got — you just can't create new ones until you're back under the Free plan's 2-notebook limit.",
+    q: "What happens if I go back to Free?",
+    a: `Nothing gets deleted. You can still open and edit every notebook, you just can’t create new ones until you’re under ${LIMITS.free.notebooks}. If you have more than ${LIMITS.free.tasks} scheduled tasks, they stop running until you’re down to ${LIMITS.free.tasks}.`,
   },
 ];
 

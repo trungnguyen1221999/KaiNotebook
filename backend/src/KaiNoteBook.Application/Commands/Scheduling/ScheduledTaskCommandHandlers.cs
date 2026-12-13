@@ -1,3 +1,4 @@
+using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
@@ -19,6 +20,7 @@ public sealed class CreateScheduledTaskCommandHandler : IRequestHandler<CreateSc
     private readonly IUnitOfWork _unitOfWork;
     private readonly TaskDtoFactory _dtos;
     private readonly TimeProvider _clock;
+    private readonly EntitlementService _entitlements;
 
     public CreateScheduledTaskCommandHandler(
         IRepository<ScheduledTask> tasks,
@@ -26,7 +28,8 @@ public sealed class CreateScheduledTaskCommandHandler : IRequestHandler<CreateSc
         IRepository<Page> pages,
         IUnitOfWork unitOfWork,
         TaskDtoFactory dtos,
-        TimeProvider clock)
+        TimeProvider clock,
+        EntitlementService entitlements)
     {
         _tasks = tasks;
         _notebooks = notebooks;
@@ -34,10 +37,19 @@ public sealed class CreateScheduledTaskCommandHandler : IRequestHandler<CreateSc
         _unitOfWork = unitOfWork;
         _dtos = dtos;
         _clock = clock;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<TaskDto>> Handle(CreateScheduledTaskCommand request, CancellationToken cancellationToken)
     {
+        var allowed = await _entitlements.CheckCanCreateTaskAsync(request.OwnerId, cancellationToken);
+        if (allowed.IsFailure) return Result.Failure<TaskDto>(allowed.Error!);
+        if (request.Draft.Destination.Kind == DestinationKind.New)
+        {
+            var room = await _entitlements.CheckCanCreateNotebookAsync(request.OwnerId, cancellationToken);
+            if (room.IsFailure) return Result.Failure<TaskDto>(room.Error!);
+        }
+
         var draft = request.Draft;
         try
         {
@@ -65,6 +77,7 @@ public sealed class UpdateScheduledTaskCommandHandler : IRequestHandler<UpdateSc
     private readonly IUnitOfWork _unitOfWork;
     private readonly TaskDtoFactory _dtos;
     private readonly TimeProvider _clock;
+    private readonly EntitlementService _entitlements;
 
     public UpdateScheduledTaskCommandHandler(
         IRepository<ScheduledTask> tasks,
@@ -72,7 +85,8 @@ public sealed class UpdateScheduledTaskCommandHandler : IRequestHandler<UpdateSc
         IRepository<Page> pages,
         IUnitOfWork unitOfWork,
         TaskDtoFactory dtos,
-        TimeProvider clock)
+        TimeProvider clock,
+        EntitlementService entitlements)
     {
         _tasks = tasks;
         _notebooks = notebooks;
@@ -80,12 +94,18 @@ public sealed class UpdateScheduledTaskCommandHandler : IRequestHandler<UpdateSc
         _unitOfWork = unitOfWork;
         _dtos = dtos;
         _clock = clock;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<TaskDto>> Handle(UpdateScheduledTaskCommand request, CancellationToken cancellationToken)
     {
         var task = await _tasks.FirstOrDefaultAsync(new ScheduledTaskByIdSpecification(request.TaskId, request.OwnerId), cancellationToken);
         if (task is null) return Result.Failure<TaskDto>(SchedulingApplicationErrors.TaskNotFound);
+        if (request.Draft.Destination.Kind == DestinationKind.New)
+        {
+            var room = await _entitlements.CheckCanCreateNotebookAsync(request.OwnerId, cancellationToken);
+            if (room.IsFailure) return Result.Failure<TaskDto>(room.Error!);
+        }
 
         var draft = request.Draft;
         try

@@ -5,8 +5,8 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
 import type { Entitlements, LimitKind } from "@/lib/billing/plans";
 
-/** Why the upgrade dialog opened: a limit was hit, or the user asked to upgrade. */
-export type UpgradeReason = LimitKind | "upgrade";
+/** Why the upgrade dialog opened: a limit was hit, the user asked to upgrade, or AI needs a Google account. */
+export type UpgradeReason = LimitKind | "upgrade" | "signin";
 
 type BillingContext = {
   /** The user's plan and usage; null outside a provider. */
@@ -22,7 +22,7 @@ const Ctx = createContext<BillingContext | null>(null);
 
 const FALLBACK: BillingContext = { entitlements: null, openUpgrade: () => {}, noteAiUse: () => {}, markAiExhausted: () => {} };
 
-/** Plan limits are enforced on the server; this mirrors them so the UI can say so up front. */
+/** Plan limits are enforced by the backend; this mirrors them so the UI can say so up front. */
 export function useBilling() {
   return useContext(Ctx) ?? FALLBACK;
 }
@@ -46,8 +46,11 @@ export function BillingProvider({ initial, children }: { initial: Entitlements; 
     [initial],
   );
 
-  // Stable callbacks: the agent chat lists them as dependencies.
-  const openUpgrade = useCallback((reason: UpgradeReason = "upgrade") => setDialog({ open: true, reason }), []);
+  // Stable callbacks: the agent chat lists them as dependencies. A guest asking for AI needs to sign in, not to upgrade.
+  const openUpgrade = useCallback(
+    (reason: UpgradeReason = "upgrade") => setDialog({ open: true, reason: reason === "ai" && !initial.canUseAi ? "signin" : reason }),
+    [initial.canUseAi],
+  );
   const noteAiUse = useCallback(
     () => update((e) => (e.ai.limit === null ? e : { ...e, ai: { ...e.ai, used: Math.min(e.ai.used + 1, e.ai.limit) } })),
     [update],

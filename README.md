@@ -20,7 +20,7 @@ Built with Next.js 16, React 19, a .NET 10 backend (where the AI, scheduled task
 - **Scheduled tasks:** the agent works at set times, saves results to a notebook and emails you when it is done.
 - **Voice notes:** speech becomes text on the page.
 - **Sharing and export:** invite people by email, or export your pages.
-- **Plans:** Free, Monthly and Yearly, paid through Stripe.
+- **Plans:** Free (5 notebooks, 20 AI uses a month, 2 scheduled tasks) and Pro at $29.99 a month (unlimited notebooks and AI, 50 scheduled tasks). Guests need a Google sign-in to use AI. Limits are enforced by the .NET backend; Stripe payments are not wired up yet.
 - **Installable app (PWA):** includes an offline page.
 
 ## Quick start
@@ -35,7 +35,7 @@ Open <http://localhost:3000>. See [SETUP.md](SETUP.md) for where each value come
 | ---------------- | -------------------------------------------------- |
 | App              | Next.js 16 (App Router), React 19, TypeScript      |
 | Styling          | Tailwind CSS 4, shadcn, Base UI                    |
-| Database         | PostgreSQL with Drizzle ORM                        |
+| Database         | PostgreSQL, EF Core in the .NET backend            |
 | Sign-in          | OAuth (Google)                                     |
 | File storage     | CloudHike Storage (S3-compatible)                  |
 | AI               | Gemini, through the .NET backend                   |
@@ -54,10 +54,8 @@ Open <http://localhost:3000>. See [SETUP.md](SETUP.md) for where each value come
 | `npm start`           | Run the production build                         |
 | `npm run lint`        | Check code style                                 |
 | `npm run typecheck`   | Check TypeScript types                           |
-| `npm run db:generate` | Create a migration after changing `db/schema.ts` |
-| `npm run db:migrate`  | Apply migrations to the database                 |
-| `npm run db:push`     | Push the schema directly, without a migration    |
-| `npm run db:studio`   | Browse the database                              |
+
+The database is managed by the backend: run `dotnet ef database update --project backend/src/KaiNoteBook.Infrastructure --startup-project backend/src/KaiNoteBook.Api` to apply migrations.
 
 ## Project structure
 

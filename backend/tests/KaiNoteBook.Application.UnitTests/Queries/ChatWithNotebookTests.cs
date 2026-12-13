@@ -7,13 +7,15 @@ using KaiNoteBook.Application.UnitTests.TestDoubles;
 using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
+using KaiNoteBook.Domain.Users.Entities;
 using static KaiNoteBook.Application.UnitTests.TestDoubles.FakeAiClient;
 
 namespace KaiNoteBook.Application.UnitTests.Queries;
 
 public class ChatWithNotebookTests
 {
-    private static readonly Guid OwnerId = Guid.NewGuid();
+    private static readonly User Owner = TestEntitlements.GoogleUser();
+    private static readonly Guid OwnerId = Owner.Id;
 
     private static (Notebook Notebook, Page Page) NewNotebook(Template template = Template.Cornell)
     {
@@ -28,9 +30,10 @@ public class ChatWithNotebookTests
         string ask = "What is a cell membrane?", ChatTurn[]? turns = null, AttachedDocument[]? documents = null) =>
         new(notebook.Id, page.Id, userId ?? OwnerId, email, mode, turns ?? [new ChatTurn(true, ask, null, [])], documents ?? []);
 
-    private static ChatWithNotebookQueryHandler Handler(Notebook notebook, Page page, FakeAiClient ai, FakeSearch? web = null, FakeSearch? videos = null) =>
+    private static ChatWithNotebookQueryHandler Handler(Notebook notebook, Page page, FakeAiClient ai, FakeSearch? web = null, FakeSearch? videos = null, FakeAiUsageStore? usage = null, User? user = null) =>
         new(new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai,
-            new SearchTools(web ?? new FakeSearch { IsConfigured = false }, videos ?? new FakeSearch { IsConfigured = false }), TimeProvider.System);
+            new SearchTools(web ?? new FakeSearch { IsConfigured = false }, videos ?? new FakeSearch { IsConfigured = false }), TimeProvider.System,
+            TestEntitlements.For(user ?? Owner, usage: usage));
 
     private static async Task<List<AgentEvent>> Run(ChatWithNotebookQueryHandler handler, ChatWithNotebookQuery query)
     {
@@ -82,8 +85,9 @@ public class ChatWithNotebookTests
     {
         var (notebook, page) = NewNotebook();
         notebook.InviteByEmail("viewer@example.com", ShareRole.View);
+        var viewerUser = TestEntitlements.GoogleUser("viewer@example.com");
 
-        var viewer = await Run(Handler(notebook, page, new FakeAiClient()), Query(notebook, page, Guid.NewGuid(), "viewer@example.com"));
+        var viewer = await Run(Handler(notebook, page, new FakeAiClient(), user: viewerUser), Query(notebook, page, viewerUser.Id, "viewer@example.com"));
         var strangerAi = new FakeAiClient();
         var stranger = await Run(Handler(notebook, page, strangerAi), Query(notebook, page, Guid.NewGuid(), "x@example.com"));
 
@@ -91,6 +95,35 @@ public class ChatWithNotebookTests
         Assert.Equal([AgentEvent.ErrorType], stranger.Select(e => e.Type));
         Assert.Equal(NotebookApplicationErrors.NotFound, stranger[0].Message);
         Assert.Empty(strangerAi.Chats);
+    }
+
+    [Fact]
+    public async Task A_chat_uses_one_AI_use_unless_the_model_never_answers_and_a_guest_or_a_spent_allowance_is_stopped_first()
+    {
+        var (notebook, page) = NewNotebook();
+        var usage = new FakeAiUsageStore();
+
+        await Run(Handler(notebook, page, new FakeAiClient(), usage: usage), Query(notebook, page));
+        Assert.Equal(1, usage.TotalUsed);
+
+        var down = new FakeAiClient { Turns = [[Result.Failure<AiStreamItem>(AiErrors.Busy)]] };
+        var failed = await Run(Handler(notebook, page, down, usage: usage), Query(notebook, page));
+        Assert.Equal(AiErrors.Busy, Assert.Single(failed).Message);
+        Assert.Equal(1, usage.TotalUsed);
+
+        var guest = User.CreateGuest();
+        var guestNotebook = Notebook.Create(guest.Id, "Mine", Template.Blank);
+        var guestPage = guestNotebook.AddPage(0);
+        var guestAi = new FakeAiClient();
+        var asGuest = await Run(Handler(guestNotebook, guestPage, guestAi, user: guest), Query(guestNotebook, guestPage, guest.Id));
+        Assert.Equal(BillingApplicationErrors.GoogleRequired, Assert.Single(asGuest).Message);
+        Assert.Empty(guestAi.Chats);
+
+        for (var i = 1; i < Application.Billing.PlanCatalog.Free.AiUses; i++) await Run(Handler(notebook, page, new FakeAiClient(), usage: usage), Query(notebook, page));
+        var spentAi = new FakeAiClient();
+        var spent = await Run(Handler(notebook, page, spentAi, usage: usage), Query(notebook, page));
+        Assert.Equal(BillingApplicationErrors.AiLimitReached, Assert.Single(spent).Message);
+        Assert.Empty(spentAi.Chats);
     }
 
     [Fact]

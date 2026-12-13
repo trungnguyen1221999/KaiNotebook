@@ -218,6 +218,8 @@ public sealed class NotebooksController : ControllerBase
         VoiceNoteErrors.NotConfigured or VoiceNoteErrors.Unavailable => StatusCode(StatusCodes.Status503ServiceUnavailable, error),
         VoiceNoteErrors.AudioTooLarge => StatusCode(StatusCodes.Status413PayloadTooLarge, error),
         VoiceNoteErrors.SessionInvalid or VoiceNoteErrors.SessionExpired => StatusCode(StatusCodes.Status401Unauthorized, error),
+        BillingApplicationErrors.GoogleRequired => StatusCode(StatusCodes.Status403Forbidden, error),
+        _ when BillingApplicationErrors.IsLimit(error) => StatusCode(StatusCodes.Status402PaymentRequired, error),
         _ => BadRequest(error),
     };
 }

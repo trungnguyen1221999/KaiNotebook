@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using KaiNoteBook.Application.Ai;
+using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
@@ -36,6 +37,7 @@ public sealed class ScheduledTaskRunner
     private readonly SearchTools _search;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _clock;
+    private readonly EntitlementService _entitlements;
     private readonly ILogger<ScheduledTaskRunner> _logger;
     private readonly List<Page> _addedPages = [];
     private Notebook? _addedNotebook;
@@ -51,6 +53,7 @@ public sealed class ScheduledTaskRunner
         SearchTools search,
         IUnitOfWork unitOfWork,
         TimeProvider clock,
+        EntitlementService entitlements,
         ILogger<ScheduledTaskRunner> logger)
     {
         _tasks = tasks;
@@ -63,6 +66,7 @@ public sealed class ScheduledTaskRunner
         _search = search;
         _unitOfWork = unitOfWork;
         _clock = clock;
+        _entitlements = entitlements;
         _logger = logger;
     }
 
@@ -123,6 +127,14 @@ public sealed class ScheduledTaskRunner
     private async Task WriteAsync(ScheduledTask task, TaskRun run, List<RunStep> steps, CancellationToken cancellationToken)
     {
         if (!_ai.IsConfigured) throw new RunFailedException(AiErrors.NotConfigured);
+
+        var allowed = await _entitlements.CheckCanRunTasksAsync(task.OwnerId, cancellationToken);
+        if (allowed.IsFailure) throw new RunFailedException(allowed.Error!);
+        if (task.Output == TaskOutput.Notebook)
+        {
+            var room = await _entitlements.CheckCanCreateNotebookAsync(task.OwnerId, cancellationToken);
+            if (room.IsFailure) throw new RunFailedException(room.Error!);
+        }
 
         var now = _clock.GetUtcNow();
         var (notebook, pages, current) = await PrepareTargetAsync(task, now, cancellationToken);

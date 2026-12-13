@@ -88,6 +88,8 @@ public sealed class TasksController : ControllerBase
         SchedulingApplicationErrors.TaskNotFound or SchedulingApplicationErrors.RunNotFound => NotFound(error),
         SchedulingApplicationErrors.AlreadyRunning => Conflict(error),
         AiErrors.NotConfigured => StatusCode(StatusCodes.Status503ServiceUnavailable, error),
+        BillingApplicationErrors.GoogleRequired => StatusCode(StatusCodes.Status403Forbidden, error),
+        _ when BillingApplicationErrors.IsLimit(error) => StatusCode(StatusCodes.Status402PaymentRequired, error),
         _ => BadRequest(error),
     };
 }
