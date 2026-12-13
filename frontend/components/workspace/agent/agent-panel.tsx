@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
   AiMagicIcon,
@@ -30,7 +30,6 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { AgentMarkdown } from "@/components/workspace/agent/agent-markdown";
-import { BrowserCard, PlanChecklist, type BrowserControls } from "@/components/workspace/agent/browser-card";
 import type { PendingRun } from "@/components/workspace/agent/apply-ops";
 import { suggestionsFor, type Suggestion } from "@/components/workspace/agent/page-context";
 import type { AgentChat, ChatMessage, ChatSelection } from "@/components/workspace/agent/use-agent-chat";
@@ -62,8 +61,6 @@ type Props = {
   /** Attaching documents (notebook only). */
   allowAttachments?: boolean;
   placeholder?: string;
-  /** Generative UI blocks inside an assistant message. */
-  renderUI?: (message: ChatMessage) => ReactNode;
 };
 
 const noop = () => {};
@@ -89,7 +86,6 @@ export function AgentPanel({
   showModes = true,
   allowAttachments = true,
   placeholder,
-  renderUI,
 }: Props) {
   const [draft, setDraft] = useState("");
   // Out of AI uses on the user's plan: the composer is paused until they upgrade.
@@ -104,16 +100,6 @@ export function AgentPanel({
   const suggestions = useMemo(
     () => empty?.suggestions ?? suggestionsFor(pageElements, chat.documents.length > 0),
     [empty, pageElements, chat.documents.length],
-  );
-  const browserControls = useMemo<BrowserControls>(
-    () => ({
-      activeId: chat.browserId,
-      controlling: chat.controlling,
-      onTakeControl: chat.takeControl,
-      onRelease: chat.releaseControl,
-      onContinue: chat.continueTask,
-    }),
-    [chat.browserId, chat.controlling, chat.takeControl, chat.releaseControl, chat.continueTask],
   );
 
   // Follow the stream while the user is at the bottom.
@@ -214,10 +200,8 @@ export function AgentPanel({
                   message={m}
                   pending={pending}
                   onInsert={onInsert ? insert : undefined}
-                  renderUI={renderUI}
                   onKeep={onKeep}
                   onDiscard={onDiscard}
-                  browserControls={browserControls}
                 />
               ))}
             </div>
@@ -460,16 +444,12 @@ const MessageView = memo(function MessageView({
   onInsert,
   onKeep,
   onDiscard,
-  browserControls,
-  renderUI,
 }: {
   message: ChatMessage;
   pending: PendingRun | null;
   onInsert?: (text: string, kind: InsertKind) => void;
   onKeep: () => void;
   onDiscard: () => void;
-  browserControls: BrowserControls;
-  renderUI?: (message: ChatMessage) => ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -506,29 +486,18 @@ const MessageView = memo(function MessageView({
         </ul>
       )}
 
-      {m.plan && m.plan.steps.length > 0 && (
-        <PlanChecklist plan={m.plan} running={streaming} finished={!streaming && m.status === "done" && !m.browser?.takeover} />
-      )}
-
-      {m.browser && <BrowserCard view={m.browser} streaming={streaming} controls={browserControls} />}
-
       {m.content ? (
         <div data-agent-reply={m.id} className="selection:bg-brand-accent/25">
           <AgentMarkdown text={m.content} />
         </div>
       ) : (
         streaming &&
-        !m.steps.length &&
-        !m.browser &&
-        !m.plan &&
-        !m.ui?.length && (
+        !m.steps.length && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Spinner className="size-3.5" /> Thinking…
           </div>
         )
       )}
-
-      {m.ui && m.ui.length > 0 && renderUI?.(m)}
 
       {m.status === "error" && (
         <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive dark:bg-destructive/20">{m.error}</p>

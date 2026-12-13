@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KaiNoteBook.Application.Drawing;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
 
@@ -161,9 +162,12 @@ public sealed class AgentWorkspace
 
         var pageId = PageFor(args);
         var id = Guid.NewGuid();
+        var built = DrawingEngine.Diagram(Spec(args), id.ToString());
+        if (built is null) return ToolOutcome.Failure("The diagram couldn't be drawn. Give it labeled nodes (each with an id and a label) and edges between their ids.");
+
         var edges = args["edges"] is JsonArray e ? e.Count : 0;
         return Emit(
-            Drawing("diagram", id, pageId, "diagram", args),
+            DrawingOp("diagram", id, pageId, built),
             new JsonObject
             {
                 ["diagram_id"] = id,
@@ -181,8 +185,11 @@ public sealed class AgentWorkspace
 
         var pageId = PageFor(args);
         var id = Guid.NewGuid();
+        var built = DrawingEngine.Illustration(Spec(args), id.ToString());
+        if (built is null) return ToolOutcome.Failure("The illustration couldn't be drawn. Check that every stroke is valid SVG path data (field d) in a 400×400 box.");
+
         return Emit(
-            Drawing("illustration", id, pageId, "illustration", args),
+            DrawingOp("illustration", id, pageId, built),
             new JsonObject
             {
                 ["illustration_id"] = id,
@@ -200,8 +207,19 @@ public sealed class AgentWorkspace
 
         var pageId = PageFor(args);
         var id = Guid.NewGuid();
+        if (DrawingEngine.Sketchnote(Spec(args), id.ToString()) is not { Count: > 0 } rows)
+            return ToolOutcome.Failure("The sketchnote couldn't be drawn. Give every section a heading and keep the texts short.");
+
+        var op = new JsonObject
+        {
+            ["op"] = "drawing",
+            ["kind"] = "sketchnote",
+            ["id"] = id,
+            ["pageId"] = pageId,
+            ["rows"] = new JsonArray([.. rows.Select(row => (JsonNode)new JsonArray([.. row.Select(el => (JsonNode)el.ToJson())]))]),
+        };
         return Emit(
-            Drawing("sketchnote", id, pageId, "sketchnote", args),
+            op,
             new JsonObject
             {
                 ["sketchnote_id"] = id,
@@ -211,13 +229,24 @@ public sealed class AgentWorkspace
             });
     }
 
-    // The op carries the model's spec as written (minus the page it names); the browser lays it out and sketches it.
-    private static JsonObject Drawing(string kind, Guid id, Guid pageId, string specField, JsonObject args)
+    /// <summary>The model's spec as written, minus the page it names.</summary>
+    private static JsonObject Spec(JsonObject args)
     {
         var spec = (JsonObject)args.DeepClone();
         spec.Remove("page_id");
-        return new JsonObject { ["op"] = kind, ["id"] = id, ["pageId"] = pageId, [specField] = spec };
+        return spec;
     }
+
+    // A drawing goes to the browser already built (pen strokes, labels, notes), so the browser only places and sketches it.
+    private static JsonObject DrawingOp(string kind, Guid id, Guid pageId, BuiltDrawing built) => new()
+    {
+        ["op"] = "drawing",
+        ["kind"] = kind,
+        ["id"] = id,
+        ["pageId"] = pageId,
+        ["variants"] = new JsonArray([.. built.Variants.Select(v => (JsonNode)new JsonArray([.. v.Select(el => (JsonNode)el.ToJson())]))]),
+        ["trailing"] = new JsonArray([.. built.Trailing.Select(el => (JsonNode)el.ToJson())]),
+    };
 
     /* -------------------------------- Data -------------------------------- */
 

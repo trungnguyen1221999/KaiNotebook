@@ -17,8 +17,8 @@ import {
   wrapWords,
   type BuiltDiagram,
   type P,
-} from "@/lib/notebooks/diagram";
-import { DOODLE_NAMES, doodleName } from "@/lib/notebooks/doodles";
+} from "./diagram";
+import { DOODLE_NAMES, doodleName } from "./doodles";
 import { INK_COLORS, type InkColor, type PageElement } from "@/lib/notebooks/elements";
 
 /**

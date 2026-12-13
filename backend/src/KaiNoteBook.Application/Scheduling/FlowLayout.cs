@@ -68,9 +68,7 @@ public static class FlowLayout
                 case "delete":
                     if (GuidOf(op["id"]) is { } deleted) drafts.RemoveAll(d => d.Id == deleted);
                     break;
-                case "diagram":
-                case "illustration":
-                case "sketchnote":
+                case "drawing":
                     if (AddDrawing(drafts, op, breakNext)) breakNext = false;
                     break;
                 case "create_page":
@@ -112,24 +110,23 @@ public static class FlowLayout
         y = Margin;
     }
 
-    /// <summary>Builds a drawing op into blocks: a diagram's or illustration's notes that don't fit beside it flow after it as text, a sketchnote is a block per row of panels.</summary>
+    /// <summary>Reads a built drawing op into blocks: a diagram's or illustration's notes that don't fit beside it flow after it as text, a sketchnote is a block per row of panels.</summary>
     private static bool AddDrawing(List<Draft> drafts, JsonObject op, bool breakBefore)
     {
-        var kind = (string?)op["op"]!;
-        if (GuidOf(op["id"]) is not { } id || op[kind] is not { } spec) return false;
+        if (GuidOf(op["id"]) is not { } id) return false;
 
-        if (kind == "sketchnote")
+        if (op["rows"] is JsonArray rows)
         {
-            if (DrawingEngine.Sketchnote(spec, id.ToString()) is not { Count: > 0 } rows) return false;
-            for (var i = 0; i < rows.Count; i++) drafts.Add(new Draft { Id = Guid.NewGuid(), Variants = [rows[i]], BreakBefore = breakBefore && i == 0 });
-            return true;
+            var blocks = rows.Select(DrawnElement.ListFromJson).Where(r => r.Count > 0).ToList();
+            for (var i = 0; i < blocks.Count; i++) drafts.Add(new Draft { Id = Guid.NewGuid(), Variants = [blocks[i]], BreakBefore = breakBefore && i == 0 });
+            return blocks.Count > 0;
         }
 
-        var built = kind == "diagram" ? DrawingEngine.Diagram(spec, id.ToString()) : DrawingEngine.Illustration(spec, id.ToString());
-        if (built is null) return false;
+        var variants = (op["variants"] as JsonArray ?? []).Select(DrawnElement.ListFromJson).Where(v => v.Count > 0).ToList();
+        if (variants.Count == 0) return false;
 
-        drafts.Add(new Draft { Id = id, Variants = built.Variants, BreakBefore = breakBefore });
-        foreach (var note in built.Trailing) drafts.Add(new Draft { Id = note.Id, Type = note.Type, Data = (JsonObject)note.Data.DeepClone() });
+        drafts.Add(new Draft { Id = id, Variants = variants, BreakBefore = breakBefore });
+        foreach (var note in DrawnElement.ListFromJson(op["trailing"])) drafts.Add(new Draft { Id = note.Id, Type = note.Type, Data = (JsonObject)note.Data.DeepClone() });
         return true;
     }
 

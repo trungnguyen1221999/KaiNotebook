@@ -29,8 +29,8 @@ import {
   type DiagramSpec,
   type P,
   type Rand,
-} from "@/lib/notebooks/diagram";
-import { DOODLES, DOODLE_NAMES, doodleName, type DoodleName } from "@/lib/notebooks/doodles";
+} from "./diagram";
+import { DOODLES, DOODLE_NAMES, doodleName, type DoodleName } from "./doodles";
 import { FONT_META, INK_COLORS, STICKY_FONT_SIZE, type InkColor, type MarkColor, type PageElement, type StickyColor } from "@/lib/notebooks/elements";
 import { HIGHLIGHT_COLORS } from "@/lib/notebooks/ink";
 

@@ -1,12 +1,12 @@
-import { buildDiagram, coerceDiagram } from "@/lib/notebooks/diagram";
-import { buildIllustration, coerceIllustration } from "@/lib/notebooks/illustration";
-import { buildSketchnote, coerceSketchnote } from "@/lib/notebooks/sketchnote";
+import { buildDiagram, coerceDiagram } from "./diagram";
+import { buildIllustration, coerceIllustration } from "./illustration";
+import { buildSketchnote, coerceSketchnote } from "./sketchnote";
 
 /**
  * The drawing builders behind one function, so the .NET backend can run them (bundled into a single script by
- * `npm run build:drawing` and executed with Jint) when an AI task draws with nobody in a browser. Takes the model's raw
- * spec as JSON and returns the built page elements as JSON: `{ variants, trailing }` for a diagram or illustration,
- * `{ rows }` for a sketchnote, or `null` when the spec can't be drawn.
+ * `npm run build:drawing` in frontend/ and executed with Jint) when the AI draws a diagram, an illustration or illustrated
+ * notes. Takes the model's raw spec as JSON and returns the built page elements as JSON: `{ variants, trailing }` for a
+ * diagram or illustration, `{ rows }` for a sketchnote, or `null` when the spec can't be drawn.
  */
 export function build(kind: string, specJson: string, seed: string): string {
   const raw: unknown = JSON.parse(specJson);

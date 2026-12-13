@@ -91,28 +91,6 @@ export type RunSummary = {
   createdAt: string;
 };
 
-/** Generative UI the dashboard agent shows in the chat. */
-export type AgentUI =
-  /** A schedule for the user to review, change and confirm. */
-  | { kind: "schedule_form"; id: string; draft: ScheduleDraft; notebooks: NotebookOption[]; note?: string; taskId?: string }
-  | { kind: "notebook"; id: string; notebook: { id: string; title: string; emoji: string; cover: string } }
-  | { kind: "task"; id: string; task: TaskSummary; action?: "paused" | "resumed" | "started" }
-  | { kind: "tasks"; id: string; tasks: TaskSummary[] }
-  | { kind: "runs"; id: string; runs: RunSummary[] }
-  | { kind: "confirm_delete"; id: string; task: TaskSummary }
-  /** A follow-up question with quick replies. */
-  | { kind: "question"; id: string; question: string; options: string[] };
-
-/** What became of an interactive block; kept on the message and summarised for the agent. */
-export type UIState =
-  | { status: "open" }
-  | { status: "confirmed"; task: TaskSummary }
-  | { status: "cancelled" }
-  | { status: "deleted" }
-  | { status: "answered"; answer: string };
-
-export type ChatUI = AgentUI & { state?: UIState };
-
 /** A task as a draft, to prefill the edit form. */
 export function taskToDraft(task: TaskSummary): ScheduleDraft {
   return {

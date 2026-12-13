@@ -10,9 +10,6 @@ import {
   type PlacementItem,
   type Rect,
 } from "@/components/workspace/element-factory";
-import { buildDiagram, coerceDiagram } from "@/lib/notebooks/diagram";
-import { buildIllustration, coerceIllustration } from "@/lib/notebooks/illustration";
-import { buildSketchnote, coerceSketchnote } from "@/lib/notebooks/sketchnote";
 import type { AgentOp, AuthoredElement } from "@/lib/agent/protocol";
 import { TEMPLATE_KEYS, type PageTemplate } from "@/lib/notebooks/templates";
 import type { NotebookDoc, NotebookPage, PageElement } from "@/lib/notebooks/elements";
@@ -40,29 +37,6 @@ export type AppliedRun = {
   changed: number;
 };
 
-/**
- * An op from the backend, ready to apply. Drawings arrive as the model wrote them, so they are corrected here (near-miss
- * colors, shapes and lengths are fixed rather than losing the drawing); one that can't be used at all is dropped.
- */
-export function normalizeOp(op: AgentOp): AgentOp | null {
-  switch (op.op) {
-    case "diagram": {
-      const diagram = coerceDiagram(op.diagram);
-      return diagram ? { ...op, diagram } : null;
-    }
-    case "illustration": {
-      const illustration = coerceIllustration(op.illustration);
-      return illustration ? { ...op, illustration } : null;
-    }
-    case "sketchnote": {
-      const sketchnote = coerceSketchnote(op.sketchnote);
-      return sketchnote?.sections.length ? { ...op, sketchnote } : null;
-    }
-    default:
-      return op;
-  }
-}
-
 /** Markdown blocks or selections become "add" ops; pieces keep their template section. */
 export function authoredToOps(els: (AuthoredElement | AuthoredPiece)[], pageId: string): AgentOp[] {
   return els.map((item) => {
@@ -77,21 +51,14 @@ function insertPage(doc: NotebookDoc, page: NotebookPage, afterId: string): Note
   return { ...doc, pages };
 }
 
-type PlaceOp = Extract<AgentOp, { op: "add" | "diagram" | "sketchnote" | "illustration" }>;
+type PlaceOp = Extract<AgentOp, { op: "add" | "drawing" }>;
 
 function itemsFor(op: PlaceOp): PlacementItem[] {
-  if (op.op === "diagram") {
-    // The drawing stays whole; notes too long to share its page follow it and may continue on the next page.
-    const built = buildDiagram(op.diagram, op.id, { partial: op.partial });
-    return [{ block: op.id, variants: built.variants }, ...built.trailing.map((el) => ({ el: { ...el, pageId: op.pageId }, anchored: false }))];
-  }
-  if (op.op === "illustration") {
-    const built = buildIllustration(op.illustration, op.id);
-    return [{ block: op.id, variants: built.variants }, ...built.trailing.map((el) => ({ el: { ...el, pageId: op.pageId }, anchored: false }))];
-  }
-  if (op.op === "sketchnote") {
-    // Each row of panels stays whole; the page breaks between rows.
-    return buildSketchnote(op.sketchnote, op.id, { partial: op.partial }).map((els, i) => ({ block: `${op.id}:${i}`, variants: [els] }));
+  if (op.op === "drawing") {
+    // Each row of a sketchnote stays whole; the page breaks between rows.
+    if (op.rows) return op.rows.map((els, i) => ({ block: `${op.id}:${i}`, variants: [els] }));
+    // A diagram stays whole; notes too long to share its page follow it and may continue on the next page.
+    return [{ block: op.id, variants: op.variants ?? [] }, ...(op.trailing ?? []).map((el) => ({ el: { ...el, pageId: op.pageId }, anchored: false }))];
   }
   return [itemFor(op)];
 }
@@ -159,7 +126,7 @@ export function applyAgentOps(
   // Adds and diagrams, grouped by page, in the order the agent made them.
   const addsByPage = new Map<string, PlaceOp[]>();
   for (const op of ops) {
-    if (op.op !== "add" && op.op !== "diagram" && op.op !== "sketchnote" && op.op !== "illustration") continue;
+    if (op.op !== "add" && op.op !== "drawing") continue;
     const pageId = next.pages.some((p) => p.id === op.pageId) ? op.pageId : opts.currentPageId;
     addsByPage.set(pageId, [...(addsByPage.get(pageId) ?? []), { ...op, pageId }]);
   }

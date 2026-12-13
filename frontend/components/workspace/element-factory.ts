@@ -1,5 +1,5 @@
 import type { AuthoredElement, Placement } from "@/lib/agent/protocol";
-import { derivedId } from "@/lib/notebooks/diagram";
+import { derivedId } from "@/lib/notebooks/ids";
 import {
   FONT_META,
   bounds,

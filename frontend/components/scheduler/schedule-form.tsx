@@ -1,9 +1,12 @@
 "use client";
 
 import { useId, useMemo, useState, useTransition } from "react";
+import { usePathname } from "next/navigation";
 import { BookOpen, CalendarClock, Clock, Mail, NotebookPen, Sparkles, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { GoogleButton } from "@/components/auth/google-button";
+import { useIsGuest } from "@/components/dashboard/account-context";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -91,6 +94,8 @@ export function ScheduleForm({ initial, notebooks, submitLabel, onSubmit, onCanc
   const [touched, setTouched] = useState(false);
   const [pending, startTransition] = useTransition();
   const ids = useId();
+  const guest = useIsGuest();
+  const pathname = usePathname();
   const zones = useMemo(() => timezones(initial.timezone), [initial.timezone]);
 
   const set = <K extends keyof ScheduleDraft>(key: K, value: ScheduleDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -329,14 +334,27 @@ export function ScheduleForm({ initial, notebooks, submitLabel, onSubmit, onCanc
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <label htmlFor={`${ids}-email`} className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2">
-          <Mail className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-medium">Email me when it finishes</span>
-            <span className="block text-[11px] text-muted-foreground">A summary and a link to the notebook, or why it failed</span>
-          </span>
-          <Switch id={`${ids}-email`} checked={draft.notifyByEmail} onCheckedChange={(v) => set("notifyByEmail", v)} />
-        </label>
+        {guest ? (
+          <div className="space-y-2 rounded-lg border px-3 py-2.5">
+            <span className="flex items-center gap-3">
+              <Mail className="size-4 shrink-0 text-brand-accent" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-medium">Email notifications</span>
+                <span className="block text-[11px] text-muted-foreground">Sign in with Google to receive email notifications.</span>
+              </span>
+            </span>
+            <GoogleButton next={pathname} label="Sign in with Google" />
+          </div>
+        ) : (
+          <label htmlFor={`${ids}-email`} className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2">
+            <Mail className="size-4 shrink-0 text-brand-accent" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-medium">Email me when it finishes</span>
+              <span className="block text-[11px] text-muted-foreground">A summary and a link to the notebook, or why it failed</span>
+            </span>
+            <Switch id={`${ids}-email`} checked={draft.notifyByEmail} onCheckedChange={(v) => set("notifyByEmail", v)} />
+          </label>
+        )}
       </Section>
 
       {(error || (touched && problem)) && (

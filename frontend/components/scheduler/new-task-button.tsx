@@ -11,7 +11,10 @@ import { toast } from "@/components/ui/toast";
 import { createScheduledTask } from "@/lib/scheduler/actions";
 import type { NotebookOption, ScheduleDraft } from "@/lib/scheduler/types";
 
-function blankDraft(notebooks: NotebookOption[]): ScheduleDraft {
+/** A starting point for the form: what the task does and how often, so an example can prefill it. */
+export type TaskPreset = Partial<Pick<ScheduleDraft, "name" | "instructions" | "frequency">>;
+
+function blankDraft(notebooks: NotebookOption[], preset?: TaskPreset): ScheduleDraft {
   return {
     name: "",
     instructions: "",
@@ -20,11 +23,16 @@ function blankDraft(notebooks: NotebookOption[]): ScheduleDraft {
     destination: notebooks.length ? { kind: "existing", notebookId: notebooks[0].id } : { kind: "new", title: "" },
     template: "blank",
     notifyByEmail: true,
+    ...preset,
   };
 }
 
-/** Opens the schedule form to set up a task by hand. */
-export function NewTaskButton({ notebooks, ...props }: React.ComponentProps<typeof Button> & { notebooks: NotebookOption[] }) {
+/** Opens the schedule form to set up a task by hand, optionally prefilled from an example. */
+export function NewTaskButton({
+  notebooks,
+  preset,
+  ...props
+}: React.ComponentProps<typeof Button> & { notebooks: NotebookOption[]; preset?: TaskPreset }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
@@ -41,11 +49,11 @@ export function NewTaskButton({ notebooks, ...props }: React.ComponentProps<type
         <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto rounded-2xl sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold">New scheduled task</DialogTitle>
-            <DialogDescription>The AI agent runs this on its own, with web browsing and every notebook tool.</DialogDescription>
+            <DialogDescription>The AI agent runs this on its own: it searches the web and YouTube, then writes into a notebook.</DialogDescription>
           </DialogHeader>
           {open && (
             <ScheduleForm
-              initial={blankDraft(notebooks)}
+              initial={blankDraft(notebooks, preset)}
               notebooks={notebooks}
               submitLabel="Schedule task"
               onCancel={() => setOpen(false)}

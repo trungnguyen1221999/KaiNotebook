@@ -57,23 +57,5 @@ public static class DrawingEngine
         return JsonNode.Parse(json) as JsonObject;
     }
 
-    private static List<DrawnElement> Elements(JsonArray? array)
-    {
-        var elements = new List<DrawnElement>();
-        foreach (var node in array ?? [])
-        {
-            if (node is not JsonObject el || !Guid.TryParse((string?)el["id"], out var id) || (string?)el["type"] is not { } type || el["data"] is not JsonObject data) continue;
-            elements.Add(new DrawnElement(
-                id,
-                type,
-                (double?)el["x"] ?? 0,
-                (double?)el["y"] ?? 0,
-                (double?)el["w"] ?? 0,
-                (double?)el["h"] ?? 0,
-                (int?)el["z"] ?? 0,
-                (JsonObject)data.DeepClone()));
-        }
-
-        return elements;
-    }
+    private static List<DrawnElement> Elements(JsonArray? array) => DrawnElement.ListFromJson(array);
 }

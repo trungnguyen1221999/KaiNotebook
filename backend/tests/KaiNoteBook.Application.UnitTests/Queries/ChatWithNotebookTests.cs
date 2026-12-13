@@ -164,9 +164,14 @@ public class ChatWithNotebookTests
         Assert.Contains("Drawing guidelines (the user asked for a drawing):", first.System);
 
         var op = Assert.Single(events, e => e.Type == "op").Op!;
-        Assert.Equal("diagram", (string?)op["op"]);
+        Assert.Equal("drawing", (string?)op["op"]);
+        Assert.Equal("diagram", (string?)op["kind"]);
         Assert.Equal(page.Id, (Guid)op["pageId"]!);
-        Assert.Equal(2, op["diagram"]!["nodes"]!.AsArray().Count);
+        // The backend draws it: pen strokes and labels come ready-made, with the browser's field names.
+        var elements = op["variants"]![0]!.AsArray();
+        Assert.Contains(elements, e => (string?)e!["type"] == "ink" && e["data"]!["points"]!.AsArray().Count > 0);
+        Assert.Contains(elements, e => (string?)e!["type"] == "text" && (string?)e["data"]!["text"] == "Nucleus");
+        Assert.All(elements, e => Assert.True((double)e!["w"]! >= 0 && (double)e["h"]! >= 0));
         Assert.Equal("Drew a mind map.", string.Concat(events.Where(e => e.Type == "text").Select(e => e.Text)).Trim());
         Assert.Equal("done", events[^1].Type);
 

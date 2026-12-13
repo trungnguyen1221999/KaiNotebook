@@ -9,7 +9,7 @@ import {
   type PageElement,
   type TextSize,
 } from "@/lib/notebooks/elements";
-import { derivedId } from "@/lib/notebooks/diagram";
+import { derivedId } from "@/lib/notebooks/ids";
 import { TEMPLATE_GUIDES, WEEKDAYS, weekdayOf, type ZoneDef } from "@/lib/notebooks/template-guides";
 import type { PageTemplate } from "@/lib/notebooks/templates";
 

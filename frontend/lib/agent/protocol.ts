@@ -1,25 +1,9 @@
-import type { DiagramSpec } from "@/lib/notebooks/diagram";
-import type { IllustrationSpec } from "@/lib/notebooks/illustration";
-import type { SketchnoteSpec } from "@/lib/notebooks/sketchnote";
-import type { AuthorableType, ElementData } from "@/lib/notebooks/elements";
-import type { AgentUI } from "@/lib/scheduler/types";
+import type { AuthorableType, ElementData, PageElement } from "@/lib/notebooks/elements";
 
 /**
- * The wire format between the agent panel and `/api/agent`.
+ * The wire format between the agent panel and the backend's `/api/ai/chat`.
  * Requests are JSON; responses are newline-delimited JSON events.
  */
-
-/**
- * Model tiers the panel offers. The server maps each tier to the configured
- * provider's model (see `lib/agent/provider.ts`); labels follow `AI_PROVIDER`.
- */
-const GEMINI = process.env.NEXT_PUBLIC_AI_PROVIDER !== "cloudhike";
-export const AGENT_MODELS = [
-  { id: "fast", label: GEMINI ? "Gemini Flash" : "Haiku 5.5", hint: "Fast" },
-  { id: "smart", label: GEMINI ? "Gemini Pro" : "Sonnet 5.5", hint: "Smarter" },
-] as const;
-export type AgentModel = (typeof AGENT_MODELS)[number]["id"];
-export const DEFAULT_MODEL: AgentModel = "fast";
 
 export type AgentMode = "chat" | "write";
 
@@ -86,36 +70,18 @@ export type AuthoredElement = { [T in AuthorableType]: { type: T; data: ElementD
 export type AgentOp =
   | { op: "create_page"; pageId: string; template?: string }
   | { op: "add"; id: string; pageId: string; element: AuthoredElement; place: Placement }
-  /** A hand-drawn diagram block, laid out and sketched on the client. `id` seeds its element ids. */
-  | { op: "diagram"; id: string; pageId: string; diagram: DiagramSpec; partial?: boolean }
-  /** A whole illustrated note page (sections of drawings and notes), placed row by row. */
-  | { op: "sketchnote"; id: string; pageId: string; sketchnote: SketchnoteSpec; partial?: boolean }
-  /** A labeled picture of the thing itself (a heart, a cell, a volcano) sketched from paths. */
-  | { op: "illustration"; id: string; pageId: string; illustration: IllustrationSpec; partial?: boolean }
+  /**
+   * A drawing the backend already built (pen strokes, labels, notes): a diagram or illustration (`variants` are
+   * arrangements of the whole block, most compact first, plus `trailing` notes that flow after it) or a sketchnote
+   * (`rows` of panels, each placed whole). The client only places and sketches it.
+   */
+  | { op: "drawing"; kind: "diagram" | "illustration" | "sketchnote"; id: string; pageId: string; variants?: PageElement[][]; trailing?: PageElement[]; rows?: PageElement[][] }
   | { op: "update"; id: string; data?: Record<string, unknown>; place: Placement }
   | { op: "delete"; id: string };
 
 export type AgentEvent =
   | { t: "text"; v: string }
   | { t: "tool"; name: string; label: string }
-  /** A new change, or a newer version of one already sent with the same id (a diagram growing as it streams). */
   | { t: "op"; op: AgentOp }
-  /** Withdraws a streamed change whose final version failed. */
-  | { t: "drop"; id: string }
-  /** The cloud browser opened (or reconnected): `liveUrl` embeds its live view. */
-  | { t: "browser"; sessionId: string; liveUrl: string }
-  /** The browser is on a new page. */
-  | { t: "browser_page"; url: string; title: string }
-  /** What the agent is doing in the browser right now. */
-  | { t: "browser_action"; label: string }
-  /** The agent needs the user to take control (sign in, solve a check) before it can continue. */
-  | { t: "browser_takeover"; reason: string; kind: TakeoverKind }
-  | { t: "browser_closed" }
-  /** The agent's plan for a browser task; `current` is the 1-based step it is working on. */
-  | { t: "plan"; steps: string[]; current?: number }
-  /** Generative UI in the chat (dashboard agent): a schedule form, a new notebook, a task card… */
-  | { t: "ui"; ui: AgentUI }
   | { t: "error"; message: string }
   | { t: "done" };
-
-export type TakeoverKind = "login" | "captcha" | "verification" | "other";
