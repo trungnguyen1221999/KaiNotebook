@@ -157,7 +157,7 @@ function TaskButtons({ task: initial }: { task: TaskSummary }) {
   const { pending, toggle, runNow } = useTaskActions(task, { onChange: (t) => t && setTask(t) });
   return (
     <div className="mt-3 flex flex-wrap items-center gap-1.5">
-      <Button size="xs" variant="outline" onClick={runNow} disabled={pending}>
+      <Button size="xs" variant="outline" onClick={() => runNow()} disabled={pending}>
         {pending ? <Spinner className="size-3" /> : <Zap data-icon="inline-start" />}
         Run now
       </Button>

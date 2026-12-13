@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using KaiNoteBook.Application.Drawing;
 
 namespace KaiNoteBook.Application.Scheduling;
 
@@ -11,7 +12,7 @@ public sealed record PlacedPage(List<PlacedElement> Elements);
 /// <summary>
 /// Lays out what the AI wrote when nobody is there to place it: elements flow top to bottom in the order they were
 /// added, and a new page starts when the next one would not fit. Heights are estimates (the browser grows an element to
-/// fit its content), so a generous gap is kept between them. Drawings are not supported here.
+/// fit its content), so a generous gap is kept between them. Drawings are built by <see cref="DrawingEngine"/> and placed whole.
 /// </summary>
 public static class FlowLayout
 {
@@ -27,6 +28,9 @@ public static class FlowLayout
         public string Type { get; init; } = "";
         public JsonObject Data { get; set; } = [];
         public bool BreakBefore { get; init; }
+
+        /// <summary>For a drawing: arrangements of the whole block (the first that fits is placed), in the drawing's own coordinates.</summary>
+        public IReadOnlyList<IReadOnlyList<DrawnElement>>? Variants { get; init; }
     }
 
     private static readonly Dictionary<string, (double Scale, double Char, double Leading)> Fonts = new()
@@ -64,6 +68,11 @@ public static class FlowLayout
                 case "delete":
                     if (GuidOf(op["id"]) is { } deleted) drafts.RemoveAll(d => d.Id == deleted);
                     break;
+                case "diagram":
+                case "illustration":
+                case "sketchnote":
+                    if (AddDrawing(drafts, op, breakNext)) breakNext = false;
+                    break;
                 case "create_page":
                     breakNext = true;
                     break;
@@ -76,6 +85,12 @@ public static class FlowLayout
         foreach (var draft in drafts)
         {
             if (draft.BreakBefore && pages[^1].Elements.Count > 0) NewPage(pages, ref y);
+
+            if (draft.Variants is not null)
+            {
+                PlaceDrawing(draft.Variants, pages, ref y, ref z);
+                continue;
+            }
 
             foreach (var piece in Split(draft))
             {
@@ -95,6 +110,54 @@ public static class FlowLayout
     {
         pages.Add(new PlacedPage([]));
         y = Margin;
+    }
+
+    /// <summary>Builds a drawing op into blocks: a diagram's or illustration's notes that don't fit beside it flow after it as text, a sketchnote is a block per row of panels.</summary>
+    private static bool AddDrawing(List<Draft> drafts, JsonObject op, bool breakBefore)
+    {
+        var kind = (string?)op["op"]!;
+        if (GuidOf(op["id"]) is not { } id || op[kind] is not { } spec) return false;
+
+        if (kind == "sketchnote")
+        {
+            if (DrawingEngine.Sketchnote(spec, id.ToString()) is not { Count: > 0 } rows) return false;
+            for (var i = 0; i < rows.Count; i++) drafts.Add(new Draft { Id = Guid.NewGuid(), Variants = [rows[i]], BreakBefore = breakBefore && i == 0 });
+            return true;
+        }
+
+        var built = kind == "diagram" ? DrawingEngine.Diagram(spec, id.ToString()) : DrawingEngine.Illustration(spec, id.ToString());
+        if (built is null) return false;
+
+        drafts.Add(new Draft { Id = id, Variants = built.Variants, BreakBefore = breakBefore });
+        foreach (var note in built.Trailing) drafts.Add(new Draft { Id = note.Id, Type = note.Type, Data = (JsonObject)note.Data.DeepClone() });
+        return true;
+    }
+
+    /// <summary>Puts a drawing on the page whole: the most compact arrangement that fits the space left, else on a fresh page.</summary>
+    private static void PlaceDrawing(IReadOnlyList<IReadOnlyList<DrawnElement>> variants, List<PlacedPage> pages, ref double y, ref int z)
+    {
+        var boxes = variants.Select(Bounds).ToList();
+        var left = PageHeight - Margin - y;
+        var pick = boxes.FindIndex(b => b.Height <= left);
+        if (pick < 0)
+        {
+            if (pages[^1].Elements.Count > 0) NewPage(pages, ref y);
+            pick = boxes.FindIndex(b => b.Height <= ContentHeight);
+            if (pick < 0) pick = boxes.IndexOf(boxes.MinBy(b => b.Height));
+        }
+
+        var (minX, minY, _, height) = boxes[pick];
+        foreach (var el in variants[pick].OrderBy(e => e.ZIndex))
+            pages[^1].Elements.Add(new PlacedElement(el.Id, el.Type, el.X - minX + Margin, el.Y - minY + y, Math.Max(1, el.Width), Math.Max(1, el.Height), z++, el.Data.ToJsonString()));
+        y += height + Gap;
+    }
+
+    private static (double MinX, double MinY, double Width, double Height) Bounds(IReadOnlyList<DrawnElement> elements)
+    {
+        if (elements.Count == 0) return (0, 0, 0, 0);
+        var minX = elements.Min(e => e.X);
+        var minY = elements.Min(e => e.Y);
+        return (minX, minY, elements.Max(e => e.X + e.Width) - minX, elements.Max(e => e.Y + e.Height) - minY);
     }
 
     /// <summary>A text or list too long for one page continues on the next, in pieces that each fit.</summary>

@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "build:drawing": "esbuild lib/notebooks/drawing-engine.ts --bundle --format=iife --global-name=DrawingEngine --target=es2020 --platform=neutral --main-fields=module,main --minify --outfile=../backend/src/KaiNoteBook.Application/Drawing/drawing-engine.js",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:migrate": "drizzle-kit migrate",

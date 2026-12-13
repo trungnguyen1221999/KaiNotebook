@@ -132,6 +132,39 @@ public class ScheduledTaskTests
     }
 
     [Fact]
+    public async Task A_task_that_asks_for_a_diagram_gets_it_drawn_on_the_page()
+    {
+        var notebook = Notebook.Create(OwnerId, "News", Template.Blank);
+        var page = notebook.AddPage(0);
+        var task = ScheduledTask.Create(
+            OwnerId, "Daily diagram", "Draw a diagram of the web app life cycle for me every morning.", "0 8 * * *", "UTC", TaskOutput.Page, notebook.Id, null, Template.Blank, DateTimeOffset.UtcNow.AddHours(1));
+        var run = TaskRun.Start(task.Id, OwnerId, RunTrigger.Manual, DateTimeOffset.UtcNow);
+        var diagram = new AiToolCall(
+            "d", "draw_diagram",
+            """{"title":"Web app life cycle","layout":"cycle","nodes":[{"id":"a","label":"Plan"},{"id":"b","label":"Build"},{"id":"c","label":"Deploy"}],"edges":[{"from":"a","to":"b"},{"from":"b","to":"c"},{"from":"c","to":"a"}]}""");
+        var ai = new FakeAiClient { Turns = [[Calls(diagram)], [Say("Drew the life cycle.")]] };
+
+        await Runner(task, run, new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai).ExecuteAsync(run.Id, CancellationToken.None);
+
+        Assert.True(run.Status == RunStatus.Succeeded, run.Error);
+        Assert.Contains(ai.Chats[0].Tools!, t => t.Name == "draw_diagram");
+        Assert.Contains(page.Elements, e => e.Type == "ink");
+        Assert.Contains(page.Elements, e => e.Type == "text" && e.DataJson.Contains("Deploy"));
+        Assert.All(page.Elements, e => Assert.True(e.X >= 0 && e.Y >= 0 && e.Y + e.Height <= FlowLayout.PageHeight, $"{e.Type} at {e.X},{e.Y} {e.Width}x{e.Height}"));
+    }
+
+    [Fact]
+    public async Task A_task_that_does_not_ask_for_a_drawing_is_not_offered_the_drawing_tools()
+    {
+        var (task, run, notebook, page) = Scheduled();
+        var ai = new FakeAiClient { Turns = [[Calls(AddText("Tech news", "lg"))], [Say("Done.")]] };
+
+        await Runner(task, run, new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai).ExecuteAsync(run.Id, CancellationToken.None);
+
+        Assert.DoesNotContain(ai.Chats[0].Tools!, t => t.Name.StartsWith("draw_"));
+    }
+
+    [Fact]
     public async Task The_owner_is_emailed_when_a_run_succeeds_or_fails_unless_they_opted_out_or_are_a_guest()
     {
         var (task, run, notebook, page) = Scheduled();

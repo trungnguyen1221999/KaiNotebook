@@ -80,7 +80,8 @@ public static partial class ChatPrompt
         - The user's message holds the task's instructions. Do exactly what they say, once.
         - Use the search tools to get current, accurate information instead of answering from memory, then write what you found.
         - Put the sources on the page as link elements (type link, with the url from a search), one for each source worth opening; never invent a url.
-        - Make one page: a large title (the subject and today's date), then short sections of text, lists and tables. Do not draw.
+        - Make one page: a large title (the subject and today's date), then short sections of text, lists and tables.
+        - Draw only when the instructions ask for a diagram, sketch, mind map, flowchart, illustration or visual notes; then use the drawing tools (they are offered only in that case) and put the explanation into the drawing.
         - Finish with a two-sentence summary of what you wrote.
         """;
 
@@ -121,7 +122,7 @@ public static partial class ChatPrompt
             Today is {now.UtcDateTime.ToString("ddd, dd MMM yyyy", CultureInfo.InvariantCulture)}.
 
             {TemplateSection(write, notebook.Template)}
-            {(!scheduled && DrawingIntent.Wants(request) ? $"\n{DiagramRules}\n" : "")}
+            {(DrawingIntent.Wants(request) ? $"\n{DiagramRules}\n" : "")}
             {(skills.Length > 0 ? $"\nSkills for this request. Follow every instruction in them: plan with them before your first tool call and check your work against their quality gates. Where a skill and this notebook's tool rules differ, the tool rules decide how to carry it out:\n{skills}\n" : "")}
             <notebook title="{notebook.Title.Replace('"', '\'')}">
             Current page: {notebook.PageNumber} of {notebook.PageCount} (id {notebook.PageId}, template {TemplateGuides.KeyOf(notebook.Template)}).

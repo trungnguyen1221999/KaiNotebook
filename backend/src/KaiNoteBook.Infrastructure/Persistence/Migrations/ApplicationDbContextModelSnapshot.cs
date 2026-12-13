@@ -269,6 +269,12 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(80)")
                         .HasColumnName("notebook_title");
 
+                    b.Property<bool>("NotifyByEmail")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("notify_by_email");
+
                     b.Property<string>("Output")
                         .IsRequired()
                         .HasMaxLength(16)

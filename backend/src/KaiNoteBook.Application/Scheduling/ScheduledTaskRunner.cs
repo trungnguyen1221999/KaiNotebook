@@ -133,9 +133,11 @@ public sealed class ScheduledTaskRunner
         List<AiChatMessage> history = [AiChatMessage.User(ask)];
 
         var summary = new StringBuilder();
+        // Drawing tools are offered only when the instructions ask for a drawing, as in the chat.
+        DrawingPlan? drawing = DrawingIntent.Wants(task.Instructions) ? new DrawingPlan(null, false) : null;
         string? lastLabel = null;
         var repeat = 0;
-        await foreach (var e in new AgentLoop(_ai, _search).RunAsync(system, history, workspace, write: true, drawing: null, MaxSteps, cancellationToken))
+        await foreach (var e in new AgentLoop(_ai, _search).RunAsync(system, history, workspace, write: true, drawing, MaxSteps, cancellationToken))
         {
             switch (e.Type)
             {

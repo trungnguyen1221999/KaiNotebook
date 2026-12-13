@@ -6,8 +6,11 @@ using KaiNoteBook.Application.Common.Models;
 
 namespace KaiNoteBook.Application.Ai;
 
-/// <summary>A request that must be answered with a drawing: which tool the first step is forced to call.</summary>
-public sealed record DrawingPlan(string ForcedTool, bool ForceExact);
+/// <summary>
+/// Drawing is on for this run. With a <paramref name="ForcedTool"/> the first step must call it (the user asked for a
+/// picture); without one the drawing tools are only offered, for the model to use when the task calls for it.
+/// </summary>
+public sealed record DrawingPlan(string? ForcedTool, bool ForceExact);
 
 /// <summary>
 /// The agent's turn-by-turn loop: asks the model, runs the tools it calls (page edits, drawings, searches), feeds the
@@ -29,8 +32,8 @@ public sealed class AgentLoop
 
     /// <summary>
     /// Runs up to <paramref name="maxSteps"/> model turns; each may call several tools. The last turn has tools switched
-    /// off, so a run always ends with an answer instead of stopping mid-way after a tool call. With a
-    /// <paramref name="drawing"/> plan the first turn must draw; without one the drawing tools are not offered.
+    /// off, so a run always ends with an answer instead of stopping mid-way after a tool call. Without a
+    /// <paramref name="drawing"/> plan the drawing tools are not offered.
     /// </summary>
     public async IAsyncEnumerable<AgentEvent> RunAsync(
         string system,
@@ -41,9 +44,10 @@ public sealed class AgentLoop
         int maxSteps,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var mustDraw = drawing is not null;
+        var mayDraw = drawing is not null;
+        var forced = drawing?.ForcedTool;
         var searchTools = _search.Definitions();
-        IReadOnlyList<AiToolDefinition> tools = [.. AgentTools.For(write, mustDraw), .. searchTools];
+        IReadOnlyList<AiToolDefinition> tools = [.. AgentTools.For(write, mayDraw), .. searchTools];
 
         for (var step = 0; step < maxSteps; step++)
         {
@@ -52,12 +56,12 @@ public sealed class AgentLoop
             {
                 // The last step may not call tools, so the run ends with an answer.
                 choice = step == maxSteps - 1 ? AiToolChoice.None
-                    : step == 0 && drawing is not null ? (write && !drawing.ForceExact ? AiToolChoice.Required : AiToolChoice.Function(drawing.ForcedTool))
+                    : step == 0 && forced is not null ? (write && !drawing!.ForceExact ? AiToolChoice.Required : AiToolChoice.Function(forced))
                     : AiToolChoice.Auto;
             }
 
             // Thinking can't be combined with a forced tool call.
-            var turn = new AiChatRequest(system, history, MaxTokens, tools.Count > 0 ? tools : null, choice, Think: !mustDraw);
+            var turn = new AiChatRequest(system, history, MaxTokens, tools.Count > 0 ? tools : null, choice, Think: forced is null);
 
             var text = new StringBuilder();
             IReadOnlyList<AiToolCall> calls = [];
@@ -89,7 +93,7 @@ public sealed class AgentLoop
             history.Add(AiChatMessage.Assistant(text.ToString(), calls));
             foreach (var call in calls)
             {
-                var outcome = await RunToolAsync(call, searchTools, write, mustDraw, workspace, cancellationToken);
+                var outcome = await RunToolAsync(call, searchTools, write, mayDraw, workspace, cancellationToken);
                 if (outcome.Op is not null) yield return AgentEvent.Change(outcome.Op);
                 history.Add(AiChatMessage.Tool(call.Id, (outcome.Ok ? outcome.Result! : new JsonObject { ["error"] = outcome.Error }).ToJsonString()));
             }
@@ -102,7 +106,7 @@ public sealed class AgentLoop
     }
 
     private Task<ToolOutcome> RunToolAsync(
-        AiToolCall call, IReadOnlyList<AiToolDefinition> searchTools, bool write, bool mustDraw, AgentWorkspace workspace, CancellationToken cancellationToken)
+        AiToolCall call, IReadOnlyList<AiToolDefinition> searchTools, bool write, bool mayDraw, AgentWorkspace workspace, CancellationToken cancellationToken)
     {
         if (SearchTools.Names.Contains(call.Name))
         {
@@ -111,7 +115,7 @@ public sealed class AgentLoop
                 : Task.FromResult(ToolOutcome.Failure("That search isn't available."));
         }
 
-        var allowed = (write || AgentTools.Drawing.Contains(call.Name)) && (mustDraw || !AgentTools.Drawing.Contains(call.Name));
+        var allowed = (write || AgentTools.Drawing.Contains(call.Name)) && (mayDraw || !AgentTools.Drawing.Contains(call.Name));
         return Task.FromResult(allowed ? workspace.Run(call.Name, call.ArgumentsJson) : ToolOutcome.Failure(NotAllowed(call.Name)));
     }
 
