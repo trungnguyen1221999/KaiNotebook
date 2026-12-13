@@ -1,4 +1,5 @@
 using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Scheduling.Entities;
 using KaiNoteBook.Domain.Users.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,6 +20,8 @@ public sealed class ApplicationDbContext : DbContext
     public DbSet<Notebook> Notebooks => Set<Notebook>();
     public DbSet<Page> Pages => Set<Page>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<ScheduledTask> ScheduledTasks => Set<ScheduledTask>();
+    public DbSet<TaskRun> TaskRuns => Set<TaskRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

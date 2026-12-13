@@ -4,7 +4,7 @@ import { History } from "lucide-react";
 
 import { RunList } from "@/components/scheduler/run-list";
 import { requireUser } from "@/lib/auth/session";
-import { failStaleRuns, listRuns } from "@/lib/scheduler/service";
+import { listRuns } from "@/lib/scheduler/service";
 import type { RunStatus } from "@/lib/scheduler/types";
 import { cn } from "@/lib/utils";
 
@@ -18,9 +18,8 @@ const FILTERS: { id: "all" | RunStatus; label: string }[] = [
 ];
 
 export default async function RunHistoryPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const [user, { status }] = await Promise.all([requireUser("/dashboard/history"), searchParams]);
-  await failStaleRuns(user.id);
-  const all = await listRuns(user.id, { limit: 100 });
+  const [, { status }] = await Promise.all([requireUser("/dashboard/history"), searchParams]);
+  const all = await listRuns({ limit: 100 });
   const filter = FILTERS.some((f) => f.id === status) ? (status as (typeof FILTERS)[number]["id"]) : "all";
   const runs = filter === "all" ? all : all.filter((r) => (filter === "running" ? r.status === "running" || r.status === "queued" : r.status === filter));
 

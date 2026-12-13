@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
+import { frequencyToCron } from "@/lib/scheduler/cron";
 import * as service from "@/lib/scheduler/service";
 import { scheduleDraftSchema, type RunSummary, type ScheduleDraft, type TaskSummary } from "@/lib/scheduler/types";
 
@@ -19,77 +20,58 @@ function parseDraft(draft: ScheduleDraft): Result<{ draft: ScheduleDraft }> {
   return { ok: true, draft: parsed.data };
 }
 
-export async function createScheduledTask(draft: ScheduleDraft): Promise<Result<{ task: TaskSummary }>> {
-  const user = await requireUser();
-  const parsed = parseDraft(draft);
-  if (!parsed.ok) return parsed;
+/** Runs a backend call, turning an unreachable backend into a message instead of an error page. */
+async function guarded<T extends { ok: boolean }>(what: string, fallback: string, call: () => Promise<T>): Promise<T | { ok: false; error: string }> {
   try {
-    const result = await service.createTask(user.id, parsed.draft);
-    refresh();
+    const result = await call();
+    if (result.ok) refresh();
     return result;
   } catch (err) {
-    console.error("createScheduledTask failed", err);
-    return { ok: false, error: "Could not save the schedule. Please try again." };
+    console.error(`${what} failed`, err);
+    return { ok: false, error: fallback };
   }
+}
+
+export async function createScheduledTask(draft: ScheduleDraft): Promise<Result<{ task: TaskSummary }>> {
+  await requireUser();
+  const parsed = parseDraft(draft);
+  if (!parsed.ok) return parsed;
+  return guarded("createScheduledTask", "Could not save the schedule. Please try again.", () =>
+    service.createTask(parsed.draft, frequencyToCron(parsed.draft.frequency)),
+  );
 }
 
 export async function updateScheduledTask(taskId: string, draft: ScheduleDraft): Promise<Result<{ task: TaskSummary }>> {
-  const user = await requireUser();
+  await requireUser();
   if (!id.safeParse(taskId).success) return { ok: false, error: "Task not found." };
   const parsed = parseDraft(draft);
   if (!parsed.ok) return parsed;
-  try {
-    const result = await service.updateTask(user.id, taskId, parsed.draft);
-    refresh();
-    return result;
-  } catch (err) {
-    console.error("updateScheduledTask failed", err);
-    return { ok: false, error: "Could not save the changes. Please try again." };
-  }
+  return guarded("updateScheduledTask", "Could not save the changes. Please try again.", () =>
+    service.updateTask(taskId, parsed.draft, frequencyToCron(parsed.draft.frequency)),
+  );
 }
 
 export async function setScheduledTaskEnabled(taskId: string, enabled: boolean): Promise<Result<{ task: TaskSummary }>> {
-  const user = await requireUser();
+  await requireUser();
   if (!id.safeParse(taskId).success) return { ok: false, error: "Task not found." };
-  try {
-    const result = await service.setTaskEnabled(user.id, taskId, enabled);
-    refresh();
-    return result;
-  } catch (err) {
-    console.error("setScheduledTaskEnabled failed", err);
-    return { ok: false, error: "Could not update the task. Please try again." };
-  }
+  return guarded("setScheduledTaskEnabled", "Could not update the task. Please try again.", () => service.setTaskEnabled(taskId, enabled));
 }
 
 export async function deleteScheduledTask(taskId: string): Promise<Result<object>> {
-  const user = await requireUser();
+  await requireUser();
   if (!id.safeParse(taskId).success) return { ok: false, error: "Task not found." };
-  try {
-    const result = await service.deleteTask(user.id, taskId);
-    refresh();
-    return result;
-  } catch (err) {
-    console.error("deleteScheduledTask failed", err);
-    return { ok: false, error: "Could not delete the task. Please try again." };
-  }
+  return guarded("deleteScheduledTask", "Could not delete the task. Please try again.", () => service.deleteTask(taskId));
 }
 
-export async function runScheduledTaskNow(taskId: string): Promise<Result<{ runId: string; task: TaskSummary }>> {
-  const user = await requireUser();
+export async function runScheduledTaskNow(taskId: string, countAsNextRun = false): Promise<Result<{ runId: string; task: TaskSummary }>> {
+  await requireUser();
   if (!id.safeParse(taskId).success) return { ok: false, error: "Task not found." };
-  try {
-    const result = await service.runTaskNow(user.id, taskId);
-    refresh();
-    return result;
-  } catch (err) {
-    console.error("runScheduledTaskNow failed", err);
-    return { ok: false, error: "Could not start the run. Please try again." };
-  }
+  return guarded("runScheduledTaskNow", "Could not start the run. Please try again.", () => service.runTaskNow(taskId, countAsNextRun));
 }
 
 /** Fresh state of one run, for following a run live. */
 export async function getTaskRun(runId: string): Promise<RunSummary | null> {
-  const user = await requireUser();
+  await requireUser();
   if (!id.safeParse(runId).success) return null;
-  return service.getRun(user.id, runId);
+  return service.getRun(runId);
 }

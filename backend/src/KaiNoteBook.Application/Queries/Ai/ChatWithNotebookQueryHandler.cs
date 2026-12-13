@@ -19,9 +19,6 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
     public const int MaxDocuments = 3;
     public const int MaxDocumentChars = 400_000;
 
-    // Room for a long answer plus the model's own thinking, which counts against it.
-    private const int MaxTokens = 16_000;
-
     /// <summary>
     /// Most model turns per run; each turn may call several tools. The last turn has tools switched off, so a run always
     /// ends with an answer instead of stopping mid-way after a tool call.
@@ -33,6 +30,7 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
     private readonly IRepository<Page> _pages;
     private readonly IAiClient _ai;
     private readonly SearchTools _search;
+    private readonly AgentLoop _loop;
     private readonly TimeProvider _clock;
 
     public ChatWithNotebookQueryHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IAiClient ai, SearchTools search, TimeProvider clock)
@@ -41,6 +39,7 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
         _pages = pages;
         _ai = ai;
         _search = search;
+        _loop = new AgentLoop(ai, search);
         _clock = clock;
     }
 
@@ -68,83 +67,11 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
         var mustDraw = DrawingIntent.Wants(ask);
         var forced = mustSketch ? AgentTools.DrawSketchnote : mustIllustrate ? AgentTools.DrawIllustration : AgentTools.DrawDiagram;
         var forceExact = mustSketch || mustIllustrate;
-        var searchTools = _search.Definitions();
-        IReadOnlyList<AiToolDefinition> tools = [.. AgentTools.For(write, mustDraw), .. searchTools];
-        var maxSteps = write ? MaxStepsWrite : MaxStepsChat;
+        DrawingPlan? drawing = DrawingIntent.Wants(ask) ? new DrawingPlan(forced, forceExact) : null;
 
-        for (var step = 0; step < maxSteps; step++)
-        {
-            AiToolChoice? choice = null;
-            if (tools.Count > 0)
-            {
-                // The last step may not call tools, so the run ends with an answer.
-                choice = step == maxSteps - 1 ? AiToolChoice.None
-                    : step == 0 && mustDraw ? (write && !forceExact ? AiToolChoice.Required : AiToolChoice.Function(forced))
-                    : AiToolChoice.Auto;
-            }
-
-            // Thinking can't be combined with a forced tool call.
-            var turn = new AiChatRequest(system, history, MaxTokens, tools.Count > 0 ? tools : null, choice, Think: !mustDraw);
-
-            var text = new StringBuilder();
-            IReadOnlyList<AiToolCall> calls = [];
-            await foreach (var item in _ai.StreamAsync(turn, cancellationToken))
-            {
-                if (item.IsFailure)
-                {
-                    yield return AgentEvent.Failed(item.Error!);
-                    yield break;
-                }
-
-                switch (item.Value)
-                {
-                    case AiStreamItem.Text t:
-                        text.Append(t.Value);
-                        yield return AgentEvent.TextChunk(t.Value);
-                        break;
-                    case AiStreamItem.ToolStarted started:
-                        yield return AgentEvent.ToolStep(started.Name, AgentTools.LabelOf(started.Name));
-                        break;
-                    case AiStreamItem.ToolCalls ready:
-                        calls = ready.Calls;
-                        break;
-                }
-            }
-
-            if (calls.Count == 0) break;
-
-            history.Add(AiChatMessage.Assistant(text.ToString(), calls));
-            foreach (var call in calls)
-            {
-                var outcome = await RunToolAsync(call, searchTools, write, mustDraw, workspace, cancellationToken);
-                if (outcome.Op is not null) yield return AgentEvent.Change(outcome.Op);
-                history.Add(AiChatMessage.Tool(call.Id, (outcome.Ok ? outcome.Result! : new JsonObject { ["error"] = outcome.Error }).ToJsonString()));
-            }
-
-            // Keep paragraphs from separate steps apart in the streamed text.
-            if (text.Length > 0 && text[^1] != '\n') yield return AgentEvent.TextChunk("\n\n");
-        }
-
-        yield return AgentEvent.Done();
+        await foreach (var e in _loop.RunAsync(system, history, workspace, write, drawing, write ? MaxStepsWrite : MaxStepsChat, cancellationToken))
+            yield return e;
     }
-
-    private Task<ToolOutcome> RunToolAsync(
-        AiToolCall call, IReadOnlyList<AiToolDefinition> searchTools, bool write, bool mustDraw, AgentWorkspace workspace, CancellationToken cancellationToken)
-    {
-        if (SearchTools.Names.Contains(call.Name))
-        {
-            return searchTools.Any(t => t.Name == call.Name)
-                ? _search.RunAsync(call.Name, call.ArgumentsJson, cancellationToken)
-                : Task.FromResult(ToolOutcome.Failure("That search isn't available."));
-        }
-
-        var allowed = (write || AgentTools.Drawing.Contains(call.Name)) && (mustDraw || !AgentTools.Drawing.Contains(call.Name));
-        return Task.FromResult(allowed ? workspace.Run(call.Name, call.ArgumentsJson) : ToolOutcome.Failure(NotAllowed(call.Name)));
-    }
-
-    private static string NotAllowed(string tool) => AgentTools.Drawing.Contains(tool)
-        ? "Drawing is only available when the user asks for a diagram or drawing. Answer in text."
-        : "Only the drawing and search tools are available in chat mode.";
 
     private async Task<Result<Prepared>> PrepareAsync(ChatWithNotebookQuery request, CancellationToken cancellationToken)
     {
@@ -161,16 +88,7 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
 
         var write = request.Mode == "write";
         var ask = request.Turns[^1].Content;
-        var context = new NotebookContext(
-            notebook.Title,
-            pages.ToList().IndexOf(current) + 1,
-            pages.Count,
-            current.Id,
-            current.Template,
-            PageDigest.Summarize(current.Elements),
-            PageDigest.ElementsJson([.. current.Elements]),
-            PageDigest.FreeAreas(current.Elements),
-            [.. pages.Select((p, i) => (Number: i + 1, p.Id, p)).Where(x => x.Id != current.Id).Select(x => (x.Number, x.Id, PageDigest.SummarizeBriefly(x.p.Elements)))]);
+        var context = NotebookContextFactory.Create(notebook, pages, current);
 
         var system = ChatPrompt.Build(context, request.Documents, write, ask, _clock.GetUtcNow(), _search.Definitions().Count > 0);
         var history = request.Turns

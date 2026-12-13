@@ -115,6 +115,13 @@ public static class AppSettings
         public const string ApiKey = "YouTube:ApiKey";
     }
 
+    /// <summary>Keys under the "Scheduler" section: the background service that runs scheduled tasks.</summary>
+    public static class Scheduler
+    {
+        /// <summary>Set to false to stop this instance from starting scheduled tasks (they still can be created and edited). Defaults to true.</summary>
+        public const string Enabled = "Scheduler:Enabled";
+    }
+
     /// <summary>Keys under the "Frontend" section.</summary>
     public static class Frontend
     {

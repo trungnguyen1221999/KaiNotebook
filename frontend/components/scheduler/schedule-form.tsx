@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState, useTransition } from "react";
-import { BookOpen, CalendarClock, Clock, Globe, NotebookPen, Sparkles, TriangleAlert } from "lucide-react";
+import { BookOpen, CalendarClock, Clock, Mail, NotebookPen, Sparkles, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -321,28 +321,22 @@ export function ScheduleForm({ initial, notebooks, submitLabel, onSubmit, onCanc
         )}
       </Section>
 
-      <Section icon={BookOpen} title="Options">
-        <label htmlFor={`${ids}-browser`} className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2">
-          <Globe className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
+      <Section icon={BookOpen} title="Page template">
+        <NativeSelect aria-label="Page template" className={field} value={draft.template} onChange={(e) => set("template", e.target.value)}>
+          {TEMPLATE_KEYS.map((t) => (
+            <NativeSelectOption key={t} value={t}>
+              {PAGE_TEMPLATES[t].emoji} {PAGE_TEMPLATES[t].name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <label htmlFor={`${ids}-email`} className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2">
+          <Mail className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-medium">Browse the web</span>
-            <span className="block text-[11px] text-muted-foreground">Use the cloud browser for live, up-to-date information</span>
+            <span className="block text-xs font-medium">Email me when it finishes</span>
+            <span className="block text-[11px] text-muted-foreground">A summary and a link to the notebook, or why it failed</span>
           </span>
-          <Switch id={`${ids}-browser`} checked={draft.useBrowser} onCheckedChange={(v) => set("useBrowser", v)} />
+          <Switch id={`${ids}-email`} checked={draft.notifyByEmail} onCheckedChange={(v) => set("notifyByEmail", v)} />
         </label>
-        <div className="grid grid-cols-2 gap-2">
-          <NativeSelect aria-label="Model" className={field} value={draft.model} onChange={(e) => set("model", e.target.value as ScheduleDraft["model"])}>
-            <NativeSelectOption value="smart">Smarter model</NativeSelectOption>
-            <NativeSelectOption value="fast">Faster model</NativeSelectOption>
-          </NativeSelect>
-          <NativeSelect aria-label="Page template" className={field} value={draft.template} onChange={(e) => set("template", e.target.value)}>
-            {TEMPLATE_KEYS.map((t) => (
-              <NativeSelectOption key={t} value={t}>
-                {PAGE_TEMPLATES[t].emoji} {PAGE_TEMPLATES[t].name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
       </Section>
 
       {(error || (touched && problem)) && (

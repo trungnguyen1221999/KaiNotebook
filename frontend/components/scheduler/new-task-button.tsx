@@ -19,8 +19,7 @@ function blankDraft(notebooks: NotebookOption[]): ScheduleDraft {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     destination: notebooks.length ? { kind: "existing", notebookId: notebooks[0].id } : { kind: "new", title: "" },
     template: "blank",
-    useBrowser: true,
-    model: "smart",
+    notifyByEmail: true,
   };
 }
 

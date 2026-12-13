@@ -10,4 +10,7 @@ namespace KaiNoteBook.Application.Common.Interfaces;
 public interface IEmailSender
 {
     Task SendNotebookInviteAsync(NotebookInviteEmail email, CancellationToken cancellationToken = default);
+
+    /// <summary>Tells a user a scheduled task finished, with a link to what it wrote.</summary>
+    Task SendTaskRunAsync(TaskRunEmail email, CancellationToken cancellationToken = default);
 }

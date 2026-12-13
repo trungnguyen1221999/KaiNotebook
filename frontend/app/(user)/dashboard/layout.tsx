@@ -20,7 +20,7 @@ import { dashboardCounts } from "@/lib/scheduler/service";
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser("/dashboard");
   const [counts, entitlements] = await Promise.all([
-    dashboardCounts(user.id).catch(() => ({ notebooks: 0, tasks: 0, running: 0 })),
+    dashboardCounts().catch(() => ({ notebooks: 0, tasks: 0, running: 0 })),
     getEntitlements(user.id),
   ]);
 

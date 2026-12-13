@@ -24,6 +24,8 @@ public class NotebookShareCreatedEventHandlerTests
             Sent.Add(email);
             return Task.CompletedTask;
         }
+
+        public Task SendTaskRunAsync(TaskRunEmail email, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class FakeUsers : IRepository<User>

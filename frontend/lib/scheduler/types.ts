@@ -39,8 +39,7 @@ export const scheduleDraftSchema = z
     timezone: z.string().refine(isValidTimezone, "Pick a valid timezone."),
     destination: destinationSchema,
     template: z.enum(TEMPLATE_KEYS as [string, ...string[]]),
-    useBrowser: z.boolean(),
-    model: z.enum(["fast", "smart"]),
+    notifyByEmail: z.boolean(),
   })
   .superRefine((d, ctx) => {
     const problem = cronProblem(frequencyToCron(d.frequency));
@@ -62,9 +61,8 @@ export type TaskSummary = {
   schedule: string;
   status: TaskStatus;
   destination: { kind: Destination["kind"]; notebookId: string | null; title: string | null; emoji: string | null };
-  useBrowser: boolean;
-  model: "fast" | "smart";
   template: string;
+  notifyByEmail: boolean;
   nextRunAt: string | null;
   lastRunAt: string | null;
   lastStatus: RunStatus | null;
@@ -129,8 +127,7 @@ export function taskToDraft(task: TaskSummary): ScheduleDraft {
           ? { kind: "existing", notebookId: task.destination.notebookId }
           : { kind: "new", title: task.name },
     template: task.template,
-    useBrowser: task.useBrowser,
-    model: task.model,
+    notifyByEmail: task.notifyByEmail,
   };
 }
 

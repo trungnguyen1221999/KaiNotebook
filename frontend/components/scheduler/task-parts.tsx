@@ -134,12 +134,10 @@ export function TaskMeta({ task, className }: { task: TaskSummary; className?: s
         <NotebookPen className="size-3.5 shrink-0" />
         <span className="truncate">{dest}</span>
       </li>
-      {task.useBrowser && (
-        <li className="flex items-center gap-1.5">
-          <Globe className="size-3.5" />
-          Web
-        </li>
-      )}
+      <li className="flex items-center gap-1.5">
+        <Globe className="size-3.5" />
+        Web
+      </li>
     </ul>
   );
 }
@@ -177,9 +175,9 @@ export function useTaskActions(task: TaskSummary, { onChange }: ActionHandlers =
       router.refresh();
     });
 
-  const runNow = () =>
+  const runNow = (countAsNextRun = false) =>
     startTransition(async () => {
-      const result = await runScheduledTaskNow(task.id);
+      const result = await runScheduledTaskNow(task.id, countAsNextRun);
       if (!result.ok) return void toast.add({ title: "Couldn't start the run", description: result.error, type: "error" });
       onChange?.(result.task, "started");
       toast.add({ title: `Running “${task.name}”`, description: "Results appear in Run history in a few minutes." });
@@ -189,6 +187,46 @@ export function useTaskActions(task: TaskSummary, { onChange }: ActionHandlers =
   return { pending, toggle, runNow };
 }
 
+/** Asks whether a manual run is just a trial or replaces the next scheduled one. */
+function RunNowDialog({ task, open, onOpenChange, onRun }: { task: TaskSummary; open: boolean; onOpenChange: (open: boolean) => void; onRun: (countAsNextRun: boolean) => void }) {
+  const next = task.nextRunAt ? formatInZone(new Date(task.nextRunAt), task.timezone, { timeZoneName: "short" }) : null;
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className="rounded-2xl">
+        <AlertDialogHeader>
+          <AlertDialogMedia className="bg-brand-accent/10 text-brand-accent">
+            <Zap />
+          </AlertDialogMedia>
+          <AlertDialogTitle>Run “{task.name}” now?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {next ? `It's scheduled to run next on ${next}. ` : ""}Is this just a trial, or should it replace that run?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="sm:flex-wrap">
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <Button
+            variant="outline"
+            onClick={() => {
+              onOpenChange(false);
+              onRun(false);
+            }}
+          >
+            Just a trial
+          </Button>
+          <Button
+            onClick={() => {
+              onOpenChange(false);
+              onRun(true);
+            }}
+          >
+            Replace the next run
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function TaskActions({
   task,
   notebooks,
@@ -196,13 +234,15 @@ export function TaskActions({
   showRunNow = true,
 }: ActionHandlers & { task: TaskSummary; notebooks: NotebookOption[]; showRunNow?: boolean }) {
   const { pending, toggle, runNow } = useTaskActions(task, { onChange });
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | "run" | null>(null);
   const active = task.status === "active";
+  // A paused task has no next run to replace, so there is nothing to ask.
+  const startRun = () => (active && task.nextRunAt ? setDialog("run") : runNow());
 
   return (
     <div className="flex items-center gap-1">
       {showRunNow && (
-        <Button size="sm" variant="outline" onClick={runNow} disabled={pending}>
+        <Button size="sm" variant="outline" onClick={startRun} disabled={pending}>
           {pending ? <Spinner className="size-3.5" /> : <Zap data-icon="inline-start" />}
           Run now
         </Button>
@@ -224,7 +264,7 @@ export function TaskActions({
             Edit task
           </DropdownMenuItem>
           {!showRunNow && (
-            <DropdownMenuItem className="py-1.5" onClick={runNow}>
+            <DropdownMenuItem className="py-1.5" onClick={startRun}>
               <Zap />
               Run now
             </DropdownMenuItem>
@@ -237,6 +277,7 @@ export function TaskActions({
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <RunNowDialog task={task} open={dialog === "run"} onOpenChange={(o) => setDialog(o ? "run" : null)} onRun={runNow} />
       <EditTaskDialog task={task} notebooks={notebooks} open={dialog === "edit"} onOpenChange={(o) => setDialog(o ? "edit" : null)} onChange={onChange} />
       <DeleteTaskDialog task={task} open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)} onChange={onChange} />
     </div>

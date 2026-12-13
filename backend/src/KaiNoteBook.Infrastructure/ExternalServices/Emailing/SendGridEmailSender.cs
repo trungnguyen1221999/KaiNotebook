@@ -44,6 +44,22 @@ public sealed partial class SendGridEmailSender : IEmailSender
         // Attached inline (not linked) so the logo shows even though the frontend isn't publicly reachable in development.
         message.AddAttachment("logo.png", LogoBase64.Value, "image/png", "inline", NotebookInviteEmailTemplate.LogoContentId);
 
+        await SendAsync(message, cancellationToken);
+    }
+
+    public async Task SendTaskRunAsync(TaskRunEmail email, CancellationToken cancellationToken = default)
+    {
+        var notebookUrl = email.NotebookId is { } notebookId ? $"{_options.FrontendOrigin}/notebooks/{notebookId}" : null;
+        var (subject, html, text) = TaskRunEmailTemplate.Render(email, notebookUrl, $"{_options.FrontendOrigin}/dashboard/tasks/{email.TaskId}");
+
+        var message = MailHelper.CreateSingleEmail(new EmailAddress(_options.FromEmail, _options.FromName), new EmailAddress(email.To.Value), subject, text, html);
+        message.AddAttachment("logo.png", LogoBase64.Value, "image/png", "inline", NotebookInviteEmailTemplate.LogoContentId);
+
+        await SendAsync(message, cancellationToken);
+    }
+
+    private async Task SendAsync(SendGridMessage message, CancellationToken cancellationToken)
+    {
         var response = await _client.SendEmailAsync(message, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {

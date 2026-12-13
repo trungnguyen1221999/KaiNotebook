@@ -573,6 +573,16 @@ export function NotebookWorkspace({
     [loadPreview],
   );
 
+  // Link cards the backend wrote (a scheduled task) come without a preview: fetch them once, when the notebook opens.
+  useEffect(() => {
+    if (readOnly) return;
+    for (const el of state.current.doc.elements) {
+      if (el.type === "link" && !el.data.preview && !el.data.status) void loadPreview(el.id, el.data.url);
+    }
+    // Only on open: a link whose preview failed shows its retry button instead of being fetched again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /** Applies agent changes as one undo step and previews them for Keep/Discard. */
   const applyRun = useCallback(
     (ops: AgentOp[], messageId: string | null) => {

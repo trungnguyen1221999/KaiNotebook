@@ -26,4 +26,14 @@ public sealed class NoOpEmailSender : IEmailSender
             email.To);
         return Task.CompletedTask;
     }
+
+    public Task SendTaskRunAsync(TaskRunEmail email, CancellationToken cancellationToken = default)
+    {
+        _logger.LogWarning(
+            "IEmailSender is not configured yet — would have emailed {Email} that task {TaskId} {Outcome}",
+            email.To,
+            email.TaskId,
+            email.Succeeded ? "finished" : "failed");
+        return Task.CompletedTask;
+    }
 }

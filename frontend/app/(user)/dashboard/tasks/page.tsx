@@ -3,11 +3,10 @@ import { CalendarClock, Newspaper, Sparkles, TrendingUp, Youtube } from "lucide-
 
 import { AskAgentButton } from "@/components/dashboard/dashboard-agent";
 import { NewTaskButton } from "@/components/scheduler/new-task-button";
-import { SetupNotice } from "@/components/scheduler/setup-notice";
 import { AutoRefresh, TaskCard } from "@/components/scheduler/task-parts";
 import { BrandIcon } from "@/components/ui/brand-icon";
 import { requireUser } from "@/lib/auth/session";
-import { failStaleRuns, listTasks, notebookOptions, schedulingProblemFor } from "@/lib/scheduler/service";
+import { listTasks, notebookOptions } from "@/lib/scheduler/service";
 
 export const metadata: Metadata = { title: "Scheduled tasks · Kai NoteBook" };
 
@@ -30,10 +29,8 @@ const IDEAS = [
 ];
 
 export default async function ScheduledTasksPage() {
-  const user = await requireUser("/dashboard/tasks");
-  await failStaleRuns(user.id);
-  const [tasks, notebooks] = await Promise.all([listTasks(user.id), notebookOptions(user.id)]);
-  const problem = await schedulingProblemFor(user.id);
+  await requireUser("/dashboard/tasks");
+  const [tasks, notebooks] = await Promise.all([listTasks(), notebookOptions()]);
   const running = tasks.some((t) => t.lastStatus === "running" || t.lastStatus === "queued");
 
   return (
@@ -57,12 +54,6 @@ export default async function ScheduledTasksPage() {
           <NewTaskButton notebooks={notebooks} size="lg" className="rounded-xl px-3" />
         </div>
       </section>
-
-      {problem && (
-        <div className="mt-6">
-          <SetupNotice problem={problem} />
-        </div>
-      )}
 
       {tasks.length === 0 ? (
         <section className="relative mt-8 overflow-hidden rounded-3xl border border-dashed bg-muted/30 px-6 py-14 text-center sm:py-16">

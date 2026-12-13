@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Common.Specifications;
 using KaiNoteBook.Domain.Common;
 
@@ -9,6 +10,8 @@ internal sealed class FakeRepository<T> : IRepository<T> where T : Entity
 {
     private readonly List<T> _items;
     public FakeRepository(params T[] items) => _items = [.. items];
+
+    public IReadOnlyList<T> Items => _items;
 
     public Task<T?> FindByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(_items.FirstOrDefault(i => i.Id == id));
@@ -95,6 +98,21 @@ internal sealed class FakeSearch : IWebSearchService, IVideoSearchService
     {
         Queries.Add(query);
         return Task.FromResult(Result);
+    }
+}
+
+internal sealed class RecordingEmailSender : IEmailSender
+{
+    public List<TaskRunEmail> TaskRuns { get; } = [];
+    public bool Fail { get; init; }
+
+    public Task SendNotebookInviteAsync(NotebookInviteEmail email, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task SendTaskRunAsync(TaskRunEmail email, CancellationToken cancellationToken = default)
+    {
+        if (Fail) throw new InvalidOperationException("provider down");
+        TaskRuns.Add(email);
+        return Task.CompletedTask;
     }
 }
 

@@ -75,6 +75,15 @@ public static partial class ChatPrompt
         - If a search fails, say so plainly and answer from general knowledge, labelling it as such.
         """;
 
+    private const string ScheduledRules = """
+        You are running as a scheduled task with nobody watching, so never ask questions or wait for an answer: use your best judgement and finish the task.
+        - The user's message holds the task's instructions. Do exactly what they say, once.
+        - Use the search tools to get current, accurate information instead of answering from memory, then write what you found.
+        - Put the sources on the page as link elements (type link, with the url from a search), one for each source worth opening; never invent a url.
+        - Make one page: a large title (the subject and today's date), then short sections of text, lists and tables. Do not draw.
+        - Finish with a two-sentence summary of what you wrote.
+        """;
+
     private const string DrawingPolicy = """
         Drawing policy: only draw (draw_diagram, draw_sketchnote, draw_illustration) when the user explicitly asks for a diagram, drawing, sketch, mind map, flowchart, illustration, sketchnote or visual notes. Everything else (questions, explanations, notes, summaries, plans, study guides) is answered in text. When the drawing tools are not offered, the user did not ask for a drawing: never describe or simulate one.
         """;
@@ -91,7 +100,7 @@ public static partial class ChatPrompt
         """;
 
     /// <summary>The system prompt: the rules and documents first (stable between turns), then what changes every request.</summary>
-    public static string Build(NotebookContext notebook, IReadOnlyList<AttachedDocument> documents, bool write, string request, DateTimeOffset now, bool search = false)
+    public static string Build(NotebookContext notebook, IReadOnlyList<AttachedDocument> documents, bool write, string request, DateTimeOffset now, bool search = false, bool scheduled = false)
     {
         var docs = DocumentsSection(documents);
         var skills = AiSkills.SectionsFor(write, request);
@@ -106,12 +115,13 @@ public static partial class ChatPrompt
             {Conversation}
             {(docs.Length > 0 ? $"\n{DocumentRules}\n" : "")}
             {(write ? WriteRules : ChatRules)}
+            {(scheduled ? $"\n{ScheduledRules}\n" : "")}
             {DrawingPolicy}
             {(search ? $"\n{SearchRules}\n" : "")}            {(docs.Length > 0 ? $"\nAttached documents:\n{docs}\n" : "")}
             Today is {now.UtcDateTime.ToString("ddd, dd MMM yyyy", CultureInfo.InvariantCulture)}.
 
             {TemplateSection(write, notebook.Template)}
-            {(DrawingIntent.Wants(request) ? $"\n{DiagramRules}\n" : "")}
+            {(!scheduled && DrawingIntent.Wants(request) ? $"\n{DiagramRules}\n" : "")}
             {(skills.Length > 0 ? $"\nSkills for this request. Follow every instruction in them: plan with them before your first tool call and check your work against their quality gates. Where a skill and this notebook's tool rules differ, the tool rules decide how to carry it out:\n{skills}\n" : "")}
             <notebook title="{notebook.Title.Replace('"', '\'')}">
             Current page: {notebook.PageNumber} of {notebook.PageCount} (id {notebook.PageId}, template {TemplateGuides.KeyOf(notebook.Template)}).

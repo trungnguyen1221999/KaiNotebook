@@ -8,15 +8,15 @@ import { SetupNotice } from "@/components/scheduler/setup-notice";
 import { NextRun, RelativeTime, TaskActions, TaskStatusBadge } from "@/components/scheduler/task-parts";
 import { requireUser } from "@/lib/auth/session";
 import { formatInZone } from "@/lib/scheduler/cron";
-import { failStaleRuns, getTask, listRuns, notebookOptions } from "@/lib/scheduler/service";
+import { getTask, listRuns, notebookOptions } from "@/lib/scheduler/service";
 import { PAGE_TEMPLATES, isTemplate } from "@/lib/notebooks/templates";
 
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const user = await requireUser(`/dashboard/tasks/${id}`);
-  const task = await getTask(user.id, id);
+  await requireUser(`/dashboard/tasks/${id}`);
+  const task = await getTask(id);
   return { title: task ? `${task.name} · Scheduled tasks` : "Task not found" };
 }
 
@@ -31,11 +31,10 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 
 export default async function ScheduledTaskPage({ params }: Props) {
   const { id } = await params;
-  const user = await requireUser(`/dashboard/tasks/${id}`);
-  await failStaleRuns(user.id);
-  const task = await getTask(user.id, id);
+  await requireUser(`/dashboard/tasks/${id}`);
+  const task = await getTask(id);
   if (!task) notFound();
-  const [runs, notebooks] = await Promise.all([listRuns(user.id, { taskId: id, limit: 50 }), notebookOptions(user.id)]);
+  const [runs, notebooks] = await Promise.all([listRuns({ taskId: id, limit: 50 }), notebookOptions()]);
 
   const finished = runs.filter((r) => r.status === "succeeded" || r.status === "failed");
   const succeeded = finished.filter((r) => r.status === "succeeded").length;
@@ -90,9 +89,9 @@ export default async function ScheduledTaskPage({ params }: Props) {
             )}
           </Detail>
           <Detail label="Agent">
-            {task.model === "smart" ? "Smarter model" : "Faster model"}
+            Searches the web and YouTube
             <span className="block text-xs font-normal text-muted-foreground">
-              {task.useBrowser ? "Browses the web" : "No web browsing"} · {isTemplate(task.template) ? PAGE_TEMPLATES[task.template].name : "Blank"} pages
+              {isTemplate(task.template) ? PAGE_TEMPLATES[task.template].name : "Blank"} pages
             </span>
           </Detail>
           <Detail label="Runs">

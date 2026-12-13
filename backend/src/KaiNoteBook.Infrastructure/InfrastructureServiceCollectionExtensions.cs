@@ -2,6 +2,7 @@ using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Infrastructure.ExternalServices.Ai;
 using KaiNoteBook.Infrastructure.ExternalServices.Emailing;
 using KaiNoteBook.Infrastructure.ExternalServices.Search;
+using KaiNoteBook.Infrastructure.Scheduling;
 using KaiNoteBook.Infrastructure.ExternalServices.Speech;
 using KaiNoteBook.Infrastructure.ExternalServices.Storage;
 using System.Net.Http.Headers;
@@ -32,6 +33,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSpeechToText(configuration);
         services.AddAi(configuration);
         services.AddSearch(configuration);
+        if (configuration.GetValue(AppSettings.Scheduler.Enabled, true)) services.AddHostedService<ScheduledTaskService>();
         services.AddSingleton<IAdminEmailPolicy, ConfiguredAdminEmailPolicy>();
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();

@@ -16,7 +16,7 @@ import { insertNotebook } from "@/lib/notebooks/persist";
 import { PAGE_TEMPLATES, TEMPLATE_KEYS, isTemplate, type PageTemplate } from "@/lib/notebooks/templates";
 import { WEEKDAY_NAMES, describeFrequency, formatInZone, isValidTimezone, parseTime, formatTime, type Frequency } from "@/lib/scheduler/cron";
 import * as service from "@/lib/scheduler/service";
-import { scheduleDraftSchema, type NotebookOption, type ScheduleDraft, type TaskSummary } from "@/lib/scheduler/types";
+import { scheduleDraftSchema, taskToDraft, type NotebookOption, type ScheduleDraft, type TaskSummary } from "@/lib/scheduler/types";
 
 /**
  * The dashboard assistant: creates notebooks, sets up scheduled agent tasks
@@ -56,8 +56,6 @@ const proposeInput = z.object({
     .optional()
     .describe("Where results go. Default: a new notebook named after the task."),
   template: z.enum(TEMPLATE_KEYS as [string, ...string[]]).optional().describe("Page template for pages the task writes. Default blank."),
-  use_browser: z.boolean().optional().describe("Let the agent browse the web for current information. Default true."),
-  model: z.enum(["fast", "smart"]).optional().describe("smart (default) for research and writing; fast for simple tasks."),
   note: z.string().optional().describe("One short line shown above the form, e.g. the assumptions you made."),
 });
 
@@ -156,14 +154,14 @@ export type DashboardAgentInput = {
 export async function runDashboardAgent(input: DashboardAgentInput) {
   const { userId, send } = input;
   const timezone = isValidTimezone(input.timezone) ? input.timezone : "UTC";
-  const [notebooks, tasks] = await Promise.all([service.notebookOptions(userId), service.listTasks(userId)]);
+  const [notebooks, tasks] = await Promise.all([service.notebookOptions(), service.listTasks()]);
   const notebookIds = new Set(notebooks.map((n) => n.id));
   const uiId = () => crypto.randomUUID();
 
   const browsing = await browserEnabled(userId);
   const tools = [...DASHBOARD_TOOLS, ...(browsing ? BROWSER_TOOLS : [])];
   const limits = { maxSteps: MAX_STEPS };
-  const schedulingNote = await service.schedulingProblemFor(userId);
+  const schedulingNote: string | null = null;
 
   const stable = `You are the AI agent on the dashboard of a digital notebook app${input.userName ? `, helping ${input.userName.split(/\s+/)[0]}` : ""}. Notebooks hold pages the AI agent can write on: text, lists, tables, links, sticky notes and hand-drawn diagrams and sketchnotes.
 You can create notebooks, and you set up scheduled tasks: recurring jobs where an AI agent runs unattended at set times — with every notebook ability plus a cloud browser for live web research — and writes its results into a notebook. You can also browse the web yourself to answer questions.
@@ -233,8 +231,7 @@ ${tasks.length ? tasks.map((t) => `- ${JSON.stringify(compactTask(t))}`).join("\
           timezone: a.timezone && isValidTimezone(a.timezone) ? a.timezone : timezone,
           destination,
           template: a.template && isTemplate(a.template) ? a.template : "blank",
-          useBrowser: a.use_browser ?? true,
-          model: a.model ?? "smart",
+          notifyByEmail: existing ? taskToDraft(existing).notifyByEmail : true,
         };
         const check = scheduleDraftSchema.safeParse(draft);
         send({
@@ -292,22 +289,22 @@ ${tasks.length ? tasks.map((t) => `- ${JSON.stringify(compactTask(t))}`).join("\
         }
         const result =
           p.data.action === "run_now"
-            ? await service.runTaskNow(userId, task.id)
-            : await service.setTaskEnabled(userId, task.id, p.data.action === "resume");
+            ? await service.runTaskNow(task.id)
+            : await service.setTaskEnabled(task.id, p.data.action === "resume");
         if (!result.ok) return { error: result.error };
         const action = p.data.action === "run_now" ? "started" : p.data.action === "pause" ? "paused" : "resumed";
         send({ t: "ui", ui: { kind: "task", id: uiId(), task: result.task, action } });
         return { ok: true, action, task: compactTask(result.task), ...(action === "started" ? { note: "The run takes a few minutes; results appear in Run history and in the notebook." } : {}) };
       }
       case "show_scheduled_tasks": {
-        const fresh = await service.listTasks(userId);
+        const fresh = await service.listTasks();
         send({ t: "ui", ui: { kind: "tasks", id: uiId(), tasks: fresh } });
         return { shown: fresh.length, tasks: fresh.map(compactTask) };
       }
       case "show_run_history": {
         const p = parse(historyInput, raw);
         if (!p.ok) return { error: p.error };
-        const runs = await service.listRuns(userId, { taskId: p.data.task_id, limit: p.data.limit ?? 5 });
+        const runs = await service.listRuns({ taskId: p.data.task_id, limit: p.data.limit ?? 5 });
         send({ t: "ui", ui: { kind: "runs", id: uiId(), runs } });
         return {
           shown: runs.length,
