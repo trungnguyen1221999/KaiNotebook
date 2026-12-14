@@ -37,12 +37,12 @@ The JWT claims: `sub` (user id), `role`, `account_type` (`Google` or `Guest`), `
 
 ## Users
 
-The signed-in user's own account.
+The signed-in user's own account. One anonymous route sits next to it: `GET /api/plans` returns `{ free: { notebooks, aiUsesPerMonth, tasks }, paid: { ... }, paidPriceUsd }`, the numbers from `appsettings.json` ([configuration.md](configuration.md#plans)), so the public pages can show them.
 
 | Method and path | Body | Returns |
 | --- | --- | --- |
 | `GET /api/users/me` | | `{ id, accountType, name, email, avatarUrl, createdAt, notifyOnShare, notifyOnTaskRun }` |
-| `GET /api/users/me/entitlements` | | `{ plan, complimentary, canUseAi, ai: { used, limit, resetsAt }, notebooks: { used, limit }, tasks: { used, limit } }`. `plan` is `Free` or `Paid`; a `limit` of `null` is unlimited |
+| `GET /api/users/me/entitlements` | | `{ plan, complimentary, canUseAi, ai: { used, limit, resetsAt }, notebooks: { used, limit }, tasks: { used, limit }, plans }`. `plan` is `Free` or `Paid`; a `limit` of `null` is unlimited; `plans` is the same as `GET /api/plans` |
 | `PATCH /api/users/me/notifications` | `{ notifyOnShare?, notifyOnTaskRun? }` (a field left out is unchanged) | The updated account |
 | `DELETE /api/users/me` | | `204`. Permanently deletes the account and everything in it |
 
@@ -128,7 +128,7 @@ A problem found **before** the first event (no access, invalid input, a plan lim
 | `GET /api/tasks/runs?taskId=&limit=50` | | The caller's runs, newest first |
 | `GET /api/tasks/runs/{runId}` | | One run |
 
-**Task draft:** `{ name, instructions, cron, timeZone, destination: { kind, notebookId?, title? }, template, notifyByEmail = true }`. `kind` is `Existing` (needs `notebookId`), `New` (needs `title`) or `PerRun` (needs `title`, the name each run's notebook starts with). `cron` is five fields, runs at least 15 minutes apart. `timeZone` is an IANA id such as `Europe/Helsinki`.
+**Task draft:** `{ name, instructions, cron, timeZone, destination: { kind, notebookId?, title? }, template, notifyByEmail = true }`. `kind` is `Existing` (needs `notebookId`), `New` (needs `title`) or `PerRun` (needs `title`, the name each run's notebook starts with). `cron` is five fields, runs at least `Scheduler:MinIntervalMinutes` (default 15) apart. `timeZone` is an IANA id such as `Europe/Helsinki`.
 
 **Task:** the draft's fields plus `id`, `status` (`active` or `paused`), `destination` with an `emoji`, `nextRunAt`, `lastRunAt`, `lastStatus`, `lastError`, `createdAt`.
 
@@ -147,7 +147,7 @@ A problem found **before** the first event (no access, invalid input, a plan lim
 | `404` | Not found, or no access |
 | `409` | The task is already running |
 | `413` | Upload or audio too large |
-| `429` | A provider is busy |
+| `429` | Too many requests (a rate limit, with a `Retry-After` header in seconds and a message), or a provider is busy |
 | `502` | The AI provider failed |
 | `503` | AI, voice or storage is not configured |
 

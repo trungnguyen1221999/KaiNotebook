@@ -90,7 +90,7 @@ public class ExplainSelectionTests
 
         var usage = new FakeAiUsageStore();
         var handler = Handler(ai, usage);
-        for (var i = 0; i < Application.Billing.PlanCatalog.Free.AiUses; i++) Assert.True((await handler.Handle(Query(), CancellationToken.None)).IsSuccess);
+        for (var i = 0; i < new Application.Billing.PlanOptions().Free.AiUsesPerMonth!.Value; i++) Assert.True((await handler.Handle(Query(), CancellationToken.None)).IsSuccess);
         var over = await handler.Handle(Query(), CancellationToken.None);
 
         Assert.Equal(BillingApplicationErrors.GoogleRequired, asGuest.Error);

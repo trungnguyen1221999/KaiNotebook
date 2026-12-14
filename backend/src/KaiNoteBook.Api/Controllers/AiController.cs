@@ -1,5 +1,6 @@
 using System.Text.Json;
 using KaiNoteBook.Api.Authentication;
+using KaiNoteBook.Api.RateLimiting;
 using KaiNoteBook.Application.Ai;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Models;
@@ -7,6 +8,7 @@ using KaiNoteBook.Application.Queries.Ai;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace KaiNoteBook.Api.Controllers;
 
@@ -38,6 +40,7 @@ public sealed class AiController : ControllerBase
     /// what can't be read as text (handwriting, drawings), and the text of any selected files.
     /// </summary>
     [HttpPost("explain")]
+    [EnableRateLimiting(RateLimitPolicies.Ai)]
     [RequestSizeLimit(12 * 1024 * 1024)]
     public async Task<ActionResult<ExplainDto>> Explain([FromBody] ExplainRequest request, CancellationToken cancellationToken)
     {
@@ -58,6 +61,7 @@ public sealed class AiController : ControllerBase
     /// read from the notebook. A problem found before any text is written is an ordinary error status instead.
     /// </summary>
     [HttpPost("chat")]
+    [EnableRateLimiting(RateLimitPolicies.Ai)]
     [RequestSizeLimit(16 * 1024 * 1024)]
     public async Task Chat([FromBody] ChatRequest request, CancellationToken cancellationToken)
     {

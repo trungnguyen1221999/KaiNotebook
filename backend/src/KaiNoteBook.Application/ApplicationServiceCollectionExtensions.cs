@@ -15,6 +15,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<Scheduling.TaskDtoFactory>();
         services.AddScoped<Scheduling.ScheduledTaskRunner>();
         services.AddScoped<Billing.EntitlementService>();
+        services.AddSingleton<Billing.PlanCatalog>();
         return services;
     }
 }

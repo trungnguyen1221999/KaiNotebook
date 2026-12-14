@@ -5,6 +5,8 @@ import { ArrowRight, LayoutTemplate, MessageSquareText, Share2, Sparkles } from 
 import { Logo } from "@/components/auth/logo";
 import { PricingFaq } from "@/components/billing/pricing-plans";
 import { getCurrentUser } from "@/lib/auth/session";
+import { describePlan } from "@/lib/billing/plans";
+import { getPlans } from "@/lib/billing/service";
 import { FeatureGrid } from "@/components/landing/feature-grid";
 import { HeroMockup } from "@/components/landing/hero-mockup";
 import { LandingNav } from "@/components/landing/landing-nav";
@@ -51,6 +53,7 @@ const STEPS = [
 
 export default async function Home() {
   const user = await getCurrentUser();
+  const plans = await getPlans();
   const signedIn = user !== null;
   // Signed-out visitors go through the sign-in page, which also offers "Continue as guest".
   const primary = signedIn ? { href: "/dashboard", label: "Open notebooks" } : { href: "/sign-in", label: "Start writing — it’s free" };
@@ -183,14 +186,18 @@ export default async function Home() {
           <SectionHeading
             eyebrow="Pricing"
             title="Plans simple enough to explain in one breath"
-            body="Start free, forever. Go Pro when you want unlimited notebooks and AI, and up to 50 scheduled tasks."
+            body={plans ? `Start free, forever. Go Pro for ${describePlan(plans.paid).replace(/^U/, "u")}` : "Start free, forever. Go Pro when you need more."}
           />
-          <div className="mt-14">
-            <LandingPricing signedIn={signedIn} />
-          </div>
-          <div id="faq" className="scroll-mt-20">
-            <PricingFaq />
-          </div>
+          {plans && (
+            <>
+              <div className="mt-14">
+                <LandingPricing signedIn={signedIn} plans={plans} />
+              </div>
+              <div id="faq" className="scroll-mt-20">
+                <PricingFaq plans={plans} />
+              </div>
+            </>
+          )}
         </section>
 
         {/* Final CTA */}
@@ -208,7 +215,7 @@ export default async function Home() {
                 </span>
               </h2>
               <p className="mx-auto mt-4 max-w-xl text-pretty text-muted-foreground sm:text-lg">
-                Five notebooks, 20 AI uses a month and two scheduled tasks are on the house. No card, no catch.
+                {plans ? `${describePlan(plans.free).replace(/\.$/, "")} are on the house. No card, no catch.` : "Free to start. No card, no catch."}
               </p>
               <Button
                 nativeButton={false}

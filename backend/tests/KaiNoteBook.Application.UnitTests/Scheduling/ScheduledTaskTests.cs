@@ -47,10 +47,10 @@ public class ScheduledTaskTests
         tasks ??= new FakeRepository<ScheduledTask>(task);
         return new(tasks, new FakeRepository<TaskRun>(run), notebooks, pages, new FakeRepository<User>(owner ?? Owner), email ?? new RecordingEmailSender(), ai,
             new SearchTools(new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = false }), uow ?? new FakeUnitOfWork(),
-            TimeProvider.System, TestEntitlements.For(owner ?? Owner, notebooks, tasks), NullLogger<ScheduledTaskRunner>.Instance);
+            TimeProvider.System, TestEntitlements.For(owner ?? Owner, notebooks, tasks), new SchedulerOptions(), NullLogger<ScheduledTaskRunner>.Instance);
     }
 
-    private static TaskDtoFactory Dtos(FakeRepository<Notebook>? notebooks = null) => new(notebooks ?? new FakeRepository<Notebook>(), TimeProvider.System);
+    private static TaskDtoFactory Dtos(FakeRepository<Notebook>? notebooks = null) => new(notebooks ?? new FakeRepository<Notebook>(), TimeProvider.System, new SchedulerOptions());
 
     [Fact]
     public async Task A_run_writes_the_agents_elements_on_the_empty_last_page_and_records_the_outcome()
@@ -244,7 +244,7 @@ public class ScheduledTaskTests
         var tasks = new FakeRepository<ScheduledTask>();
         var notebooks = new FakeRepository<Notebook>(notebook, someoneElses);
         var uow = new FakeUnitOfWork();
-        var handler = new CreateScheduledTaskCommandHandler(tasks, notebooks, new FakeRepository<Page>(), uow, Dtos(notebooks), TimeProvider.System, TestEntitlements.For(Owner, notebooks, tasks));
+        var handler = new CreateScheduledTaskCommandHandler(tasks, notebooks, new FakeRepository<Page>(), uow, Dtos(notebooks), TimeProvider.System, TestEntitlements.For(Owner, notebooks, tasks), new SchedulerOptions());
 
         var created = await handler.Handle(new(OwnerId, Draft(notebook.Id)), CancellationToken.None);
         var tooOften = await handler.Handle(new(OwnerId, Draft(notebook.Id, "*/5 * * * *")), CancellationToken.None);
@@ -255,7 +255,7 @@ public class ScheduledTaskTests
         Assert.Equal("active", created.Value.Status);
         Assert.Equal("News", created.Value.Destination.Title);
         Assert.NotNull(created.Value.NextRunAt);
-        Assert.Equal(CronSchedule.TooOften, tooOften.Error);
+        Assert.Equal(CronSchedule.TooOften(15), tooOften.Error);
         Assert.Equal(SchedulingApplicationErrors.NotebookGone, notOwned.Error);
         Assert.False(tooShort.IsSuccess);
         Assert.Single(tasks.Items);
@@ -284,9 +284,9 @@ public class ScheduledTaskTests
     {
         var (task, _, _, _) = Scheduled();
         var tasks = new FakeRepository<ScheduledTask>(task);
-        var handler = new RunScheduledTaskNowCommandHandler(tasks, new FakeRepository<TaskRun>(), new FakeAiClient(), new FakeUnitOfWork(), Dtos(), TimeProvider.System);
+        var handler = new RunScheduledTaskNowCommandHandler(tasks, new FakeRepository<TaskRun>(), new FakeAiClient(), new FakeUnitOfWork(), Dtos(), TimeProvider.System, new SchedulerOptions());
         var unconfigured = new RunScheduledTaskNowCommandHandler(
-            tasks, new FakeRepository<TaskRun>(), new FakeAiClient { IsConfigured = false }, new FakeUnitOfWork(), Dtos(), TimeProvider.System);
+            tasks, new FakeRepository<TaskRun>(), new FakeAiClient { IsConfigured = false }, new FakeUnitOfWork(), Dtos(), TimeProvider.System, new SchedulerOptions());
 
         var first = await handler.Handle(new(task.Id, OwnerId), CancellationToken.None);
         var second = await handler.Handle(new(task.Id, OwnerId), CancellationToken.None);
@@ -304,7 +304,7 @@ public class ScheduledTaskTests
         var (task, _, _, _) = Scheduled();
         var upcoming = task.NextRunAt!.Value;
         var handler = new RunScheduledTaskNowCommandHandler(
-            new FakeRepository<ScheduledTask>(task), new FakeRepository<TaskRun>(), new FakeAiClient(), new FakeUnitOfWork(), Dtos(), TimeProvider.System);
+            new FakeRepository<ScheduledTask>(task), new FakeRepository<TaskRun>(), new FakeAiClient(), new FakeUnitOfWork(), Dtos(), TimeProvider.System, new SchedulerOptions());
 
         await handler.Handle(new(task.Id, OwnerId, CountAsNextRun: true), CancellationToken.None);
 
@@ -320,7 +320,14 @@ public class ScheduledTaskTests
     [InlineData("0 8 * * *", "Mars/Olympus", CronSchedule.UnknownTimeZone)]
     [InlineData("0 0 31 2 *", "UTC", CronSchedule.NeverRuns)]
     public void Cron_schedules_are_checked(string cron, string zone, string? problem) =>
-        Assert.Equal(problem, CronSchedule.Problem(cron, zone));
+        Assert.Equal(problem, CronSchedule.Problem(cron, zone, minIntervalMinutes: 15));
+
+    [Fact]
+    public void The_shortest_gap_between_runs_comes_from_the_settings()
+    {
+        Assert.Null(CronSchedule.Problem("*/30 * * * *", "UTC", minIntervalMinutes: 15));
+        Assert.Equal("Runs must be at least 60 minutes apart.", CronSchedule.Problem("*/30 * * * *", "UTC", minIntervalMinutes: 60));
+            }
 
     [Fact]
     public void The_next_run_is_read_in_the_tasks_time_zone()

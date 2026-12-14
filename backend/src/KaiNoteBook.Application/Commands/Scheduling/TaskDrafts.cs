@@ -23,9 +23,10 @@ internal static class TaskDrafts
         IRepository<Notebook> notebooks,
         IRepository<Page> pages,
         TimeProvider clock,
+        int minIntervalMinutes,
         CancellationToken cancellationToken)
     {
-        if (CronSchedule.Problem(draft.Cron, draft.TimeZone) is { } problem) return Result.Failure<ResolvedDraft>(problem);
+        if (CronSchedule.Problem(draft.Cron, draft.TimeZone, minIntervalMinutes) is { } problem) return Result.Failure<ResolvedDraft>(problem);
         var next = CronSchedule.Next(draft.Cron, draft.TimeZone, clock.GetUtcNow());
 
         var destination = draft.Destination;

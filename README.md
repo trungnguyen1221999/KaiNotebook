@@ -133,6 +133,7 @@ All the docs are in [docs/](docs/index.md).
 | [docs/setup.md](docs/setup.md) | Install, configure, run and test |
 | [docs/architecture.md](docs/architecture.md) | Understand how the code is organised |
 | [docs/business-logic.md](docs/business-logic.md) | Learn the product's rules: accounts, plans, sharing, AI, tasks, email |
+| [docs/configuration.md](docs/configuration.md) | Change plan limits, task timing and rate limits (all in `appsettings.json`) |
 | [docs/external-services.md](docs/external-services.md) | Set up every outside service |
 | [docs/api-reference.md](docs/api-reference.md) | Find an endpoint |
 | [docs/database.md](docs/database.md) | See the tables and migrations |

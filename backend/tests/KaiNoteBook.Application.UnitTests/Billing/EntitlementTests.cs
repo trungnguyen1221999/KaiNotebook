@@ -85,6 +85,25 @@ public class EntitlementTests
     }
 
     [Fact]
+    public async Task The_limits_come_from_the_settings_and_a_nonsense_setting_is_refused()
+    {
+        var user = TestEntitlements.GoogleUser();
+        var plans = new PlanOptions { Free = new PlanLimits { Notebooks = 2, AiUsesPerMonth = 3, Tasks = 1 } };
+        var service = TestEntitlements.For(user, NotebooksOf(user, 2), plans: plans);
+
+        var blocked = await service.CheckCanCreateNotebookAsync(user.Id, CancellationToken.None);
+        var e = (await service.GetAsync(user.Id, CancellationToken.None))!;
+
+        Assert.Equal(BillingApplicationErrors.NotebookLimitReached, blocked.Error);
+        Assert.Equal(new UsageDto(2, 2), e.Notebooks);
+        Assert.Equal(3, e.Ai.Limit);
+        Assert.Equal(new PlanLimitsDto(2, 3, 1), e.Plans.Free);
+        Assert.Equal(50, e.Plans.Paid.Tasks);
+        Assert.Throws<InvalidOperationException>(() => new PlanCatalog(new PlanOptions { Free = new PlanLimits { Notebooks = 0, Tasks = 1 } }));
+        Assert.Throws<InvalidOperationException>(() => new SchedulerOptions { StaleAfterMinutes = 5, RunBudgetMinutes = 5 }.Validate());
+    }
+
+    [Fact]
     public async Task A_free_user_cannot_create_a_sixth_notebook_but_an_admin_can()
     {
         var user = TestEntitlements.GoogleUser();
@@ -110,7 +129,7 @@ public class EntitlementTests
         var guest = User.CreateGuest();
         var draft = new TaskDraft("Daily", "Summarize the news every day.", "0 8 * * *", "UTC", new TaskDestination(DestinationKind.PerRun, null, "Daily news"), Template.Blank);
         CreateScheduledTaskCommandHandler Handler(User who, FakeRepository<ScheduledTask> existing) =>
-            new(existing, notebooks, new FakeRepository<Page>(), new FakeUnitOfWork(), new TaskDtoFactory(notebooks, TimeProvider.System), TimeProvider.System, TestEntitlements.For(who, notebooks, existing));
+            new(existing, notebooks, new FakeRepository<Page>(), new FakeUnitOfWork(), new TaskDtoFactory(notebooks, TimeProvider.System, new SchedulerOptions()), TimeProvider.System, TestEntitlements.For(who, notebooks, existing), new SchedulerOptions());
 
         var third = await Handler(user, TasksOf(user, 2)).Handle(new(user.Id, draft), CancellationToken.None);
         var asGuest = await Handler(guest, new FakeRepository<ScheduledTask>()).Handle(new(guest.Id, draft), CancellationToken.None);
@@ -148,5 +167,5 @@ public class EntitlementTests
     private static ScheduledTaskRunner Runner(TaskRun run, FakeRepository<Notebook> notebooks, FakeAiClient ai, User owner, FakeRepository<ScheduledTask> tasks) =>
         new(tasks, new FakeRepository<TaskRun>(run), notebooks, new FakeRepository<Page>(), new FakeRepository<User>(owner), new RecordingEmailSender(), ai,
             new SearchTools(new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = false }), new FakeUnitOfWork(), TimeProvider.System,
-            TestEntitlements.For(owner, notebooks, tasks), NullLogger<ScheduledTaskRunner>.Instance);
+            TestEntitlements.For(owner, notebooks, tasks), new SchedulerOptions(), NullLogger<ScheduledTaskRunner>.Instance);
 }

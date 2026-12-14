@@ -14,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { PLANS, type PlanId } from "@/lib/billing/plans";
+import { PLAN_NAMES, type PlanId } from "@/lib/billing/plans";
 
 type UserMenuProps = {
   name: string | null;
@@ -73,7 +73,7 @@ export function UserMenu({ name, email, image, plan }: UserMenuProps) {
                       : "shrink-0 rounded-full bg-brand px-1.5 text-[10px] leading-4 font-medium text-brand-foreground"
                   }
                 >
-                  {PLANS[plan].name}
+                  {PLAN_NAMES[plan]}
                 </span>
               )}
             </p>

@@ -30,7 +30,11 @@ export function GuestButton({ next }: { next?: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(existingGuestToken),
       });
-      if (!guestRes.ok) throw new Error("Could not continue as guest. Please try again.");
+      if (!guestRes.ok) {
+        // 429: too many guest accounts from this network; the backend's message says so.
+        const message = guestRes.status === 429 ? await guestRes.json().catch(() => null) : null;
+        throw new Error(typeof message === "string" ? message : "Could not continue as guest. Please try again.");
+      }
       const { token, guestToken } = await guestRes.json();
 
       if (guestToken) window.localStorage.setItem(GUEST_TOKEN_STORAGE_KEY, guestToken);

@@ -152,8 +152,9 @@ internal static class TestEntitlements
         FakeRepository<Notebook>? notebooks = null,
         FakeRepository<ScheduledTask>? tasks = null,
         FakeAiUsageStore? usage = null,
-        TimeProvider? clock = null) =>
-        new(new FakeRepository<User>(user), notebooks ?? new FakeRepository<Notebook>(), tasks ?? new FakeRepository<ScheduledTask>(), usage ?? new FakeAiUsageStore(), clock ?? TimeProvider.System);
+        TimeProvider? clock = null,
+        PlanOptions? plans = null) =>
+        new(new FakeRepository<User>(user), notebooks ?? new FakeRepository<Notebook>(), tasks ?? new FakeRepository<ScheduledTask>(), usage ?? new FakeAiUsageStore(), new PlanCatalog(plans ?? new PlanOptions()), clock ?? TimeProvider.System);
 
     public static User GoogleUser(string email = "owner@example.com") => User.CreateFromGoogle("google-" + Guid.NewGuid(), Email.Create(email), "Owner", null);
 }

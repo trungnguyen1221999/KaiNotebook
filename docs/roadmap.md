@@ -29,7 +29,7 @@ The app was first a Next.js app with its own database code; the logic has since 
 | **Admin area** | `/admin` overview, revenue, users and plans are placeholders | Admins already get Pro; the pages show nothing yet |
 | **PDF and Word extraction in the backend** | `/api/agent/document` still runs in Next.js | Moving it would make the "no logic in the frontend" rule complete |
 | **Voice end-to-end test** | Needs Fish Audio API credit | |
-| **Rate limiting and guest limits** | None | See [security.md](security.md#known-gaps) |
+| **Rate limiting** (per caller, per kind of call, and guest sign-ups per address; all in `appsettings.json`) | Counters are in memory per instance | Share them (for example Redis) before running several API instances. See [configuration.md](configuration.md#rate-limiting) |
 | **Automated checks** | No CI, no Dockerfile, no frontend tests, no controller or integration tests | See [deployment.md](deployment.md) and [testing.md](testing.md#gaps) |
 | **Daily cap on invite emails** | None | A signed-in user can send many invites |
 | **Key rotation** | Keys that were shared in chat should be replaced | See [security.md](security.md#secrets-and-keys) |
@@ -38,8 +38,7 @@ The app was first a Next.js app with its own database code; the logic has since 
 
 These are product decisions still to make:
 
-- **Cost of frequent tasks on Free.** A Free user may have 2 tasks, and a task may run as often as every 15 minutes. Task runs do not use AI uses, so this is the cheapest way to run up AI cost. Options: a minimum interval for Free (for example once a day), or counting runs.
-- **Guest abuse.** Guests cannot use AI, so a pile of guest accounts costs little, but each is a row. A per-address limit on guest creation would close it.
+- **Cost of frequent tasks on Free.** A Free user may have 2 tasks, and a task may run as often as every 15 minutes (`Scheduler:MinIntervalMinutes`). Task runs do not use AI uses, so this is the cheapest way to run up AI cost. Options: a larger minimum interval (for example once a day), or counting runs.
 - **A yearly price.** Pro is one monthly plan. A yearly plan can be added when payments exist.
 - **The paid plan's name.** It is "Pro" in the UI and `Paid` in the code.
 - **Where task-created notebooks count.** A "new notebook every run" task counts toward the notebook limit, so a Free user's daily task fails after the fifth notebook. That may be the wrong experience; an alternative is to write into one notebook.
@@ -64,6 +63,8 @@ The reasons behind how things are. Dates are when the decision was made.
 | **Scheduled tasks are limited by how many exist, not by how many runs.** | Easy to understand and to show ("1 of 2"). The cost risk of frequent runs is listed under open questions |
 | **A task run counts toward the notebook limit when it creates a notebook, and runs fail with a clear reason over any limit.** | Limits mean the same everywhere. Going back to Free never deletes anything; tasks over the limit simply stop running until some are deleted |
 | **Admins (by email) get Pro for free.** | A simple way to lift limits for the owner and for testing, until subscriptions exist |
+| **Tunable numbers (plan limits, price, task timing, rate limits) live in `appsettings.json`, and the pages read them from the API.** | One place to change a rule, no copy in the frontend to forget. Numbers that are tied to a protocol or a security bound (AI input sizes, uploads, invite counts) stay in code ([configuration.md](configuration.md#what-stays-in-code)) |
+| **Rate limiting is built into the API (per user or address, per kind of call), and new guests are limited per address and in total.** | Stops a script from hammering the API or filling the database with guests. Counters are in memory, which is fine for one instance |
 | **Account deletion removes everything, with no export.** | A clear, final rule. Each notebook can already be exported as PDF or PNG |
 | **Settings has no "rename"; notifications are two switches** (shared notebooks, task results) **saved in the backend.** | The name comes from Google. A per-task email switch already exists, so the account-level one is a master switch |
 | **Email is best effort, and sending never blocks the action.** | An invite or a task run must not fail because a mail provider is down |

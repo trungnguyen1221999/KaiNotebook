@@ -17,20 +17,18 @@ namespace KaiNoteBook.Infrastructure.Scheduling;
 /// </summary>
 public sealed class ScheduledTaskService : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan StartDelay = TimeSpan.FromSeconds(10);
-
-    /// <summary>Runs going at once; each one waits on the AI for minutes.</summary>
-    private const int MaxParallel = 3;
 
     private readonly IServiceScopeFactory _scopes;
     private readonly TimeProvider _clock;
+    private readonly SchedulerOptions _options;
     private readonly ILogger<ScheduledTaskService> _logger;
 
-    public ScheduledTaskService(IServiceScopeFactory scopes, TimeProvider clock, ILogger<ScheduledTaskService> logger)
+    public ScheduledTaskService(IServiceScopeFactory scopes, TimeProvider clock, SchedulerOptions options, ILogger<ScheduledTaskService> logger)
     {
         _scopes = scopes;
         _clock = clock;
+        _options = options;
         _logger = logger;
     }
 
@@ -50,7 +48,7 @@ public sealed class ScheduledTaskService : BackgroundService
                     _logger.LogError(ex, "The task scheduler could not check for due tasks");
                 }
 
-                await Task.Delay(Interval, stoppingToken);
+                await Task.Delay(_options.Tick, stoppingToken);
             }
         }
         catch (OperationCanceledException)
@@ -76,9 +74,9 @@ public sealed class ScheduledTaskService : BackgroundService
     }
 
     /// <summary>Runs that died without reporting back (the app restarted mid-run) stop showing as running.</summary>
-    private static async Task FailStaleRunsAsync(ApplicationDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task FailStaleRunsAsync(ApplicationDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var cutoff = now - TaskRunDto.StaleAfter;
+        var cutoff = now - _options.StaleAfter;
         await db.TaskRuns
             .Where(r => (r.Status == RunStatus.Running && r.StartedAt < cutoff) || (r.Status == RunStatus.Queued && r.CreatedAt < cutoff))
             .ExecuteUpdateAsync(
@@ -92,7 +90,7 @@ public sealed class ScheduledTaskService : BackgroundService
             .AsNoTracking()
             .Where(t => t.Enabled && t.NextRunAt <= now)
             .OrderBy(t => t.NextRunAt)
-            .Take(MaxParallel)
+            .Take(_options.MaxParallelRuns)
             .Select(t => new { t.Id, t.OwnerId, t.Cron, t.TimeZone, t.NextRunAt })
             .ToListAsync(cancellationToken);
 
@@ -106,7 +104,7 @@ public sealed class ScheduledTaskService : BackgroundService
             if (claimed != 1) continue;
 
             // Skip this slot when the previous run is still going.
-            var cutoff = now - TaskRunDto.StaleAfter;
+            var cutoff = now - _options.StaleAfter;
             var busy = await db.TaskRuns.AnyAsync(
                 r => r.TaskId == task.Id && (r.Status == RunStatus.Queued || r.Status == RunStatus.Running) && r.CreatedAt >= cutoff,
                 cancellationToken);
@@ -119,9 +117,9 @@ public sealed class ScheduledTaskService : BackgroundService
         }
     }
 
-    private static async Task ClaimQueuedRunsAsync(ApplicationDbContext db, DateTimeOffset now, List<Guid> runIds, CancellationToken cancellationToken)
+    private async Task ClaimQueuedRunsAsync(ApplicationDbContext db, DateTimeOffset now, List<Guid> runIds, CancellationToken cancellationToken)
     {
-        var room = MaxParallel - runIds.Count;
+        var room = _options.MaxParallelRuns - runIds.Count;
         if (room <= 0) return;
 
         var queued = await db.TaskRuns

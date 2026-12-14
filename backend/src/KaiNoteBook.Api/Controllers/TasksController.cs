@@ -1,4 +1,5 @@
 using KaiNoteBook.Api.Authentication;
+using KaiNoteBook.Api.RateLimiting;
 using KaiNoteBook.Application.Commands.Scheduling;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Models;
@@ -7,6 +8,7 @@ using KaiNoteBook.Domain.Common;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace KaiNoteBook.Api.Controllers;
 
@@ -39,6 +41,7 @@ public sealed class TasksController : ControllerBase
 
     /// <summary>Saves a new task. The schedule is a five-field cron expression read in the given time zone, at least 15 minutes between runs.</summary>
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<TaskDto>> CreateTask([FromBody] TaskDraft draft, CancellationToken cancellationToken) =>
         ToActionResult(await _sender.Send(new CreateScheduledTaskCommand(User.GetUserId(), draft), cancellationToken));
 
@@ -60,6 +63,7 @@ public sealed class TasksController : ControllerBase
     /// scheduled run instead of being an extra one. 409 while the task is already running.
     /// </summary>
     [HttpPost("{id:guid}/run")]
+    [EnableRateLimiting(RateLimitPolicies.RunTask)]
     public async Task<ActionResult<TaskRunDto>> RunNow(Guid id, [FromBody] RunTaskRequest? request, CancellationToken cancellationToken)
     {
         var result = await _sender.Send(new RunScheduledTaskNowCommand(id, User.GetUserId(), request?.CountAsNextRun ?? false), cancellationToken);

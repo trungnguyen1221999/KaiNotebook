@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using KaiNoteBook.Api.Authentication;
+using KaiNoteBook.Api.RateLimiting;
 using KaiNoteBook.Application.Commands.Users;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Infrastructure;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace KaiNoteBook.Api.Controllers;
 
@@ -34,6 +36,7 @@ public sealed class AuthController : ControllerBase
     /// </summary>
     [HttpGet("google/login")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.SignIn)]
     public IActionResult GoogleLogin(string? guestToken, string? next)
     {
         var properties = new AuthenticationProperties
@@ -88,13 +91,15 @@ public sealed class AuthController : ControllerBase
 
     /// <summary>
     /// Signs in as a guest — reclaims <paramref name="guestToken"/>'s account
-    /// if it's still valid, otherwise creates a brand new guest account.
+    /// if it's still valid, otherwise creates a brand new guest account. A client may only create a few new guests an
+    /// hour; past that this answers 429.
     /// </summary>
     [HttpPost("guest")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.SignIn)]
     public async Task<ActionResult<AuthResult>> SignInAsGuest([FromBody] string? guestToken, CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(new SignInAsGuestCommand(guestToken), cancellationToken);
-        return Ok(result);
+        var result = await _sender.Send(new SignInAsGuestCommand(guestToken, RateLimitingExtensions.ClientKey(HttpContext)), cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : StatusCode(StatusCodes.Status429TooManyRequests, result.Error);
     }
 }

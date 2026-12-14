@@ -1,4 +1,6 @@
+using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Application.Scheduling;
 using KaiNoteBook.Infrastructure.ExternalServices.Ai;
 using KaiNoteBook.Infrastructure.ExternalServices.Emailing;
 using KaiNoteBook.Infrastructure.ExternalServices.Search;
@@ -33,6 +35,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSpeechToText(configuration);
         services.AddAi(configuration);
         services.AddSearch(configuration);
+        services.AddSingleton(Bind<PlanOptions>(configuration, AppSettings.Plans.Section));
+        var scheduler = Bind<SchedulerOptions>(configuration, AppSettings.Scheduler.Section);
+        scheduler.Validate();
+        services.AddSingleton(scheduler);
         if (configuration.GetValue(AppSettings.Scheduler.Enabled, true)) services.AddHostedService<ScheduledTaskService>();
         services.AddSingleton<IAdminEmailPolicy, ConfiguredAdminEmailPolicy>();
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
@@ -42,6 +48,10 @@ public static class InfrastructureServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>The settings in <paramref name="section"/>, or the defaults the options class declares for anything left out.</summary>
+    private static T Bind<T>(IConfiguration configuration, string section) where T : class, new() =>
+        configuration.GetSection(section).Get<T>() ?? new T();
 
     /// <summary>S3 when all its settings are configured; otherwise a storage that fails clearly, so the API still starts without it.</summary>
     private static IServiceCollection AddFileStorage(this IServiceCollection services, IConfiguration configuration)

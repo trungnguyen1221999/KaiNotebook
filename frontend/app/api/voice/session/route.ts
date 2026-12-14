@@ -26,6 +26,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     if (err instanceof BackendApiError) {
       if (err.status === 402) return NextResponse.json({ error: err.message, limit: "ai" }, { status: 402 });
+      if (err.status === 429) return NextResponse.json({ error: err.message }, { status: 429 });
       if (err.status === 503) return NextResponse.json({ error: "Voice notes are not configured." }, { status: 503 });
       // "Sign in with Google to use AI." for a guest, or no permission to edit this notebook.
       if (err.status === 403) return NextResponse.json({ error: err.message }, { status: 403 });

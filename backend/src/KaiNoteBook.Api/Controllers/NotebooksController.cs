@@ -1,4 +1,5 @@
 using KaiNoteBook.Api.Authentication;
+using KaiNoteBook.Api.RateLimiting;
 using KaiNoteBook.Application.Commands.Notebooks;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Models;
@@ -8,6 +9,7 @@ using KaiNoteBook.Domain.Notebooks.ValueObjects;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace KaiNoteBook.Api.Controllers;
 
@@ -60,6 +62,7 @@ public sealed class NotebooksController : ControllerBase
     }
 
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<NotebookDto>> CreateNotebook([FromBody] CreateNotebookRequest request, CancellationToken cancellationToken)
     {
         var command = new CreateNotebookCommand(User.GetUserId(), request.Title, request.Template, request.CoverPreset, request.CoverImageKey);
@@ -94,11 +97,13 @@ public sealed class NotebooksController : ControllerBase
 
     /// <summary>Step 1 of a custom cover: validates the file and returns where the browser should upload it (directly to storage).</summary>
     [HttpPost("cover-upload")]
+    [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<UploadTicketDto>> RequestCoverUpload([FromBody] CoverUploadRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await _sender.Send(new RequestCoverUploadCommand(User.GetUserId(), request.ContentType, request.Size), cancellationToken));
 
     /// <summary>Validates an image or file about to be placed on a page and returns where the browser should upload it. Owner or editor only.</summary>
     [HttpPost("{id:guid}/assets/upload")]
+    [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<UploadTicketDto>> RequestAssetUpload(Guid id, [FromBody] AssetUploadRequest request, CancellationToken cancellationToken)
     {
         var command = new RequestAssetUploadCommand(id, User.GetUserId(), User.GetEmail(), request.Kind, request.Name, request.ContentType, request.Size);
@@ -143,6 +148,7 @@ public sealed class NotebooksController : ControllerBase
     /// 503 when speech-to-text isn't configured; owner or editor only.
     /// </summary>
     [HttpPost("{id:guid}/voice/session")]
+    [EnableRateLimiting(RateLimitPolicies.Ai)]
     public async Task<ActionResult<VoiceSessionDto>> StartVoiceSession(Guid id, CancellationToken cancellationToken) =>
         ToActionResult(await _sender.Send(new StartVoiceSessionCommand(id, User.GetUserId(), User.GetEmail()), cancellationToken));
 
@@ -151,6 +157,7 @@ public sealed class NotebooksController : ControllerBase
     /// <paramref name="lang"/> is an optional ISO 639-1 hint. Needs the token from the voice session endpoint.
     /// </summary>
     [HttpPost("{id:guid}/voice/transcribe")]
+    [EnableRateLimiting(RateLimitPolicies.Transcribe)]
     [RequestSizeLimit(VoiceNoteErrors.MaxAudioBytes)]
     public async Task<ActionResult<TranscriptDto>> TranscribeVoiceNote(
         Guid id, [FromQuery] string? lang, [FromHeader(Name = "X-Voice-Token")] string? voiceToken, CancellationToken cancellationToken)
@@ -183,6 +190,7 @@ public sealed class NotebooksController : ControllerBase
 
     /// <summary>Invites people by email (or updates their role, if already invited).</summary>
     [HttpPost("{id:guid}/share")]
+    [EnableRateLimiting(RateLimitPolicies.Invite)]
     public async Task<ActionResult<int>> InviteByEmail(Guid id, [FromBody] InviteByEmailRequest request, CancellationToken cancellationToken)
     {
         var email = User.GetEmail();

@@ -21,9 +21,6 @@ namespace KaiNoteBook.Application.Scheduling;
 /// </summary>
 public sealed class ScheduledTaskRunner
 {
-    /// <summary>The longest a run may take before it is stopped.</summary>
-    public static readonly TimeSpan Budget = TimeSpan.FromMinutes(5);
-
     private const int MaxSteps = 16;
     private const int MaxSummaryChars = 2000;
 
@@ -38,6 +35,7 @@ public sealed class ScheduledTaskRunner
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _clock;
     private readonly EntitlementService _entitlements;
+    private readonly SchedulerOptions _options;
     private readonly ILogger<ScheduledTaskRunner> _logger;
     private readonly List<Page> _addedPages = [];
     private Notebook? _addedNotebook;
@@ -54,6 +52,7 @@ public sealed class ScheduledTaskRunner
         IUnitOfWork unitOfWork,
         TimeProvider clock,
         EntitlementService entitlements,
+        SchedulerOptions options,
         ILogger<ScheduledTaskRunner> logger)
     {
         _tasks = tasks;
@@ -67,6 +66,7 @@ public sealed class ScheduledTaskRunner
         _unitOfWork = unitOfWork;
         _clock = clock;
         _entitlements = entitlements;
+        _options = options;
         _logger = logger;
     }
 
@@ -87,7 +87,7 @@ public sealed class ScheduledTaskRunner
 
         var steps = new List<RunStep>();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(Budget);
+        timeout.CancelAfter(_options.RunBudget);
         string? failure = null;
         try
         {

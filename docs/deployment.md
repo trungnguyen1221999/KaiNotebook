@@ -40,6 +40,7 @@ They are deployed separately and can be on different hosts. The frontend's Verce
 | `SendGrid__ApiKey`, `SendGrid__FromEmail`, `SendGrid__FromName` | Email |
 | `S3__Endpoint`, `S3__Region`, `S3__Bucket`, `S3__AccessKeyId`, `S3__SecretAccessKey` | Storage |
 | `Scheduler__Enabled` | `true` on the instance that runs tasks; `false` elsewhere |
+| Any other tunable number, for example `Plans__Free__Notebooks` or `RateLimiting__Ai__Permits` | See [configuration.md](configuration.md) for the full list and defaults |
 
 `appsettings.Production.json` only lowers the log level, and `appsettings.Development.json` (which carries the localhost `Frontend` addresses) is not used in production, so the `Frontend__*` values **must** be set or the API will not start.
 
@@ -97,7 +98,8 @@ Set `NEXT_PUBLIC_API_URL` when you build, since it is compiled into the browser 
 
 ## Things that matter behind a proxy
 
-- **TLS termination.** The API calls `UseHttpsRedirection`. Behind a proxy that terminates TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the app sees the original scheme and does not redirect forever.
+- **TLS termination and client addresses.** The API calls `UseHttpsRedirection`. Behind a proxy that terminates TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the app sees the original scheme and does not redirect forever. The same setting makes the API see the real client address, which the rate limits use for signed-out callers and for new guest accounts; without it everyone shares the proxy's address.
+- **Rate limit counters** are kept in memory per instance ([configuration.md](configuration.md#rate-limiting)).
 - **Streaming.** The AI chat is a long-lived streamed response. Do not let the proxy buffer it (the response already sends `X-Accel-Buffering: no`) and give it a read timeout above 120 seconds; a model call alone can take that long.
 - **Request size.** The chat accepts up to 16 MB, Explain up to 12 MB and a voice phrase 2 MB. Raise the proxy's body limit to at least 16 MB for the chat route.
 - **CORS** allows exactly one origin (`Frontend:Origin`), so a second frontend address (a preview URL, a `www` variant) is blocked until added.
@@ -106,10 +108,10 @@ Set `NEXT_PUBLIC_API_URL` when you build, since it is compiled into the browser 
 ## Scaling and the scheduler
 
 - The API itself is stateless (the session is a JWT and everything is in the database), so you can run several instances behind a load balancer. They must share the same `Jwt:Secret`.
-- **Scheduled tasks:** an instance with `Scheduler:Enabled=true` wakes every 30 seconds and claims due tasks with one atomic update, so two scheduler instances never start the same run, and each instance runs at most 3 runs at a time. Simplest setup: one instance with the scheduler on, others off.
+- **Scheduled tasks:** an instance with `Scheduler:Enabled=true` wakes every 30 seconds (`Scheduler:TickSeconds`) and claims due tasks with one atomic update, so two scheduler instances never start the same run, and each instance runs at most 3 runs at a time (`Scheduler:MaxParallelRuns`). Simplest setup: one instance with the scheduler on, others off.
 - **The backend must be running when a task is due.** A task whose time passes while the backend is down runs when it comes back (it is overdue), once.
 - Each drawing is built by running a script in Jint, 0.2 to 0.7 seconds of CPU; a busy chat server should have a core to spare.
-- Runs are limited to 5 minutes; runs and queued runs that stop reporting back are marked failed after 15 minutes.
+- Runs are limited to 5 minutes (`Scheduler:RunBudgetMinutes`); runs and queued runs that stop reporting back are marked failed after 15 minutes (`Scheduler:StaleAfterMinutes`).
 
 ## Monitoring and backups
 

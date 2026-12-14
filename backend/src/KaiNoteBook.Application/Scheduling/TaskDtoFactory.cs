@@ -11,18 +11,20 @@ public sealed class TaskDtoFactory
 {
     private readonly IRepository<Notebook> _notebooks;
     private readonly TimeProvider _clock;
+    private readonly SchedulerOptions _options;
 
-    public TaskDtoFactory(IRepository<Notebook> notebooks, TimeProvider clock)
+    public TaskDtoFactory(IRepository<Notebook> notebooks, TimeProvider clock, SchedulerOptions options)
     {
         _notebooks = notebooks;
         _clock = clock;
+        _options = options;
     }
 
     public async Task<IReadOnlyList<TaskDto>> TasksAsync(Guid ownerId, IEnumerable<ScheduledTask> tasks, CancellationToken cancellationToken)
     {
         var titles = await TitlesAsync(ownerId, cancellationToken);
         var now = _clock.GetUtcNow();
-        return [.. tasks.Select(t => TaskDto.FromEntity(t, Title(titles, t.NotebookId), Emoji(titles, t.NotebookId), now))];
+        return [.. tasks.Select(t => TaskDto.FromEntity(t, Title(titles, t.NotebookId), Emoji(titles, t.NotebookId), now, _options.StaleAfter))];
     }
 
     public async Task<TaskDto> TaskAsync(Guid ownerId, ScheduledTask task, CancellationToken cancellationToken) =>
@@ -32,7 +34,7 @@ public sealed class TaskDtoFactory
     {
         var titles = await TitlesAsync(ownerId, cancellationToken);
         var now = _clock.GetUtcNow();
-        return [.. runs.Select(r => TaskRunDto.FromEntity(r, taskNames.GetValueOrDefault(r.TaskId, ""), Title(titles, r.NotebookId), now))];
+        return [.. runs.Select(r => TaskRunDto.FromEntity(r, taskNames.GetValueOrDefault(r.TaskId, ""), Title(titles, r.NotebookId), now, _options.StaleAfter))];
     }
 
     private async Task<Dictionary<Guid, Notebook>> TitlesAsync(Guid ownerId, CancellationToken cancellationToken) =>

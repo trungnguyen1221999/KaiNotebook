@@ -66,7 +66,7 @@ It cannot be undone and there is no data export. A failure to delete files from 
 
 ## 2. Plans and limits
 
-Code: `backend/src/KaiNoteBook.Application/Billing/PlanCatalog.cs` (the numbers) and `EntitlementService.cs` (the checks). The frontend copy in `frontend/lib/billing/plans.ts` (`LIMITS`) only feeds marketing text; keep it equal to `PlanCatalog`.
+Code: `backend/src/KaiNoteBook.Application/Billing/PlanCatalog.cs` (reads the numbers) and `EntitlementService.cs` (the checks). **The numbers live in `appsettings.json`** (section `Plans`, see [configuration.md](configuration.md#plans)); the pages read them from `GET /api/plans`, so nothing is written down twice. The table below shows the defaults.
 
 ### The two plans
 
@@ -219,7 +219,7 @@ A scheduled task tells the AI agent to do something on a schedule, with nobody w
 ### Defining a task
 
 - A name (up to 100 characters) and instructions (10 to 4,000 characters).
-- **When:** a time zone plus a schedule: daily, weekdays, weekly on chosen days, monthly on a day from 1 to 28, every 1 to 12 hours, or a custom five-field cron expression. **Runs must be at least 15 minutes apart.**
+- **When:** a time zone plus a schedule: daily, weekdays, weekly on chosen days, monthly on a day from 1 to 28, every 1 to 12 hours, or a custom five-field cron expression. **Runs must be at least 15 minutes apart** (default; `Scheduler:MinIntervalMinutes`).
 - **Where the results go:**
   - *Existing notebook:* written onto a new page at the end (or the last page if it is still empty).
   - *New notebook:* one notebook is created when the task is saved, and results go into it.

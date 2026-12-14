@@ -38,6 +38,7 @@ public sealed class EntitlementService
     private readonly IRepository<Notebook> _notebooks;
     private readonly IRepository<ScheduledTask> _tasks;
     private readonly IAiUsageStore _usage;
+    private readonly PlanCatalog _plans;
     private readonly TimeProvider _clock;
 
     public EntitlementService(
@@ -45,12 +46,14 @@ public sealed class EntitlementService
         IRepository<Notebook> notebooks,
         IRepository<ScheduledTask> tasks,
         IAiUsageStore usage,
+        PlanCatalog plans,
         TimeProvider clock)
     {
         _users = users;
         _notebooks = notebooks;
         _tasks = tasks;
         _usage = usage;
+        _plans = plans;
         _clock = clock;
     }
 
@@ -82,10 +85,10 @@ public sealed class EntitlementService
         if (user is null) return null;
 
         var plan = PlanOf(user);
-        var limits = PlanCatalog.For(plan);
+        var limits = _plans.For(plan);
         var (start, end) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
 
-        var aiUsed = limits.AiUses is null ? 0 : await _usage.GetUsedAsync(user.Id, start, cancellationToken);
+        var aiUsed = limits.AiUsesPerMonth is null ? 0 : await _usage.GetUsedAsync(user.Id, start, cancellationToken);
         var notebooks = limits.Notebooks is null ? 0 : (await _notebooks.ListAsync(new NotebooksByOwnerSpecification(user.Id), cancellationToken)).Count;
         var tasks = (await _tasks.ListAsync(new ScheduledTasksByOwnerSpecification(user.Id), cancellationToken)).Count;
 
@@ -93,9 +96,10 @@ public sealed class EntitlementService
             plan,
             Complimentary: user.Role == Role.Admin,
             CanUseAi: user.AccountType == AccountType.Google,
-            new AiUsageDto(aiUsed, limits.AiUses, limits.AiUses is null ? null : end),
+            new AiUsageDto(aiUsed, limits.AiUsesPerMonth, limits.AiUsesPerMonth is null ? null : end),
             new UsageDto(notebooks, limits.Notebooks),
-            new UsageDto(tasks, limits.Tasks));
+            new UsageDto(tasks, limits.Tasks),
+            PlansDto.From(_plans));
     }
 
     /// <summary>Takes one AI use for a chat message, an Explain or a voice-note session.</summary>
@@ -105,7 +109,7 @@ public sealed class EntitlementService
         if (user is null) return Result.Failure<AiReservation>(UserApplicationErrors.NotFound);
         if (user.AccountType != AccountType.Google) return Result.Failure<AiReservation>(BillingApplicationErrors.GoogleRequired);
 
-        var limit = PlanCatalog.For(PlanOf(user)).AiUses;
+        var limit = _plans.For(PlanOf(user)).AiUsesPerMonth;
         if (limit is null) return Result.Success(AiReservation.None);
 
         var (start, _) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
@@ -120,7 +124,7 @@ public sealed class EntitlementService
         var user = await _users.FindByIdAsync(userId, cancellationToken);
         if (user is null) return Result.Failure(UserApplicationErrors.NotFound);
 
-        var limit = PlanCatalog.For(PlanOf(user)).Notebooks;
+        var limit = _plans.For(PlanOf(user)).Notebooks;
         if (limit is null) return Result.Success();
 
         var owned = (await _notebooks.ListAsync(new NotebooksByOwnerSpecification(user.Id), cancellationToken)).Count;
@@ -135,7 +139,7 @@ public sealed class EntitlementService
         if (user.AccountType != AccountType.Google) return Result.Failure(BillingApplicationErrors.GoogleRequired);
 
         var existing = (await _tasks.ListAsync(new ScheduledTasksByOwnerSpecification(user.Id), cancellationToken)).Count;
-        return existing >= PlanCatalog.For(PlanOf(user)).Tasks ? Result.Failure(BillingApplicationErrors.TaskLimitReached) : Result.Success();
+        return existing >= _plans.For(PlanOf(user)).Tasks ? Result.Failure(BillingApplicationErrors.TaskLimitReached) : Result.Success();
     }
 
     /// <summary>
@@ -149,6 +153,6 @@ public sealed class EntitlementService
         if (user.AccountType != AccountType.Google) return Result.Failure(BillingApplicationErrors.GoogleRequired);
 
         var existing = (await _tasks.ListAsync(new ScheduledTasksByOwnerSpecification(user.Id), cancellationToken)).Count;
-        return existing > PlanCatalog.For(PlanOf(user)).Tasks ? Result.Failure(BillingApplicationErrors.TooManyTasks) : Result.Success();
+        return existing > _plans.For(PlanOf(user)).Tasks ? Result.Failure(BillingApplicationErrors.TooManyTasks) : Result.Success();
     }
 }

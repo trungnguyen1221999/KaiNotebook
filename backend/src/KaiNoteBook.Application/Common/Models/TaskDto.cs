@@ -41,10 +41,10 @@ public sealed record TaskDto(
     DateTimeOffset CreatedAt)
 {
     /// <summary>A run that died without reporting back shows as failed.</summary>
-    public static TaskDto FromEntity(ScheduledTask task, string? notebookTitle, string? notebookEmoji, DateTimeOffset now)
+    public static TaskDto FromEntity(ScheduledTask task, string? notebookTitle, string? notebookEmoji, DateTimeOffset now, TimeSpan staleAfter)
     {
         var existing = task.Output == TaskOutput.Page;
-        var stale = task.LastStatus is RunStatus.Running or RunStatus.Queued && task.LastRunAt is { } at && now - at > TaskRunDto.StaleAfter;
+        var stale = task.LastStatus is RunStatus.Running or RunStatus.Queued && task.LastRunAt is { } at && now - at > staleAfter;
         return new TaskDto(
             task.Id,
             task.Name,
@@ -83,12 +83,10 @@ public sealed record TaskRunDto(
     IReadOnlyList<RunStep> Steps,
     DateTimeOffset CreatedAt)
 {
-    /// <summary>A run still going this long after it began is taken to have died.</summary>
-    public static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(15);
-
-    public static TaskRunDto FromEntity(TaskRun run, string taskName, string? notebookTitle, DateTimeOffset now)
+    public static TaskRunDto FromEntity(TaskRun run, string taskName, string? notebookTitle, DateTimeOffset now, TimeSpan staleAfter)
     {
-        var stale = run.Status is RunStatus.Queued or RunStatus.Running && now - (run.StartedAt ?? run.CreatedAt) > StaleAfter;
+        // A run still going longer than this after it began is taken to have died.
+        var stale = run.Status is RunStatus.Queued or RunStatus.Running && now - (run.StartedAt ?? run.CreatedAt) > staleAfter;
         return new TaskRunDto(
             run.Id,
             run.TaskId,

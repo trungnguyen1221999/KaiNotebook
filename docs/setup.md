@@ -32,7 +32,7 @@ All commands below are run from this folder (the repository root) unless a step 
 
 ## 3. Configure the backend
 
-Settings that are not secret are already in `backend/src/KaiNoteBook.Api/appsettings.json` (model names, the list of admin emails) and `appsettings.Development.json` (the frontend's local addresses). **Secrets go in user secrets**, never in those files. First create an empty PostgreSQL database (for example `kainotebook`); the next step creates the tables inside it.
+Settings that are not secret are already in `backend/src/KaiNoteBook.Api/appsettings.json` (plan limits, task timing, rate limits, model names, the list of admin emails; every one is explained in [configuration.md](configuration.md)) and `appsettings.Development.json` (the frontend's local addresses). **Secrets go in user secrets**, never in those files. First create an empty PostgreSQL database (for example `kainotebook`); the next step creates the tables inside it.
 
 ```bash
 # Required

@@ -2,17 +2,18 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { PLANS, formatPrice, type PlanId } from "@/lib/billing/plans";
+import { buildPlans, formatPrice, type PlanId, type PlansConfig } from "@/lib/billing/plans";
 import { cn } from "@/lib/utils";
 
 const ORDER: PlanId[] = ["free", "paid"];
 
 // Signed-out visitors start at the sign-in page (which also offers "Continue as guest").
-export function LandingPricing({ signedIn }: { signedIn: boolean }) {
+export function LandingPricing({ signedIn, plans: config }: { signedIn: boolean; plans: PlansConfig }) {
+  const plans = buildPlans(config);
   return (
     <div className="mx-auto grid max-w-3xl gap-4 md:grid-cols-2">
       {ORDER.map((id) => {
-        const plan = PLANS[id];
+        const plan = plans[id];
         const featured = id === "paid";
         const href = !signedIn ? "/sign-in" : id === "free" ? "/dashboard" : "/dashboard/pricing";
         return (

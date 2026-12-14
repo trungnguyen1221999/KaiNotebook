@@ -24,9 +24,6 @@ export const FREQUENCY_KINDS: { id: Frequency["kind"]; label: string }[] = [
   { id: "custom", label: "Custom (cron)" },
 ];
 
-/** CloudHike Jobs' shortest gap between a schedule's runs on the Free plan. */
-export const MIN_INTERVAL_MINUTES = 15;
-
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function parseTime(time: string): { h: number; m: number } {
@@ -230,16 +227,10 @@ export function nextRuns(cron: string, timeZone: string, count = 3, from = new D
   return out;
 }
 
-/** Why a cron expression can't be used, or null when it is fine. */
+/** Why a cron expression can't be used, or null when it is fine. How often it may run is the backend's call (`Scheduler:MinIntervalMinutes`). */
 export function cronProblem(cron: string): string | null {
   if (!parseCron(cron)) return "Use five fields: minute hour day-of-month month day-of-week, e.g. “0 8 * * *”.";
-  const runs = nextRuns(cron, "UTC", 6);
-  if (!runs.length) return "That schedule never runs.";
-  for (let i = 1; i < runs.length; i++) {
-    if (runs[i].getTime() - runs[i - 1].getTime() < MIN_INTERVAL_MINUTES * 60_000) {
-      return `Runs must be at least ${MIN_INTERVAL_MINUTES} minutes apart.`;
-    }
-  }
+  if (!nextRuns(cron, "UTC", 1).length) return "That schedule never runs.";
   return null;
 }
 

@@ -21,6 +21,7 @@ public sealed class CreateScheduledTaskCommandHandler : IRequestHandler<CreateSc
     private readonly TaskDtoFactory _dtos;
     private readonly TimeProvider _clock;
     private readonly EntitlementService _entitlements;
+    private readonly SchedulerOptions _options;
 
     public CreateScheduledTaskCommandHandler(
         IRepository<ScheduledTask> tasks,
@@ -29,7 +30,8 @@ public sealed class CreateScheduledTaskCommandHandler : IRequestHandler<CreateSc
         IUnitOfWork unitOfWork,
         TaskDtoFactory dtos,
         TimeProvider clock,
-        EntitlementService entitlements)
+        EntitlementService entitlements,
+        SchedulerOptions options)
     {
         _tasks = tasks;
         _notebooks = notebooks;
@@ -38,6 +40,7 @@ public sealed class CreateScheduledTaskCommandHandler : IRequestHandler<CreateSc
         _dtos = dtos;
         _clock = clock;
         _entitlements = entitlements;
+        _options = options;
     }
 
     public async Task<Result<TaskDto>> Handle(CreateScheduledTaskCommand request, CancellationToken cancellationToken)
@@ -53,7 +56,7 @@ public sealed class CreateScheduledTaskCommandHandler : IRequestHandler<CreateSc
         var draft = request.Draft;
         try
         {
-            var resolved = await TaskDrafts.ResolveAsync(draft, request.OwnerId, _notebooks, _pages, _clock, cancellationToken);
+            var resolved = await TaskDrafts.ResolveAsync(draft, request.OwnerId, _notebooks, _pages, _clock, _options.MinIntervalMinutes, cancellationToken);
             if (resolved.IsFailure) return Result.Failure<TaskDto>(resolved.Error!);
 
             var r = resolved.Value;
@@ -78,6 +81,7 @@ public sealed class UpdateScheduledTaskCommandHandler : IRequestHandler<UpdateSc
     private readonly TaskDtoFactory _dtos;
     private readonly TimeProvider _clock;
     private readonly EntitlementService _entitlements;
+    private readonly SchedulerOptions _options;
 
     public UpdateScheduledTaskCommandHandler(
         IRepository<ScheduledTask> tasks,
@@ -86,7 +90,8 @@ public sealed class UpdateScheduledTaskCommandHandler : IRequestHandler<UpdateSc
         IUnitOfWork unitOfWork,
         TaskDtoFactory dtos,
         TimeProvider clock,
-        EntitlementService entitlements)
+        EntitlementService entitlements,
+        SchedulerOptions options)
     {
         _tasks = tasks;
         _notebooks = notebooks;
@@ -95,6 +100,7 @@ public sealed class UpdateScheduledTaskCommandHandler : IRequestHandler<UpdateSc
         _dtos = dtos;
         _clock = clock;
         _entitlements = entitlements;
+        _options = options;
     }
 
     public async Task<Result<TaskDto>> Handle(UpdateScheduledTaskCommand request, CancellationToken cancellationToken)
@@ -110,7 +116,7 @@ public sealed class UpdateScheduledTaskCommandHandler : IRequestHandler<UpdateSc
         var draft = request.Draft;
         try
         {
-            var resolved = await TaskDrafts.ResolveAsync(draft, request.OwnerId, _notebooks, _pages, _clock, cancellationToken);
+            var resolved = await TaskDrafts.ResolveAsync(draft, request.OwnerId, _notebooks, _pages, _clock, _options.MinIntervalMinutes, cancellationToken);
             if (resolved.IsFailure) return Result.Failure<TaskDto>(resolved.Error!);
 
             var r = resolved.Value;
@@ -181,6 +187,7 @@ public sealed class RunScheduledTaskNowCommandHandler : IRequestHandler<RunSched
     private readonly IUnitOfWork _unitOfWork;
     private readonly TaskDtoFactory _dtos;
     private readonly TimeProvider _clock;
+    private readonly SchedulerOptions _options;
 
     public RunScheduledTaskNowCommandHandler(
         IRepository<ScheduledTask> tasks,
@@ -188,7 +195,8 @@ public sealed class RunScheduledTaskNowCommandHandler : IRequestHandler<RunSched
         IAiClient ai,
         IUnitOfWork unitOfWork,
         TaskDtoFactory dtos,
-        TimeProvider clock)
+        TimeProvider clock,
+        SchedulerOptions options)
     {
         _tasks = tasks;
         _runs = runs;
@@ -196,6 +204,7 @@ public sealed class RunScheduledTaskNowCommandHandler : IRequestHandler<RunSched
         _unitOfWork = unitOfWork;
         _dtos = dtos;
         _clock = clock;
+        _options = options;
     }
 
     public async Task<Result<TaskRunDto>> Handle(RunScheduledTaskNowCommand request, CancellationToken cancellationToken)
@@ -205,7 +214,7 @@ public sealed class RunScheduledTaskNowCommandHandler : IRequestHandler<RunSched
         if (!_ai.IsConfigured) return Result.Failure<TaskRunDto>(AiErrors.NotConfigured);
 
         var now = _clock.GetUtcNow();
-        var busy = await _runs.FirstOrDefaultAsync(new UnfinishedRunsOfTaskSpecification(task.Id, now - TaskRunDto.StaleAfter), cancellationToken);
+        var busy = await _runs.FirstOrDefaultAsync(new UnfinishedRunsOfTaskSpecification(task.Id, now - _options.StaleAfter), cancellationToken);
         if (busy is not null) return Result.Failure<TaskRunDto>(SchedulingApplicationErrors.AlreadyRunning);
 
         var run = TaskRun.Queue(task.Id, task.OwnerId, RunTrigger.Manual, now);

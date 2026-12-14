@@ -119,7 +119,7 @@ public class ChatWithNotebookTests
         Assert.Equal(BillingApplicationErrors.GoogleRequired, Assert.Single(asGuest).Message);
         Assert.Empty(guestAi.Chats);
 
-        for (var i = 1; i < Application.Billing.PlanCatalog.Free.AiUses; i++) await Run(Handler(notebook, page, new FakeAiClient(), usage: usage), Query(notebook, page));
+        for (var i = 1; i < new Application.Billing.PlanOptions().Free.AiUsesPerMonth!.Value; i++) await Run(Handler(notebook, page, new FakeAiClient(), usage: usage), Query(notebook, page));
         var spentAi = new FakeAiClient();
         var spent = await Run(Handler(notebook, page, spentAi, usage: usage), Query(notebook, page));
         Assert.Equal(BillingApplicationErrors.AiLimitReached, Assert.Single(spent).Message);

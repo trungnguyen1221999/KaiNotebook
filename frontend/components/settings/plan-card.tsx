@@ -2,12 +2,12 @@ import Link from "next/link";
 import { Crown, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { LIMITS, PLANS, formatPrice, type Entitlements } from "@/lib/billing/plans";
+import { buildPlans, describePlan, formatPrice, type Entitlements } from "@/lib/billing/plans";
 import { cn } from "@/lib/utils";
 
 /** The current plan and what to do about it. Managing a subscription (payment method, cancelling) comes with payments. */
 export function PlanCard({ entitlements }: { entitlements: Entitlements }) {
-  const plan = PLANS[entitlements.plan];
+  const plan = buildPlans(entitlements.plans)[entitlements.plan];
   const paid = entitlements.plan === "paid";
   const complimentary = entitlements.complimentary;
 
@@ -43,9 +43,7 @@ export function PlanCard({ entitlements }: { entitlements: Entitlements }) {
         </div>
 
         <p className="mt-4 text-sm text-muted-foreground">
-          {paid
-            ? `Unlimited notebooks and AI, and up to ${LIMITS.paid.tasks} scheduled tasks.`
-            : `${LIMITS.free.notebooks} notebooks, ${LIMITS.free.aiUses} AI uses a month and ${LIMITS.free.tasks} scheduled tasks to get you going.`}
+          {describePlan(entitlements.plans[entitlements.plan])}
         </p>
       </div>
 

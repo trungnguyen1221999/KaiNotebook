@@ -1,0 +1,107 @@
+# Configuration
+
+Every number you might want to tune lives in **one file**: `backend/src/KaiNoteBook.Api/appsettings.json`. Change it, restart the API, done. The pages read plan numbers from the API, so the website text follows.
+
+Secrets (API keys, the database password, the JWT secret) are **not** here; they go in user-secrets or environment variables ([setup.md](setup.md), [deployment.md](deployment.md)).
+
+`appsettings.json` is plain JSON, so it cannot hold comments. This page is its manual.
+
+Any setting can also be overridden by an environment variable with `__` between the names, for example `RateLimiting__Ai__Permits=40` or `Plans__Free__Notebooks=10`. That is how a deployment changes a number without editing the file.
+
+- [Plans](#plans)
+- [Scheduler](#scheduler)
+- [Rate limiting](#rate-limiting)
+- [Other settings](#other-settings)
+- [What stays in code](#what-stays-in-code)
+
+---
+
+## Plans
+
+Section `Plans`. Code: `Application/Billing/PlanCatalog.cs`. The numbers are checked in the backend by `EntitlementService` and shown by the pages, which read them from `GET /api/plans` (and from `/api/users/me/entitlements`).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Plans:PaidPriceUsd` | `29.99` | The Pro price per month, shown on the pages. Stripe will take its own price when payments are added |
+| `Plans:Free:Notebooks` | `5` | Notebooks a Free user (and a guest) may own |
+| `Plans:Free:AiUsesPerMonth` | `20` | AI uses per month (chat, Explain, a voice session) |
+| `Plans:Free:Tasks` | `2` | Scheduled tasks that may exist at once |
+| `Plans:Paid:Notebooks` | `null` | `null` means unlimited |
+| `Plans:Paid:AiUsesPerMonth` | `null` | `null` means unlimited |
+| `Plans:Paid:Tasks` | `50` | Scheduled tasks that may exist at once |
+
+A notebook or AI limit of `null` is unlimited. `Tasks` is always a number. A limit of `0` or less is refused when the API starts.
+
+How the limits behave (month anchor, what counts) is in [business-logic.md](business-logic.md#2-plans-and-limits).
+
+---
+
+## Scheduler
+
+Section `Scheduler`. Code: `Application/Scheduling/SchedulerOptions.cs`, used by `ScheduledTaskService` and `ScheduledTaskRunner`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Scheduler:Enabled` | `true` | `false` stops the background worker (tasks are kept, nothing runs). Useful when you run a second API instance |
+| `Scheduler:MinIntervalMinutes` | `15` | The shortest gap allowed between two runs of one task |
+| `Scheduler:RunBudgetMinutes` | `5` | How long one run may take before it is stopped and marked failed |
+| `Scheduler:TickSeconds` | `30` | How often the worker looks for due tasks |
+| `Scheduler:MaxParallelRuns` | `3` | How many runs may go at once |
+| `Scheduler:StaleAfterMinutes` | `15` | A run that is still running or queued after this long is marked failed. Must be longer than `RunBudgetMinutes` |
+
+---
+
+## Rate limiting
+
+Section `RateLimiting`. Code: `Api/RateLimiting/`. Each rule allows `Permits` calls in each window of `WindowSeconds` seconds, for one caller. A caller is the signed-in user, or the client address when signed out. A call over the limit gets `429 Too Many Requests` with a `Retry-After` header and a message.
+
+| Rule | Default | Applies to |
+|---|---|---|
+| `RateLimiting:Enabled` | `true` | `false` switches all rate limiting off (for example in a load test) |
+| `AnyRequest` | 600 per 60 s | Every API call, per caller |
+| `Ai` | 20 per 60 s | AI chat, Explain, starting a voice session |
+| `Create` | 30 per 60 s | Creating a notebook, uploading a cover or asset, creating a task |
+| `Transcribe` | 60 per 60 s | Sending a voice recording for transcription |
+| `RunTask` | 10 per 60 s | "Run now" on a task |
+| `SignIn` | 30 per 60 s | Guest and Google sign-in |
+| `Invite` | 10 per 3600 s | Inviting people to a notebook |
+| `GuestSignupPerClient` | 5 per 3600 s | New guest accounts one address may create |
+| `GuestSignupInTotal` | 1000 per 3600 s | New guest accounts the whole server will create |
+
+Each rule has the shape `{ "Permits": 20, "WindowSeconds": 60 }`; both must be above 0.
+
+Things to know:
+
+- **The counters are in memory, per API instance.** With two instances a caller gets twice the allowance, and a restart clears the counters. Good enough for one server; move the counters to a shared store (such as Redis) if you scale out.
+- **Behind a proxy or load balancer** the address the API sees is the proxy's, so everyone would share one allowance. Set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the real client address is used ([deployment.md](deployment.md)).
+- A returning guest who sends their token back is **not** counted as a new guest.
+
+---
+
+## Other settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Jwt:ExpiryMinutes` | `10080` (7 days) | How long a sign-in lasts |
+| `Admin:Emails` | two addresses | Google accounts that become admins (and get Pro). Replace with your own |
+| `Gemini:Model` | `gemini-3.5-flash-lite` | The AI model |
+| `FishAudio:Model` | `transcribe-2-pro` | The speech-to-text model |
+| `SendGrid:FromName` | `Kai NoteBook` | The sender name on emails |
+
+The keys and addresses (`ConnectionStrings:DefaultConnection`, `Jwt:Secret`, `Gemini:ApiKey`, `FishAudio:ApiKey`, `SendGrid:ApiKey`, `SendGrid:FromEmail`, `Tavily:ApiKey`, `YouTube:ApiKey`, Google sign-in and storage settings) are secrets or per-environment values; see [setup.md](setup.md) and [external-services.md](external-services.md).
+
+---
+
+## What stays in code
+
+Some numbers are deliberately **not** settings, because changing one alone would break something:
+
+| Number | Why it is fixed |
+|---|---|
+| AI input bounds (message length, number of attached images and so on) | The browser enforces the same bounds; they would drift apart |
+| Upload sizes and the image/file types allowed | Part of the upload contract with the browser and with storage |
+| Voice recording size (2 MB) | Matches the length the recorder produces |
+| Invite counts per notebook (20 people, 500 links) | Security bounds, not product choices |
+| Text lengths (title 80, instructions 4,000...) | Shared with the forms and the database |
+
+If you need to change one, change it in the code and the matching place on the frontend together ([security.md](security.md#input-and-abuse-limits)).

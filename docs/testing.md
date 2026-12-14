@@ -13,7 +13,7 @@ What is tested, how, and how to run it.
 
 | Where | Kind | Notes |
 | --- | --- | --- |
-| `backend/tests/KaiNoteBook.Application.UnitTests` | xUnit unit tests of the Application layer | About 120 tests. Use fakes for the database and every outside service |
+| `backend/tests/KaiNoteBook.Application.UnitTests` | xUnit unit tests of the Application layer | About 126 tests. Use fakes for the database and every outside service |
 | `backend/tests/KaiNoteBook.Domain.UnitTests` | xUnit | Empty so far; `dotnet test` reports "No test is available" for it, which is expected |
 | `frontend/` | none | No test runner is set up. `npm run typecheck` and `npm run lint` are the automatic checks |
 
@@ -101,6 +101,7 @@ Some behaviour only shows up against the real thing. Checks that have been usefu
 
 - **A guest through the API.** `POST /api/auth/guest` with the body `null` returns a token. Call endpoints with `Authorization: Bearer <token>`. A guest is on the Free plan with no Google account, so this checks the limits (5 notebooks, `402` on the sixth) and the Google-only responses (`403`).
 - **Account deletion.** Make a throwaway guest, create a notebook and a task, `DELETE /api/users/me`, then check the account answers `404` and the data is gone.
+- **Rate limits.** Send `POST /api/auth/guest` with the body `null` six times: the sixth answers `429` with a `Retry-After` header (default `GuestSignupPerClient`: 5 an hour per address). Restarting the API clears the counters. Delete the throwaway guests afterwards.
 - **The AI-use counter under load.** The counter is one SQL statement. Run the same statement 25 times at once against a test user in the real database: exactly 20 should succeed, and deleting the user removes the counter row.
 - **A scheduled task.** Create one and press **Run now**; allow about 30 seconds. Check the run history and the notebook it wrote.
 - **Email.** With a SendGrid key set, invite a second address to a notebook, or run a task, and check the inbox and spam folder.

@@ -21,6 +21,7 @@ Start with the [README](../README.md) for what the product is and how the code i
 
 | Page | Read it to |
 | --- | --- |
+| [configuration.md](configuration.md) | Change a number: plan limits, task timing, rate limits, with every default |
 | [api-reference.md](api-reference.md) | Find an endpoint: its route, body, result and errors |
 | [database.md](database.md) | See the tables, relationships, deletion rules and migrations |
 | [external-services.md](external-services.md) | Set up and understand every outside service: Google, Gemini, Tavily, YouTube, Fish Audio, SendGrid, storage, Stripe |

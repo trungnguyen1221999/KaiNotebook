@@ -118,8 +118,24 @@ public static class AppSettings
     /// <summary>Keys under the "Scheduler" section: the background service that runs scheduled tasks.</summary>
     public static class Scheduler
     {
+        /// <summary>The section holding <c>MinIntervalMinutes</c>, <c>RunBudgetMinutes</c>, <c>TickSeconds</c>, <c>MaxParallelRuns</c> and <c>StaleAfterMinutes</c>.</summary>
+        public const string Section = "Scheduler";
+
         /// <summary>Set to false to stop this instance from starting scheduled tasks (they still can be created and edited). Defaults to true.</summary>
         public const string Enabled = "Scheduler:Enabled";
+    }
+
+    /// <summary>Keys under the "Plans" section: what the Free and Paid plans include, and the paid plan's price.</summary>
+    public static class Plans
+    {
+        public const string Section = "Plans";
+    }
+
+    /// <summary>Keys under the "RateLimiting" section: limits on how fast one client can call the API.</summary>
+    public static class RateLimiting
+    {
+        /// <summary>The section holding <c>Enabled</c> and one rule (<c>Permits</c>, <c>WindowSeconds</c>) per kind of call.</summary>
+        public const string Section = "RateLimiting";
     }
 
     /// <summary>Keys under the "Frontend" section.</summary>

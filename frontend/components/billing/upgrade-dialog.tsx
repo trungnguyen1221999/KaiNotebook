@@ -8,7 +8,7 @@ import { GoogleButton } from "@/components/auth/google-button";
 import type { UpgradeReason } from "@/components/billing/billing-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { PAYMENTS_ENABLED, PLANS, formatPrice, type Entitlements } from "@/lib/billing/plans";
+import { PAYMENTS_ENABLED, buildPlans, describePlan, formatPrice, type Entitlements } from "@/lib/billing/plans";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" });
 
@@ -31,7 +31,7 @@ function copyFor(reason: UpgradeReason, e: Entitlements | null) {
     return {
       icon: CalendarClock,
       title: "You've reached your scheduled task limit",
-      description: "Delete a task, or upgrade to Pro for up to 50 at once.",
+      description: e ? `Delete a task, or upgrade to Pro for up to ${e.plans.paid.tasks} at once.` : "Delete a task, or upgrade to Pro for more.",
     };
   }
   if (reason === "ai") {
@@ -45,7 +45,7 @@ function copyFor(reason: UpgradeReason, e: Entitlements | null) {
   return {
     icon: Sparkles,
     title: "Upgrade to Pro",
-    description: "Unlimited notebooks and AI, plus up to 50 scheduled tasks.",
+    description: e ? describePlan(e.plans.paid) : "Unlock higher limits.",
   };
 }
 
@@ -64,7 +64,7 @@ export function UpgradeDialog({
   const pathname = usePathname();
   const copy = copyFor(reason, entitlements);
   const Icon = copy.icon;
-  const pro = PLANS.paid;
+  const pro = entitlements ? buildPlans(entitlements.plans).paid : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -84,7 +84,7 @@ export function UpgradeDialog({
         ) : (
           <>
             <ul className="space-y-2 px-6 text-sm">
-              {pro.features.map((f) => (
+              {pro?.features.map((f) => (
                 <li key={f} className="flex items-center gap-2.5">
                   <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground">
                     <Check className="size-2.5" strokeWidth={3} />
@@ -97,7 +97,7 @@ export function UpgradeDialog({
             <div className="space-y-3 px-6 pt-5 pb-5">
               <Button size="lg" className="w-full rounded-xl" disabled={!PAYMENTS_ENABLED}>
                 <Sparkles data-icon="inline-start" />
-                {PAYMENTS_ENABLED ? `Upgrade to ${pro.name} · ${formatPrice(pro.price)}/month` : "Upgrades are coming soon"}
+                {PAYMENTS_ENABLED && pro ? `Upgrade to ${pro.name} · ${formatPrice(pro.price)}/month` : "Upgrades are coming soon"}
               </Button>
               <Button
                 variant="ghost"

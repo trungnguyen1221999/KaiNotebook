@@ -5,16 +5,15 @@ namespace KaiNoteBook.Application.Scheduling;
 /// <summary>Reads five-field cron expressions in a time zone: whether a schedule is acceptable and when it fires next.</summary>
 public static class CronSchedule
 {
-    /// <summary>Runs closer together than this are refused, so a schedule can't hammer the AI.</summary>
-    public const int MinIntervalMinutes = 15;
-
     public const string Invalid = "Use five fields: minute hour day-of-month month day-of-week, e.g. “0 8 * * *”.";
     public const string NeverRuns = "That schedule never runs.";
     public const string UnknownTimeZone = "Pick a valid timezone.";
-    public static readonly string TooOften = $"Runs must be at least {MinIntervalMinutes} minutes apart.";
 
-    /// <summary>Why the schedule can't be used, or null when it is fine.</summary>
-    public static string? Problem(string cron, string timeZone)
+    /// <summary>The message for a schedule whose runs are closer together than the allowed minimum.</summary>
+    public static string TooOften(int minIntervalMinutes) => $"Runs must be at least {minIntervalMinutes} minutes apart.";
+
+    /// <summary>Why the schedule can't be used, or null when it is fine. Runs closer than <paramref name="minIntervalMinutes"/> are refused.</summary>
+    public static string? Problem(string cron, string timeZone, int minIntervalMinutes)
     {
         if (cron is null || cron.Length > 100 || !TryParse(cron, out var expression)) return Invalid;
         if (Zone(timeZone) is not { } zone) return UnknownTimeZone;
@@ -25,7 +24,7 @@ public static class CronSchedule
         {
             var next = expression.GetNextOccurrence(from, zone);
             if (next is null) return previous is null ? NeverRuns : null;
-            if (previous is not null && next.Value - previous.Value < TimeSpan.FromMinutes(MinIntervalMinutes)) return TooOften;
+            if (previous is not null && next.Value - previous.Value < TimeSpan.FromMinutes(minIntervalMinutes)) return TooOften(minIntervalMinutes);
             previous = next;
             from = next.Value;
         }

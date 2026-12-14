@@ -47,7 +47,8 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 | Uploads | 5 MB cover, 10 MB image, 25 MB file; image types are an allow-list |
 | Voice | A phrase of 64 bytes to 2 MB; a session token valid for 3 hours |
 | Invites | 20 addresses a request, a 500-character message |
-| Tasks | A name of 100 characters, instructions of 4,000, runs at least 15 minutes apart, 5 minutes a run, 3 runs at a time |
+| Tasks | A name of 100 characters, instructions of 4,000. Run gap, run time and parallel runs are settings ([configuration.md](configuration.md#scheduler)) |
+| Request rate | Per caller, per kind of call, and guest sign-ups per address: all settings ([configuration.md](configuration.md#rate-limiting)). Over the limit: `429` |
 | Element data | At most 200,000 characters |
 
 Everything that goes to a provider is bounded first, so one request cannot run up an unbounded bill. A request is validated **before** it takes an AI use.
@@ -85,7 +86,7 @@ Everything that goes to a provider is bounded first, so one request cannot run u
 
 These are real risks that are not handled yet:
 
-- **No rate limiting.** Nothing limits how fast one client can call the API, so a script can hammer an endpoint, or create many guest accounts (each is a new Free allowance, although AI needs a Google account). Add rate limiting in the API, and limit guest creation per address.
+- **Rate limiting is per instance and in memory.** Callers are limited by user id (or address when signed out), and new guest accounts are limited per address and in total ([configuration.md](configuration.md#rate-limiting)). With several API instances each keeps its own counters; share them (for example Redis) before scaling out. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or every user shares one address.
 - **JWTs cannot be revoked.** A stolen token works until it expires (up to 7 days). A deleted account's token stops working only because the account is gone.
 - **Invite email can be abused** by a signed-in Google user to send up to 20 emails a request, repeatedly, to anyone. Add a daily cap per user.
 - **The guest token is a bearer secret in `localStorage`**, readable by any script on the page, so an XSS bug would expose guests' accounts.
@@ -99,7 +100,7 @@ These are real risks that are not handled yet:
 2. Set `Frontend:Origin`, `Frontend:CallbackUrl` and the Google redirect URI to the real HTTPS addresses.
 3. Serve both apps over HTTPS only; the session cookie is `Secure` in production.
 4. Restrict the storage bucket's CORS rules to the frontend's origin.
-5. Add rate limiting, and decide the guest policy ([Known gaps](#known-gaps)).
+5. Check the rate limits in [configuration.md](configuration.md#rate-limiting) suit your traffic, and set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` if a proxy sits in front of the API.
 6. Make sure `ASPNETCORE_ENVIRONMENT=Production` (the OpenAPI document is only served in Development).
 7. Back up the database and test a restore.
 8. Run `dotnet list package --vulnerable` and `npm audit` and act on the results.
