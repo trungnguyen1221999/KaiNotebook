@@ -36,7 +36,7 @@ public class ScheduledTaskTests
             OwnerId, "Morning news", "Summarize the top tech news every morning.", "0 8 * * *", "UTC", output,
             output == TaskOutput.Page ? (existingNotebook ? notebook.Id : Guid.NewGuid()) : null,
             output == TaskOutput.Notebook ? "Daily news" : null, Template.Blank, DateTimeOffset.UtcNow.AddHours(1));
-        var run = TaskRun.Start(task.Id, OwnerId, RunTrigger.Manual, DateTimeOffset.UtcNow);
+        var run = task.StartRun(RunTrigger.Manual, DateTimeOffset.UtcNow);
         return (task, run, notebook, page);
     }
 
@@ -147,7 +147,7 @@ public class ScheduledTaskTests
         var page = notebook.AddPage(0);
         var task = ScheduledTask.Create(
             OwnerId, "Daily diagram", "Draw a diagram of the web app life cycle for me every morning.", "0 8 * * *", "UTC", TaskOutput.Page, notebook.Id, null, Template.Blank, DateTimeOffset.UtcNow.AddHours(1));
-        var run = TaskRun.Start(task.Id, OwnerId, RunTrigger.Manual, DateTimeOffset.UtcNow);
+                    var run = task.StartRun(RunTrigger.Manual, DateTimeOffset.UtcNow);
         var diagram = new AiToolCall(
             "d", "draw_diagram",
             """{"title":"Web app life cycle","layout":"cycle","nodes":[{"id":"a","label":"Plan"},{"id":"b","label":"Build"},{"id":"c","label":"Deploy"}],"edges":[{"from":"a","to":"b"},{"from":"b","to":"c"},{"from":"c","to":"a"}]}""");
@@ -219,7 +219,7 @@ public class ScheduledTaskTests
         var notebook = Notebook.Create(owner.Id, "News", Template.Blank);
         var page = notebook.AddPage(0);
         var task = ScheduledTask.Create(owner.Id, "Morning news", "Summarize the top tech news.", "0 8 * * *", "UTC", TaskOutput.Page, notebook.Id, null, Template.Blank, DateTimeOffset.UtcNow.AddHours(1));
-        var run = TaskRun.Start(task.Id, owner.Id, RunTrigger.Manual, DateTimeOffset.UtcNow);
+        var run = task.StartRun(RunTrigger.Manual, DateTimeOffset.UtcNow);
         var email = new RecordingEmailSender();
         var ai = new FakeAiClient { Turns = [[Calls(AddText("Tech news", "lg"))], [Say("Wrote the news.")]] };
 

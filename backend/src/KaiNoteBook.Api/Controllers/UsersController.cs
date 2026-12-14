@@ -52,6 +52,8 @@ public sealed class UsersController : ControllerBase
     public async Task<IActionResult> DeleteAccount(CancellationToken cancellationToken)
     {
         var result = await _sender.Send(new DeleteAccountCommand(User.GetUserId()), cancellationToken);
-        return result.IsSuccess ? NoContent() : NotFound(result.Error);
+        if (result.IsSuccess) return NoContent();
+        // The subscription couldn't be ended at the payment provider, so the account was kept.
+        return result.Error == PaymentErrors.CouldNotCancel ? StatusCode(StatusCodes.Status503ServiceUnavailable, result.Error) : NotFound(result.Error);
     }
 }

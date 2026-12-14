@@ -32,7 +32,8 @@ public sealed class TaskRun : Entity
     private TaskRun() { }
 #pragma warning restore CS8618
 
-    public static TaskRun Queue(Guid taskId, Guid ownerId, RunTrigger trigger, DateTimeOffset now) => new()
+    /// <summary>Made through <see cref="ScheduledTask.QueueRun"/>: a run only exists as part of its task.</summary>
+    internal static TaskRun Queue(Guid taskId, Guid ownerId, RunTrigger trigger, DateTimeOffset now) => new()
     {
         Id = Guid.NewGuid(),
         TaskId = taskId,
@@ -42,8 +43,8 @@ public sealed class TaskRun : Entity
         CreatedAt = now,
     };
 
-    /// <summary>A run that starts straight away (a scheduled one has no queue to wait in).</summary>
-    public static TaskRun Start(Guid taskId, Guid ownerId, RunTrigger trigger, DateTimeOffset now)
+    /// <summary>A run that starts straight away (a scheduled one has no queue to wait in). Made through <see cref="ScheduledTask.StartRun"/>.</summary>
+    internal static TaskRun Start(Guid taskId, Guid ownerId, RunTrigger trigger, DateTimeOffset now)
     {
         var run = Queue(taskId, ownerId, trigger, now);
         run.Status = RunStatus.Running;

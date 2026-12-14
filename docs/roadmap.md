@@ -19,13 +19,14 @@ The app was first a Next.js app with its own database code; the logic has since 
 - Scheduled tasks with a background scheduler, Run now, run history and result emails.
 - Settings: profile, notification switches, appearance, plan and usage.
 - Two plans with limits enforced in the backend; guests need Google to use AI.
+- Paying for Pro through Stripe (test mode): checkout, customer portal, webhooks, grace period after a failed payment, and the subscription cancelled when an account is deleted.
 - Docs, and 130 or so unit tests of the backend.
 
 ## Not built yet
 
 | Item | What is missing | Notes |
 | --- | --- | --- |
-| **Payments (Stripe)** | Checkout, webhook, billing portal, a subscription record | Plan: the backend owns all of it, and an active subscription makes a user Pro (see [external-services.md](external-services.md#stripe-payments-planned)). Needs a Stripe account, a test secret key, the webhook secret and the Pro price id. The upgrade buttons say "coming soon" until `PAYMENTS_ENABLED` is flipped |
+| **Payments in production** | Paying works in Stripe's **test mode** (sandbox) only | Activate a Stripe account, switch to live keys and a live price and webhook ([external-services.md](external-services.md#going-live-later)). Not built: a yearly plan, an in-app refund flow (refund in Stripe's dashboard), invoices inside the app (they are in Stripe's customer portal) |
 | **Admin area** | `/admin` overview, revenue, users and plans are placeholders | Admins already get Pro; the pages show nothing yet |
 | **Voice end-to-end test** | Needs Fish Audio API credit | |
 | **Rate limiting** (per caller, per kind of call, and guest sign-ups per address; all in `appsettings.json`) | Counters are in memory per instance | Share them (for example Redis) before running several API instances. See [configuration.md](configuration.md#rate-limiting) |
@@ -61,7 +62,13 @@ The reasons behind how things are. Dates are when the decision was made.
 | **The Free AI period is anchored on the account's creation date.** | It starts over every month for each user, with no shared reset day when everyone's allowance refills at once |
 | **Scheduled tasks are limited by how many times they run each month, not by how many exist.** (changed from "how many exist", December 2026) | A task's cost is the AI it calls on every run, so the run is what to count. "2 tasks" let a Free user run a task every 15 minutes at no limit. A run on a schedule or with Run now counts the same; a failed run is given back; when runs are used up the tasks pause (turns are skipped, nothing is deleted). A separate cap on how many tasks exist (`Scheduler:MaxTasksPerUser`) only keeps the database tidy |
 | **A task run counts toward the notebook limit when it creates a notebook, and runs fail with a clear reason over any limit.** | Limits mean the same everywhere. Going back to Free never deletes anything |
-| **Admins (by email) get Pro for free.** | A simple way to lift limits for the owner and for testing, until subscriptions exist |
+| **Admins (by email) get Pro for free.** | A simple way to lift limits for the owner and for testing. Admins are never sent to checkout |
+| **Payments use Stripe's hosted Checkout and customer portal, not our own card form.** | No card data in our app (the least security and compliance work), and cancelling, card changes and invoices come for free. The app keeps only a copy of the subscription's status |
+| **Stripe is used in test mode first, for a real demo with no real money.** (December 2026) | Stripe's sandbox is the real flow with fake money. Going live later is a change of keys and price, not of code |
+| **After a failed payment, Pro stays on for a few days (`Plans:PastDueGraceDays`), then the user goes back to Free.** | Stripe retries the card for days; cutting Pro the minute a card fails would punish a customer for a temporary problem. Nothing is deleted |
+| **Cancelling ends Pro at the end of the period already paid for, with no refund by the app.** | The usual subscription rule; it matches what the FAQ promises |
+| **The price is in euro (`Plans:Currency`).** | The business is in Finland. The number on the pages is for display; the Stripe Price is what is charged |
+| **Confirm the checkout when the user comes back, as well as listening to webhooks.** | Pro is on at once, and it works on a development machine without the Stripe CLI. Renewals and cancellations still arrive by webhook |
 | **Tunable numbers (plan limits, price, task timing, rate limits) live in `appsettings.json`, and the pages read them from the API.** | One place to change a rule, no copy in the frontend to forget. Numbers that are tied to a protocol or a security bound (AI input sizes, uploads, invite counts) stay in code ([configuration.md](configuration.md#what-stays-in-code)) |
 | **Rate limiting is built into the API (per user or address, per kind of call), and new guests are limited per address and in total.** | Stops a script from hammering the API or filling the database with guests. Counters are in memory, which is fine for one instance |
 | **Document text is extracted in the backend (PdfPig for PDF, the XML inside the zip for Word), not in Next.js.** | It is data processing, so it follows the "backend owns the logic" rule, and it can read a notebook's stored file directly after the same access check. PDF pages drawn as pictures for scanned files stay in the browser because that is rendering |

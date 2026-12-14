@@ -4,6 +4,7 @@ using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Common.Specifications;
 using KaiNoteBook.Application.Scheduling;
+using KaiNoteBook.Domain.Billing;
 using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Scheduling.Entities;
@@ -166,6 +167,44 @@ internal sealed class FakeAiUsageStore : IAiUsageStore
     public int TotalTaskRuns => _runs.Values.Sum();
 }
 
+internal sealed class FakePaymentGateway : IPaymentGateway
+{
+    public bool IsConfigured { get; init; } = true;
+    public bool Fails { get; init; }
+    public List<Guid> CustomersCreatedFor { get; } = [];
+    public List<string> CanceledSubscriptions { get; } = [];
+    public Dictionary<string, CheckoutOutcome> Checkouts { get; } = [];
+
+    /// <summary>What <see cref="ReadWebhook"/> returns for a payload; a payload that isn't here fails verification.</summary>
+    public Dictionary<string, PaymentSubscriptionState?> Webhooks { get; } = [];
+
+    public Task<string> CreateCustomerAsync(Guid userId, string email, string? name, CancellationToken cancellationToken = default)
+    {
+        if (Fails) throw new InvalidOperationException("provider down");
+        CustomersCreatedFor.Add(userId);
+        return Task.FromResult($"cus_{userId:N}");
+    }
+
+    public Task<string> CreateCheckoutUrlAsync(string customerId, Guid userId, string successUrl, string cancelUrl, CancellationToken cancellationToken = default) =>
+        Fails ? throw new InvalidOperationException("provider down") : Task.FromResult($"https://pay.test/checkout/{customerId}");
+
+    public Task<string> CreatePortalUrlAsync(string customerId, string returnUrl, CancellationToken cancellationToken = default) =>
+        Fails ? throw new InvalidOperationException("provider down") : Task.FromResult($"https://pay.test/portal/{customerId}");
+
+    public Task<CheckoutOutcome?> GetCheckoutAsync(string checkoutId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Checkouts.TryGetValue(checkoutId, out var outcome) ? outcome : null);
+
+    public PaymentSubscriptionState? ReadWebhook(string payload, string signature) =>
+        signature == "valid" && Webhooks.TryGetValue(payload, out var state) ? state : throw new PaymentWebhookException("bad signature");
+
+    public Task CancelSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default)
+    {
+        if (Fails) throw new InvalidOperationException("provider down");
+        CanceledSubscriptions.Add(subscriptionId);
+        return Task.CompletedTask;
+    }
+}
+
 internal static class TestEntitlements
 {
     /// <summary>An entitlement service for <paramref name="user"/>, with whatever notebooks and tasks they already have.</summary>
@@ -176,8 +215,11 @@ internal static class TestEntitlements
         FakeAiUsageStore? usage = null,
         TimeProvider? clock = null,
         PlanOptions? plans = null,
-        SchedulerOptions? scheduler = null) =>
-        new(new FakeRepository<User>(user), notebooks ?? new FakeRepository<Notebook>(), tasks ?? new FakeRepository<ScheduledTask>(), usage ?? new FakeAiUsageStore(), new PlanCatalog(plans ?? new PlanOptions()), scheduler ?? new SchedulerOptions(), clock ?? TimeProvider.System);
+        SchedulerOptions? scheduler = null,
+        FakeRepository<Subscription>? subscriptions = null,
+        FakePaymentGateway? payments = null) =>
+        new(new FakeRepository<User>(user), notebooks ?? new FakeRepository<Notebook>(), tasks ?? new FakeRepository<ScheduledTask>(), usage ?? new FakeAiUsageStore(), new PlanCatalog(plans ?? new PlanOptions()), scheduler ?? new SchedulerOptions(),
+            subscriptions ?? new FakeRepository<Subscription>(), payments ?? new FakePaymentGateway(), clock ?? TimeProvider.System);
 
     public static User GoogleUser(string email = "owner@example.com") => User.CreateFromGoogle("google-" + Guid.NewGuid(), Email.Create(email), "Owner", null);
 }

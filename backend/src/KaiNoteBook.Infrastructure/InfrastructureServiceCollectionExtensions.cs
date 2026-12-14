@@ -4,6 +4,7 @@ using KaiNoteBook.Application.Scheduling;
 using KaiNoteBook.Infrastructure.ExternalServices.Ai;
 using KaiNoteBook.Infrastructure.ExternalServices.Documents;
 using KaiNoteBook.Infrastructure.ExternalServices.Emailing;
+using KaiNoteBook.Infrastructure.ExternalServices.Payments;
 using KaiNoteBook.Infrastructure.ExternalServices.Search;
 using KaiNoteBook.Infrastructure.Scheduling;
 using KaiNoteBook.Infrastructure.ExternalServices.Speech;
@@ -33,6 +34,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IDomainEventDispatcher, MediatRDomainEventDispatcher>();
         services.AddEmailSender(configuration);
         services.AddFileStorage(configuration);
+        services.AddPayments(configuration);
         services.AddSingleton<IDocumentTextReader, DocumentTextReader>();
         services.AddSpeechToText(configuration);
         services.AddAi(configuration);
@@ -54,6 +56,23 @@ public static class InfrastructureServiceCollectionExtensions
     /// <summary>The settings in <paramref name="section"/>, or the defaults the options class declares for anything left out.</summary>
     private static T Bind<T>(IConfiguration configuration, string section) where T : class, new() =>
         configuration.GetSection(section).Get<T>() ?? new T();
+
+    /// <summary>Stripe when a secret key and a price are configured; otherwise a gateway that reports payments aren't set up, so the API still starts.</summary>
+    private static IServiceCollection AddPayments(this IServiceCollection services, IConfiguration configuration)
+    {
+        var secretKey = configuration[AppSettings.Stripe.SecretKey];
+        var priceId = configuration[AppSettings.Stripe.PriceId];
+        if (string.IsNullOrWhiteSpace(secretKey) || string.IsNullOrWhiteSpace(priceId))
+        {
+            services.AddSingleton<IPaymentGateway, NotConfiguredPaymentGateway>();
+            return services;
+        }
+
+        var webhookSecret = configuration[AppSettings.Stripe.WebhookSecret];
+        services.AddSingleton<IPaymentGateway>(new StripePaymentGateway(
+            new StripeOptions(secretKey.Trim(), priceId.Trim(), string.IsNullOrWhiteSpace(webhookSecret) ? null : webhookSecret.Trim())));
+        return services;
+    }
 
     /// <summary>S3 when all its settings are configured; otherwise a storage that fails clearly, so the API still starts without it.</summary>
     private static IServiceCollection AddFileStorage(this IServiceCollection services, IConfiguration configuration)

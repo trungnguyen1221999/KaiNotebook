@@ -115,6 +115,19 @@ public static class AppSettings
         public const string ApiKey = "YouTube:ApiKey";
     }
 
+    /// <summary>Keys under the "Stripe" section: taking payment for the paid plan (use Stripe's test keys while demoing).</summary>
+    public static class Stripe
+    {
+        /// <summary>A real secret, never commit a value for this. The key starting <c>sk_test_</c> (test mode) or <c>sk_live_</c>. Without it, payments are off.</summary>
+        public const string SecretKey = "Stripe:SecretKey";
+
+        /// <summary>The id of the Stripe Price the paid plan charges (<c>price_...</c>). Without it, payments are off.</summary>
+        public const string PriceId = "Stripe:PriceId";
+
+        /// <summary>A secret (<c>whsec_...</c>) that signs the notifications Stripe sends to <c>/api/billing/webhook</c>. Without it they are refused.</summary>
+        public const string WebhookSecret = "Stripe:WebhookSecret";
+    }
+
     /// <summary>Keys under the "Scheduler" section: the background service that runs scheduled tasks.</summary>
     public static class Scheduler
     {

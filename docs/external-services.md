@@ -13,7 +13,7 @@ All keys live in the **backend** (`backend/src/KaiNoteBook.Api`), never in the f
 - [Fish Audio (speech to text)](#fish-audio-speech-to-text)
 - [SendGrid (email)](#sendgrid-email)
 - [S3-compatible storage (files)](#s3-compatible-storage-files)
-- [Stripe (payments, planned)](#stripe-payments-planned)
+- [Stripe (payments)](#stripe-payments)
 - [Handling secrets](#handling-secrets)
 - [Adding a new service](#adding-a-new-service)
 
@@ -30,7 +30,7 @@ All keys live in the **backend** (`backend/src/KaiNoteBook.Api`), never in the f
 | Fish Audio | voice notes | `ISpeechToTextService` | No | starting a voice note reports it is not configured (`503`) |
 | SendGrid | invite and task emails | `IEmailSender` | No | emails are only written to the log |
 | S3 storage | covers, images, files | `IFileStorage` | No | anything that needs storage fails with a clear error |
-| Stripe | Pro subscriptions | not built yet | No | Pro cannot be bought |
+| Stripe | Pro subscriptions | `IPaymentGateway` | No | the upgrade buttons say "coming soon"; Pro can't be bought |
 
 "Not configured" services are replaced by a `NotConfigured...` or `NoOp...` implementation (in `Infrastructure/ExternalServices`), so a developer can run the API with only a database and Google credentials.
 
@@ -150,15 +150,52 @@ Every outgoing HTTP call has a timeout, and a failure is turned into a short mes
 - **If not configured:** the API still starts; operations that need storage fail with a clear message.
 - Key layout and size limits: [business-logic.md](business-logic.md#5-files-and-uploads).
 
-## Stripe (payments, planned)
+## Stripe (payments)
 
-Not built. The plan is for the backend to own all of it:
+Code: `Infrastructure/ExternalServices/Payments/StripePaymentGateway.cs` (the `IPaymentGateway` implementation, over the Stripe.net library), `Application/Commands/Billing` (the rules), `Api/Controllers/BillingController.cs`.
 
-- create a Checkout session for Pro (€29.99 per month) and a billing-portal session;
-- receive Stripe's webhook, verify its signature, and store a subscription record;
-- treat a user as Pro while that subscription is active (`active`, `trialing` or `past_due`), which plugs into `EntitlementService.PlanOf`.
+The backend owns all of it. The browser only goes where the backend sends it.
 
-Keys will be `Stripe:SecretKey`, `Stripe:WebhookSecret` and `Stripe:PricePro`, set as backend secrets. Until then users on Free stay on Free, and admins have Pro.
+| Step | What happens |
+| --- | --- |
+| Pay | `POST /api/billing/checkout` makes the user a Stripe **customer** (once) and a hosted **Checkout** session for the Pro price. The browser goes to Stripe's page and pays there. Card details never touch this app |
+| Come back | Stripe returns to Settings → Billing with `?checkout=success&checkout_id=cs_...`. The page calls `POST /api/billing/confirm`, which reads that checkout from Stripe and records the subscription, so Pro is on at once |
+| Afterwards | Stripe sends **webhooks** to `POST /api/billing/webhook` (renewals, cancellations, failed payments). The backend verifies the signature and updates the subscription |
+| Manage | `POST /api/billing/portal` opens Stripe's **customer portal**: change card, see invoices, cancel at the end of the period |
+| Delete account | The subscription is cancelled at Stripe first; if that fails the account is not deleted |
+
+The app treats a user as Pro while the subscription is `active` (or `trialing`), and for a few days (`Plans:PastDueGraceDays`) after a payment failed while Stripe retries. After that they are back on Free. Nothing is deleted. Rules: [business-logic.md](business-logic.md#2-plans-and-limits).
+
+### Settings
+
+| Key | Kind | Meaning |
+| --- | --- | --- |
+| `Stripe:SecretKey` | secret | `sk_test_...` (sandbox) or `sk_live_...`. Without it payments are off |
+| `Stripe:PriceId` | per environment | The id of the recurring Price for Pro (`price_...`). Without it payments are off |
+| `Stripe:WebhookSecret` | secret | `whsec_...`, the signing secret of the webhook endpoint. Without it webhooks are refused |
+
+Set them in user-secrets (development) or `Stripe__SecretKey`, `Stripe__PriceId`, `Stripe__WebhookSecret` (production). There is no publishable key because the app uses Stripe's hosted Checkout page, not Stripe.js. The price shown on the pages (`Plans:PaidPrice`, `Plans:Currency`) is only for display: **what is charged is the Stripe Price**, so keep them equal.
+
+### Setting up the sandbox (test mode, no real money)
+
+1. Sign up at stripe.com (free) and switch the dashboard to **Test mode** / a sandbox.
+2. **Developers → API keys:** copy the secret key (`sk_test_...`) into `Stripe:SecretKey`.
+3. **Product catalog → Add product:** "Kai NoteBook Pro", recurring, monthly, price **29.99 EUR**. Copy the Price id into `Stripe:PriceId`.
+4. **Give the product a tax code.** Stripe's *Managed Payments* is on by default and refuses checkout for a product without one. Use `txcd_10103000` (software as a service, personal use) on the product.
+5. **Settings → Billing → Customer portal:** save the default configuration once (allow cancelling at the end of the period, updating the card, invoice history), or Manage billing fails with "no configuration".
+6. **Webhooks on your computer:** install the Stripe CLI and run  
+   `stripe listen --forward-to https://localhost:7238/api/billing/webhook --skip-verify`  
+   It prints a `whsec_...` secret: put it in `Stripe:WebhookSecret` and restart the API. (Buying Pro works without the CLI because of the confirm step; renewals, cancellations and failed payments need it.)
+
+### Trying it
+
+Sign in with a Google account that is **not** in `Admin:Emails` (admins already have Pro), open Pricing and press *Get Pro*. On Stripe's page use the test card **4242 4242 4242 4242**, any future expiry, any CVC. More test cards (declined, needs 3-D Secure) are in Stripe's docs under *Testing*. To see a failed renewal, use *Test clocks* in the dashboard, or cancel from the portal to see "ends on".
+
+### Going live later
+
+Stripe supports Finland. Activate the account, create the product and price again in live mode, set the `sk_live_` key, the live price id and a live webhook endpoint (`https://<backend-host>/api/billing/webhook`, events `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`), and the same code runs. Check tax settings first.
+
+- **If not configured:** the API still starts; `GET /api/plans` says `paymentsEnabled: false` and the upgrade buttons say "coming soon".
 
 ## Handling secrets
 

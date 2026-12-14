@@ -87,12 +87,12 @@ public sealed class ScheduledTaskService : BackgroundService
 
     private async Task ClaimDueTasksAsync(ApplicationDbContext db, EntitlementService entitlements, DateTimeOffset now, List<Guid> runIds, CancellationToken cancellationToken)
     {
+        // The tasks themselves, not just a few columns: a run is made through its task.
         var due = await db.ScheduledTasks
             .AsNoTracking()
             .Where(t => t.Enabled && t.NextRunAt <= now)
             .OrderBy(t => t.NextRunAt)
             .Take(_options.MaxParallelRuns)
-            .Select(t => new { t.Id, t.OwnerId, t.Cron, t.TimeZone, t.NextRunAt })
             .ToListAsync(cancellationToken);
 
         foreach (var task in due)
@@ -114,7 +114,7 @@ public sealed class ScheduledTaskService : BackgroundService
             // An owner who has used all their runs this period gets no run (and no failed run in the history) until it resets.
             if ((await entitlements.CheckCanStartTaskRunAsync(task.OwnerId, cancellationToken)).IsFailure) continue;
 
-            var run = TaskRun.Start(task.Id, task.OwnerId, RunTrigger.Schedule, now);
+            var run = task.StartRun(RunTrigger.Schedule, now);
             db.TaskRuns.Add(run);
             await db.SaveChangesAsync(cancellationToken);
             runIds.Add(run.Id);

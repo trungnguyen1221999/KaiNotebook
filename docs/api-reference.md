@@ -11,6 +11,7 @@ The backend's HTTP API (`backend/src/KaiNoteBook.Api/Controllers`). In developme
 - [Voice notes](#voice-notes)
 - [AI](#ai)
 - [Documents](#documents)
+- [Billing](#billing)
 - [Scheduled tasks](#scheduled-tasks)
 - [Status codes](#status-codes)
 - [OpenAPI](#openapi)
@@ -38,14 +39,14 @@ The JWT claims: `sub` (user id), `role`, `account_type` (`Google` or `Guest`), `
 
 ## Users
 
-The signed-in user's own account. One anonymous route sits next to it: `GET /api/plans` returns `{ free: { notebooks, aiUsesPerMonth, taskRunsPerMonth }, paid: { ... }, paidPrice, currency }`, the numbers from `appsettings.json` ([configuration.md](configuration.md#plans)), so the public pages can show them.
+The signed-in user's own account. One anonymous route sits next to it: `GET /api/plans` returns `{ free: { notebooks, aiUsesPerMonth, taskRunsPerMonth }, paid: { ... }, paidPrice, currency, paymentsEnabled }`, the numbers from `appsettings.json` ([configuration.md](configuration.md#plans)), so the public pages can show them.
 
 | Method and path | Body | Returns |
 | --- | --- | --- |
 | `GET /api/users/me` | | `{ id, accountType, name, email, avatarUrl, createdAt, notifyOnShare, notifyOnTaskRun }` |
-| `GET /api/users/me/entitlements` | | `{ plan, complimentary, canUseAi, ai: { used, limit, resetsAt }, notebooks: { used, limit }, tasks: { used, limit }, taskRuns: { used, limit, resetsAt }, plans }`. `plan` is `Free` or `Paid`; a `limit` of `null` is unlimited; `tasks` is how many tasks exist against the most an account may have; `taskRuns` is the scheduled runs used this period; `plans` is the same as `GET /api/plans` |
+| `GET /api/users/me/entitlements` | | `{ plan, complimentary, canUseAi, ai: { used, limit, resetsAt }, notebooks: { used, limit }, tasks: { used, limit }, taskRuns: { used, limit, resetsAt }, plans, subscription }`. `plan` is `Free` or `Paid`; a `limit` of `null` is unlimited; `tasks` is how many tasks exist against the most an account may have; `taskRuns` is the scheduled runs used this period; `plans` is the same as `GET /api/plans`; `subscription` is `{ status, currentPeriodEnd, cancelAtPeriodEnd, graceEndsAt }` (`status` is `Active`, `PastDue`, `Canceled` or `None`) or `null` when the user has never subscribed |
 | `PATCH /api/users/me/notifications` | `{ notifyOnShare?, notifyOnTaskRun? }` (a field left out is unchanged) | The updated account |
-| `DELETE /api/users/me` | | `204`. Permanently deletes the account and everything in it |
+| `DELETE /api/users/me` | | `204`. Permanently deletes the account and everything in it. A running subscription is cancelled first; if that fails the answer is `503` and nothing is deleted |
 
 ## Notebooks
 
@@ -125,6 +126,19 @@ Reads the text of a document for the AI chat. Nothing is stored. Any signed-in u
 | `POST /api/documents/extract-stored` | `{ key, name }`: the key of a file uploaded into a notebook the caller can open | The same |
 
 Errors: `400` no file; `404` the key is not a notebook file, the caller cannot open it, or it is gone; `413` too large (5 MB uploaded, 25 MB stored); `415` not a PDF, Word or text file; `422` no readable text (for example a scanned PDF) or damaged/encrypted; `503` storage unavailable.
+
+## Billing
+
+Paying for the Pro plan through Stripe (see [external-services.md](external-services.md#stripe-payments)). The three signed-in routes are rate-limited like creating things (`RateLimiting:Create`).
+
+| Method and path | Auth | Body | Returns |
+| --- | --- | --- | --- |
+| `POST /api/billing/checkout` | signed in | | `{ url }`: Stripe's hosted payment page; the browser goes there. `403` for a guest, `409` if the user already has Pro, `503` if payments are not set up or Stripe is down |
+| `POST /api/billing/portal` | signed in | | `{ url }`: Stripe's page to change the card, see invoices or cancel. `404` if the user has no subscription yet |
+| `POST /api/billing/confirm` | signed in | `{ checkoutId }` | `200`. Reads a checkout the user has just come back from, so Pro is on at once. `404` for an unknown checkout or one that belongs to someone else, `400` if it was not completed |
+| `POST /api/billing/webhook` | anonymous, **signed** | Stripe's event, as sent | `200`. Applies `customer.subscription.created`, `.updated` and `.deleted` and ignores other events. `400` without a valid `Stripe-Signature` |
+
+The webhook has no sign-in: it is trusted only if its `Stripe-Signature` header verifies against `Stripe:WebhookSecret`. The same notification arriving twice, or an older one arriving late, changes nothing.
 
 ## Scheduled tasks
 

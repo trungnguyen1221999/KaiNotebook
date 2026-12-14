@@ -42,7 +42,7 @@ KaiNoteBook.Domain          Entities, value objects, rules. Depends on nothing
 
 | Layer | Holds | Must not |
 | --- | --- | --- |
-| **Domain** | `User`, `Notebook`, `Page`, `Element`, `NotebookShare`, `ScheduledTask`, `TaskRun`; value objects (`Email`, `Cover`, `Template`, `TemplateSlot`); the domain events; `Result`, `DomainException` | Reference any package or other project |
+| **Domain** | `User`, `Notebook`, `Page`, `Element`, `NotebookShare`, `ScheduledTask`, `TaskRun`, `Subscription`; value objects (`Email`, `Cover`, `Template`, `TemplateSlot`); the domain events; `Result`, `DomainException` | Reference any package or other project |
 | **Application** | Commands and queries with their handlers, `IRepository<T>` and the interfaces for outside things, specifications, DTOs, the agent loop and tools, `EntitlementService`, `ScheduledTaskRunner`, `FlowLayout`, `CronSchedule` | Know about EF Core, HTTP or a provider's SDK |
 | **Infrastructure** | `ApplicationDbContext`, entity mappings, migrations, `EfRepository<T>`, `UnitOfWork`, `AiUsageStore`, every `ExternalServices/*` client, `JwtTokenGenerator`, `ScheduledTaskService` | Hold business rules |
 | **Api** | One controller per area, request records, the JWT and Google setup, status-code mapping | Hold business rules; controllers only translate HTTP to a MediatR request and a `Result` back to a status |
@@ -81,7 +81,7 @@ Infrastructure/
 
 **Optional services are replaced, not branched.** Every optional outside service has a `NotConfigured...` or `NoOp...` implementation chosen at startup, so code never asks "is Gemini set up?" except through `IsConfigured` flags where the message matters. See [external-services.md](external-services.md#adding-a-new-service).
 
-**Aggregates.** `Notebook` owns its `NotebookShare`s. `Page` is its own aggregate (its elements are loaded only with it), related to its notebook by a foreign key so deleting a notebook cascades in the database. `User` and `ScheduledTask`/`TaskRun` are separate aggregates that point at the user by id.
+**Aggregates.** `Notebook` is the root of the notebook aggregate: its `Page`s and `NotebookShare`s exist only through it, and a `Page`'s `Element`s only through the page. `ScheduledTask` is the root of the task aggregate: its `TaskRun`s exist only through it. `User` and `Subscription` are separate roots; a subscription points at the user by id. The rule, enforced by the code: **a dependent entity cannot be created directly.** Its factory is `internal` to the Domain project and only the root's method calls it (`notebook.AddPage`, `notebook.InviteByEmail`, `page.AddElement`, `task.QueueRun`, `task.StartRun`), so nothing outside the Domain can make one that breaks the root's rules. Pages and runs are still loaded and saved through their own repository, and are related to their parent by a foreign key so deleting the parent cascades in the database.
 
 **Atomic SQL where concurrency matters.** The AI-use counter (`AiUsageStore`) and the scheduler's claim of a due task are single SQL statements, so concurrent requests or instances cannot overspend or double-run.
 

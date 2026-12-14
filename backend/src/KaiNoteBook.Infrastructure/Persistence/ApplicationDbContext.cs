@@ -1,3 +1,4 @@
+using KaiNoteBook.Domain.Billing;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Scheduling.Entities;
 using KaiNoteBook.Domain.Users.Entities;
@@ -22,6 +23,7 @@ public sealed class ApplicationDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<ScheduledTask> ScheduledTasks => Set<ScheduledTask>();
     public DbSet<TaskRun> TaskRuns => Set<TaskRun>();
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

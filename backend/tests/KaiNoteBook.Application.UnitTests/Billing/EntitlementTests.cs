@@ -178,7 +178,7 @@ public class EntitlementTests
         var usage = new FakeAiUsageStore();
         var service = TestEntitlements.For(user, usage: usage);
         for (var i = 0; i < 10; i++) await service.ReserveTaskRunAsync(user.Id, CancellationToken.None);
-        var run = TaskRun.Start(task.Id, user.Id, RunTrigger.Schedule, DateTimeOffset.UtcNow);
+        var run = task.StartRun(RunTrigger.Schedule, DateTimeOffset.UtcNow);
         var ai = new FakeAiClient();
 
         await Runner(run, new FakeRepository<Notebook>(), ai, user, new FakeRepository<ScheduledTask>(task), usage).ExecuteAsync(run.Id, CancellationToken.None);
@@ -189,7 +189,7 @@ public class EntitlementTests
         Assert.Equal(10, usage.TotalTaskRuns);
 
         var full = NotebooksOf(user, 5);
-        var second = TaskRun.Start(task.Id, user.Id, RunTrigger.Schedule, DateTimeOffset.UtcNow);
+        var second = task.StartRun(RunTrigger.Schedule, DateTimeOffset.UtcNow);
 
         await Runner(second, full, ai, user, new FakeRepository<ScheduledTask>(task), new FakeAiUsageStore()).ExecuteAsync(second.Id, CancellationToken.None);
 

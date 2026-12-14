@@ -38,6 +38,7 @@ They are deployed separately and can be on different hosts. The frontend's Verce
 | `Admin__Emails__0`, `Admin__Emails__1`... | Admin Google emails (replaces the list in `appsettings.json`) |
 | `Gemini__ApiKey`, `Tavily__ApiKey`, `YouTube__ApiKey`, `FishAudio__ApiKey` | Provider keys (each switches one feature on) |
 | `SendGrid__ApiKey`, `SendGrid__FromEmail`, `SendGrid__FromName` | Email |
+| `Stripe__SecretKey`, `Stripe__PriceId`, `Stripe__WebhookSecret` | Payments (live keys in production). The webhook endpoint to register at Stripe is `https://<backend-host>/api/billing/webhook` |
 | `S3__Endpoint`, `S3__Region`, `S3__Bucket`, `S3__AccessKeyId`, `S3__SecretAccessKey` | Storage |
 | `Scheduler__Enabled` | `true` on the instance that runs tasks; `false` elsewhere |
 | Any other tunable number, for example `Plans__Free__Notebooks` or `RateLimiting__Ai__Permits` | See [configuration.md](configuration.md) for the full list and defaults |

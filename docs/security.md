@@ -9,6 +9,7 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 - [Files](#files)
 - [The AI](#the-ai)
 - [Secrets and keys](#secrets-and-keys)
+- [Payments](#payments)
 - [Privacy and deletion](#privacy-and-deletion)
 - [Known gaps](#known-gaps)
 - [Before going to production](#before-going-to-production)
@@ -31,7 +32,7 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 
 ## Authorization
 
-- Controllers are `[Authorize]` by default. The only anonymous routes: Google login and callback, guest sign-in, and `GET /api/notebooks/{id}/invite-preview` (which returns only the title, emoji and owner's name of a notebook whose id you already know).
+- Controllers are `[Authorize]` by default. The only anonymous routes: Google login and callback, guest sign-in, `GET /api/plans`, `GET /api/notebooks/{id}/invite-preview` (which returns only the title, emoji and owner's name of a notebook whose id you already know), and `POST /api/billing/webhook` (trusted only by its Stripe signature, see [Payments](#payments)).
 - **Ownership and roles** are checked in the handlers, never in the controller: `NotebookAccess` combines ownership, an email invite and link access, and the strongest applies. View, Edit and Owner are enforced for content, uploads, voice, sharing and deletion.
 - **Plan and account rules** (AI uses, task runs, the notebook limit, "Google account required") are checked in the backend by `EntitlementService` ([business-logic.md](business-logic.md#2-plans-and-limits)).
 - **Other people's data** is never reachable by id: queries are scoped to the caller (own notebooks, own tasks, own runs), and a task's destination notebook must belong to the same user.
@@ -70,9 +71,17 @@ Everything that goes to a provider is bounded first, so one request cannot run u
 - **Cost control:** inputs are bounded, runs have a step limit, scheduled runs have a time budget, and Free accounts have a monthly allowance counted atomically.
 - The app does not store chat conversations on the server. What the user sends is forwarded to the configured provider to answer the request; how the provider handles it is governed by that provider's terms, so check them for the plan you use.
 
+## Payments
+
+- **Card details never touch this app.** Paying happens on Stripe's hosted Checkout page and the customer portal; the backend only holds Stripe's ids (customer, subscription) and the subscription's status and dates.
+- **The webhook is verified, not trusted.** `POST /api/billing/webhook` has no sign-in; it accepts a notification only if its `Stripe-Signature` header verifies against `Stripe:WebhookSecret` (the library also rejects stale timestamps). With no secret configured it refuses everything. A repeated or late notification changes nothing.
+- **Only the owner's checkout counts.** Confirming a checkout (`/api/billing/confirm`) works only for the user the checkout was started for, so a checkout id can't be used to give someone else Pro.
+- **The browser never decides the plan.** It only goes where the backend sends it; what is charged is the Stripe Price, and what a user gets is read from their subscription in the database.
+- **Use test keys until you go live.** A `sk_test_` key moves no real money.
+
 ## Secrets and keys
 
-- Keys: `Jwt:Secret`, `Authentication:Google:ClientSecret`, the database connection string, `Gemini`, `Tavily`, `YouTube`, `FishAudio` and `SendGrid` API keys, and the S3 secret.
+- Keys: `Jwt:Secret`, `Authentication:Google:ClientSecret`, the database connection string, `Gemini`, `Tavily`, `YouTube`, `FishAudio` and `SendGrid` API keys, the S3 secret, and the Stripe secret key and webhook secret (`Stripe:SecretKey`, `Stripe:WebhookSecret`).
 - Development: `dotnet user-secrets`. Production: environment variables. Never in `appsettings.json` or any file in git.
 - **Rotate a key** if it was ever pasted in a chat, an issue, a commit or a screenshot. To rotate: create the new key at the provider, set it in the backend, restart, then delete the old key at the provider. Rotating `Jwt:Secret` signs everyone out.
 - Use a `Jwt:Secret` of at least 32 random characters, different in each environment.
@@ -80,7 +89,7 @@ Everything that goes to a provider is bounded first, so one request cannot run u
 
 ## Privacy and deletion
 
-- A user can delete their account (Settings → Profile). It removes their notebooks, files, tasks, runs, usage counters and their place on shared notebooks. There is no export.
+- A user can delete their account (Settings → Profile). It cancels their subscription first, then removes their notebooks, files, tasks, runs, usage counters, subscription record and their place on shared notebooks. If the subscription can't be cancelled the account is kept, so nobody keeps being charged. There is no export. Stripe keeps its own records of past payments, as the law requires.
 - Email addresses are used to sign in, to match invites, and to send the invite and task emails the user has not turned off.
 - Guests store no personal data at all: no name, no email.
 
@@ -106,3 +115,4 @@ These are real risks that are not handled yet:
 6. Make sure `ASPNETCORE_ENVIRONMENT=Production` (the OpenAPI document is only served in Development).
 7. Back up the database and test a restore.
 8. Run `dotnet list package --vulnerable` and `npm audit` and act on the results.
+9. For payments: rotate the Stripe test key (it was shared in a chat), then activate the Stripe account, use live keys and a live price, and register the live webhook endpoint with its own `Stripe:WebhookSecret` ([external-services.md](external-services.md#going-live-later)).

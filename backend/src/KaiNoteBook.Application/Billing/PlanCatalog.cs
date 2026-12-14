@@ -26,6 +26,9 @@ public sealed class PlanOptions
     /// <summary>The currency of <see cref="PaidPrice"/>, as a three-letter ISO 4217 code.</summary>
     public string Currency { get; set; } = "EUR";
 
+    /// <summary>How many days after a failed payment the paid plan keeps working while the payment is retried, before the account goes back to Free.</summary>
+    public int PastDueGraceDays { get; set; } = 3;
+
     /// <summary>Refuses a limit that makes no sense, so a typo in appsettings.json stops the app at start instead of locking users out.</summary>
     public void Validate()
     {
@@ -38,6 +41,7 @@ public sealed class PlanOptions
 
         if (PaidPrice < 0) throw new InvalidOperationException("Plans:PaidPrice can't be negative.");
         if (Currency.Length != 3 || !Currency.All(char.IsAsciiLetter)) throw new InvalidOperationException("Plans:Currency must be a three-letter code such as EUR.");
+        if (PastDueGraceDays < 0) throw new InvalidOperationException("Plans:PastDueGraceDays can't be negative.");
     }
 }
 
@@ -57,4 +61,6 @@ public sealed class PlanCatalog
     public decimal PaidPrice => _options.PaidPrice;
 
     public string Currency => _options.Currency.ToUpperInvariant();
+
+    public TimeSpan PastDueGrace => TimeSpan.FromDays(_options.PastDueGraceDays);
 }

@@ -6,7 +6,8 @@ import { Check, Crown, Sparkles } from "lucide-react";
 import { GoogleButton } from "@/components/auth/google-button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { PAYMENTS_ENABLED, buildPlans, formatPrice, type Entitlements, type PlanId, type PlansConfig } from "@/lib/billing/plans";
+import { useBillingRedirect } from "@/components/billing/use-billing-redirect";
+import { buildPlans, formatPrice, type Entitlements, type PlanId, type PlansConfig } from "@/lib/billing/plans";
 import { cn } from "@/lib/utils";
 
 const ORDER: PlanId[] = ["free", "paid"];
@@ -16,6 +17,9 @@ export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
   const current = entitlements.plan;
   const guest = !entitlements.canUseAi;
   const plans = buildPlans(entitlements.plans);
+  const paymentsEnabled = entitlements.plans.paymentsEnabled;
+  const { pending, checkout, portal } = useBillingRedirect();
+
   return (
     <>
       <div className="mx-auto mt-12 grid max-w-3xl gap-5 md:grid-cols-2 md:items-stretch">
@@ -25,7 +29,13 @@ export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
           const isCurrent = current === id;
 
           let action: React.ReactNode = null;
-          if (isCurrent) {
+          if (isCurrent && featured && entitlements.subscription && !entitlements.complimentary) {
+            action = (
+              <Button size="lg" variant="outline" className="w-full rounded-xl" disabled={pending !== null} onClick={portal}>
+                {pending === "portal" ? "Opening…" : "Manage billing"}
+              </Button>
+            );
+          } else if (isCurrent) {
             action = (
               <Button size="lg" variant="outline" className="w-full rounded-xl" disabled>
                 <Check data-icon="inline-start" />
@@ -37,10 +47,11 @@ export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
               <Button
                 size="lg"
                 className="w-full rounded-xl bg-brand text-brand-foreground hover:opacity-95"
-                disabled={!PAYMENTS_ENABLED || guest}
+                disabled={!paymentsEnabled || guest || pending !== null}
+                onClick={checkout}
               >
                 <Sparkles data-icon="inline-start" />
-                {PAYMENTS_ENABLED ? `Get ${plan.name}` : "Coming soon"}
+                {!paymentsEnabled ? "Coming soon" : pending === "checkout" ? "Opening checkout…" : `Get ${plan.name}`}
               </Button>
             );
           } else {
@@ -106,7 +117,7 @@ export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
           <GoogleButton next="/dashboard/pricing" label="Sign in with Google" />
         </div>
       )}
-      {!PAYMENTS_ENABLED && <p className="mt-6 text-center text-sm text-muted-foreground">Upgrades aren’t open yet. We’ll announce Pro soon.</p>}
+      {!paymentsEnabled && <p className="mt-6 text-center text-sm text-muted-foreground">Upgrades aren’t open yet. We’ll announce Pro soon.</p>}
     </>
   );
 }
@@ -149,7 +160,11 @@ function buildFaq({ free, paid }: PlansConfig) {
     },
     {
       q: "Can I cancel anytime?",
-      a: "Yep, anytime. Head to Settings → Billing and cancel, and you keep Pro until the period you already paid for runs out. Your notebooks are never deleted.",
+      a: "Yep, anytime. Go to Settings → Billing and choose Manage billing, where you can cancel, change your card and see your invoices. You keep Pro until the period you already paid for runs out, and your notebooks are never deleted.",
+    },
+    {
+      q: "What if a payment fails?",
+      a: "Your card is tried again for a few days and you keep Pro meanwhile, with a note in Settings → Billing asking you to update your card. If it still doesn’t go through, you go back to Free. Nothing is deleted.",
     },
     { q: "What happens if I go back to Free?", a: backToFree },
   ];

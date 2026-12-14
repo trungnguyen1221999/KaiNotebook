@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { GoogleButton } from "@/components/auth/google-button";
 import { PlanCard } from "@/components/settings/plan-card";
+import { CheckoutReturn } from "@/components/billing/checkout-return";
 import { SettingsSection } from "@/components/settings/section";
 import { UsageMeter } from "@/components/settings/usage-meter";
 import { requireUser } from "@/lib/auth/session";
@@ -18,6 +19,7 @@ export default async function BillingSettingsPage() {
 
   return (
     <>
+      <CheckoutReturn />
       <PlanCard entitlements={entitlements} />
 
       {!entitlements.canUseAi && (

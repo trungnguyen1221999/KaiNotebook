@@ -1,15 +1,43 @@
-import Link from "next/link";
-import { Crown, Sparkles } from "lucide-react";
+"use client";
 
+import Link from "next/link";
+import { AlertTriangle, Crown, Sparkles } from "lucide-react";
+
+import { useBillingRedirect } from "@/components/billing/use-billing-redirect";
 import { Button } from "@/components/ui/button";
 import { buildPlans, describePlan, formatPrice, type Entitlements } from "@/lib/billing/plans";
 import { cn } from "@/lib/utils";
 
-/** The current plan and what to do about it. Managing a subscription (payment method, cancelling) comes with payments. */
+// UTC, so the server and the browser print the same day.
+const dateFormat = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const formatDate = (iso: string | null) => (iso ? dateFormat.format(new Date(iso)) : null);
+
+/** What the subscription is doing: renewing, ending, or failing to be paid. Null when there is nothing to say. */
+function subscriptionNote(entitlements: Entitlements): { text: string; warning: boolean } | null {
+  const sub = entitlements.subscription;
+  if (!sub || entitlements.complimentary) return null;
+
+  if (sub.status === "PastDue") {
+    const until = formatDate(sub.graceEndsAt);
+    return { text: `Your last payment didn’t go through. Update your card${until ? ` by ${until}` : ""} to keep Pro.`, warning: true };
+  }
+  if (sub.status === "Active") {
+    const end = formatDate(sub.currentPeriodEnd);
+    if (!end) return null;
+    return { text: sub.cancelAtPeriodEnd ? `Your subscription ends on ${end}. You keep Pro until then.` : `Renews on ${end}.`, warning: false };
+  }
+  return null;
+}
+
+/** The current plan and what to do about it: pay for Pro, or manage the subscription (card, invoices, cancelling) at Stripe. */
 export function PlanCard({ entitlements }: { entitlements: Entitlements }) {
   const plan = buildPlans(entitlements.plans)[entitlements.plan];
   const paid = entitlements.plan === "paid";
   const complimentary = entitlements.complimentary;
+  const paymentsEnabled = entitlements.plans.paymentsEnabled;
+  const { pending, checkout, portal } = useBillingRedirect();
+  const note = subscriptionNote(entitlements);
+  const status = complimentary ? "Complimentary" : entitlements.subscription?.status === "PastDue" ? "Payment failed" : entitlements.subscription?.cancelAtPeriodEnd ? "Ending" : "Active";
 
   return (
     <section className="overflow-hidden rounded-2xl border bg-card">
@@ -29,8 +57,15 @@ export function PlanCard({ entitlements }: { entitlements: Entitlements }) {
               <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
                 {plan.name}
                 {paid && (
-                  <span className="rounded-full bg-emerald-500/10 px-2 text-xs leading-5 font-medium text-emerald-700 dark:text-emerald-400">
-                    {complimentary ? "Complimentary" : "Active"}
+                  <span
+                    className={cn(
+                      "rounded-full px-2 text-xs leading-5 font-medium",
+                      status === "Payment failed"
+                        ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                        : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+                    )}
+                  >
+                    {status}
                   </span>
                 )}
               </h2>
@@ -42,17 +77,33 @@ export function PlanCard({ entitlements }: { entitlements: Entitlements }) {
           </div>
         </div>
 
-        <p className="mt-4 text-sm text-muted-foreground">
-          {describePlan(entitlements.plans[entitlements.plan])}
-        </p>
+        <p className="mt-4 text-sm text-muted-foreground">{describePlan(entitlements.plans[entitlements.plan])}</p>
+
+        {note && (
+          <p className={cn("mt-3 flex items-start gap-2 text-sm", note.warning ? "text-amber-700 dark:text-amber-400" : "text-foreground")}>
+            {note.warning && <AlertTriangle className="mt-0.5 size-4 shrink-0" />}
+            {note.text}
+          </p>
+        )}
       </div>
 
-      {!paid && (
+      {(!paid || (entitlements.subscription && !complimentary)) && (
         <div className="flex flex-wrap items-center gap-2 border-t px-5 py-4 sm:px-6">
-          <Button nativeButton={false} render={<Link href="/dashboard/pricing" />} className="rounded-lg">
-            <Sparkles data-icon="inline-start" />
-            See Pro
-          </Button>
+          {!paid ? (
+            <>
+              <Button className="rounded-lg" disabled={!paymentsEnabled || !entitlements.canUseAi || pending !== null} onClick={checkout}>
+                <Sparkles data-icon="inline-start" />
+                {!paymentsEnabled ? "Pro is coming soon" : pending === "checkout" ? "Opening checkout…" : `Upgrade to ${buildPlans(entitlements.plans).paid.name}`}
+              </Button>
+              <Button variant="ghost" nativeButton={false} render={<Link href="/dashboard/pricing" />} className="rounded-lg">
+                Compare plans
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" className="rounded-lg" disabled={pending !== null} onClick={portal}>
+              {pending === "portal" ? "Opening…" : "Manage billing"}
+            </Button>
+          )}
         </div>
       )}
     </section>

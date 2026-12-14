@@ -7,7 +7,7 @@ The rules of the product: who can do what, what each plan includes, and how the 
 Numbers in this document come from named constants in the code. The file is given next to each group so you can find the source.
 
 - [1. Accounts and identity](#1-accounts-and-identity)
-- [2. Plans and limits](#2-plans-and-limits)
+- [2. Plans and limits](#2-plans-and-limits) (including [Paying for Pro](#paying-for-pro))
 - [3. Notebooks, pages and templates](#3-notebooks-pages-and-templates)
 - [4. Sharing and access](#4-sharing-and-access)
 - [5. Files and uploads](#5-files-and-uploads)
@@ -77,7 +77,29 @@ Code: `backend/src/KaiNoteBook.Application/Billing/PlanCatalog.cs` (reads the nu
 | Scheduled task runs | 10 per period | 250 per period |
 | Page templates, sharing, export | All | All |
 
-Guests are on the Free plan. Admins are on Pro without paying ("complimentary"). Nobody can buy Pro yet: Stripe is not connected (see [Not built yet](#11-not-built-yet)).
+Guests are on the Free plan. Admins are on Pro without paying ("complimentary"). Everyone else becomes Pro by subscribing (see [Paying for Pro](#paying-for-pro)).
+
+### Paying for Pro
+
+Code: `Domain/Billing/Subscription.cs`, `Application/Commands/Billing`, `EntitlementService.PlanOfAsync`. Setup of the payment provider (Stripe): [external-services.md](external-services.md#stripe-payments).
+
+- **Who may pay:** a signed-in Google account that does not already have Pro. Guests are asked to sign in first (an email address is needed for the receipt). Admins already have Pro. Without a Stripe key and price, nobody can pay and the buttons say "coming soon".
+- **The plan is decided here, not by the browser.** `EntitlementService` makes a user Pro if they are an admin or their subscription is paid up; every limit is then read from that plan. A user who just paid is on Pro at once (the checkout is confirmed when they come back), and Stripe's webhooks keep it right afterwards.
+- **One subscription per user** (`subscriptions`, kept in step with Stripe by what Stripe reports). Its status is:
+
+| Status | Meaning | Pro? |
+| --- | --- | --- |
+| `None` | A Stripe customer exists but nothing was paid (checkout abandoned) | No |
+| `Active` | Paid and running (it may be set to end at the period's end) | Yes |
+| `PastDue` | The last payment failed and Stripe is retrying | Yes, for `Plans:PastDueGraceDays` (default 3) after the period ended, then No |
+| `Canceled` | Ended | No |
+
+- **Cancelling** is done by the user in Stripe's customer portal (Settings → Billing → Manage billing). It takes effect at the end of the period already paid for: the status stays `Active` with "ends on <date>" until then. There is no refund by the app.
+- **A failed payment** keeps Pro for the grace period while Stripe retries the card, and Settings → Billing asks the user to update it. If it still fails, the user goes back to Free. Nothing is deleted.
+- **Going back to Free** never deletes anything: notebooks over the limit stay readable and editable (see below), and tasks simply run only while there are runs left.
+- **Subscribing again** after the subscription ended is allowed. An old subscription's late "ended" news cannot cancel a new one, and news older than what is already known is ignored, so Stripe's duplicate or out-of-order notifications are safe.
+- **Deleting the account** cancels the subscription at Stripe first. If that fails the account is **not** deleted, so nobody keeps paying for an account that is gone.
+- The AI-use and task-run allowances use the same monthly period (the account's creation anniversary) for Free and Pro; Pro just has a bigger or no limit.
 
 ### What counts as one AI use
 
@@ -309,5 +331,5 @@ The backend returns a plain JSON string as the error body for expected failures,
 
 ## 11. Not built yet
 
-- **Payments.** Pro cannot be bought. The "Upgrade" buttons say "coming soon". Stripe checkout, the webhook and the billing portal will be built in the backend, with a subscription record that makes a user's plan Pro while it is active.
+- **Payments in production.** Paying for Pro works in Stripe's test mode (a sandbox with no real money). Going live means activating a Stripe account and switching to live keys; see [external-services.md](external-services.md#going-live-later). There is no yearly plan and no refund flow in the app (refunds are made in Stripe's dashboard).
 - **Admin area.** `/admin` pages (overview, revenue, users, plans) are placeholders.

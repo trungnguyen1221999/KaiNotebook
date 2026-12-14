@@ -55,13 +55,18 @@ dotnet user-secrets set "S3:Region" "<region>" --project backend/src/KaiNoteBook
 dotnet user-secrets set "S3:Bucket" "<bucket>" --project backend/src/KaiNoteBook.Api
 dotnet user-secrets set "S3:AccessKeyId" "<key id>" --project backend/src/KaiNoteBook.Api
 dotnet user-secrets set "S3:SecretAccessKey" "<secret>" --project backend/src/KaiNoteBook.Api
+dotnet user-secrets set "Stripe:SecretKey" "<sk_test_... from Stripe's test mode>" --project backend/src/KaiNoteBook.Api
+dotnet user-secrets set "Stripe:PriceId" "<price_... of the Pro price>" --project backend/src/KaiNoteBook.Api
+dotnet user-secrets set "Stripe:WebhookSecret" "<whsec_... printed by stripe listen>" --project backend/src/KaiNoteBook.Api
 ```
+
+Stripe takes a few more steps in the Stripe dashboard (a product with a tax code, the customer portal, the CLI for webhooks); they are in [external-services.md](external-services.md#setting-up-the-sandbox-test-mode-no-real-money). It costs nothing and moves no real money in test mode.
 
 For a hosted database use the connection string your provider gives you, adding `SSL Mode=Require` when it asks for it. If the password has special characters, quote the whole string.
 
 In Google Cloud, add `https://localhost:7238/signin-google` as an authorized redirect URI of your OAuth client.
 
-To make yourself an admin (Pro for free, no limits), replace the addresses in `Admin:Emails` in `backend/src/KaiNoteBook.Api/appsettings.json` with your Google email; it is applied the next time you sign in.
+To make yourself an admin (Pro for free, no limits), replace the addresses in `Admin:Emails` in `backend/src/KaiNoteBook.Api/appsettings.json` with your Google email; it is applied the next time you sign in. **To try paying for Pro, sign in with a Google account that is not an admin**, because admins already have Pro.
 
 ## 4. Create the database tables
 

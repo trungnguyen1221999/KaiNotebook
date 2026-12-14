@@ -224,7 +224,7 @@ public sealed class RunScheduledTaskNowCommandHandler : IRequestHandler<RunSched
         var busy = await _runs.FirstOrDefaultAsync(new UnfinishedRunsOfTaskSpecification(task.Id, now - _options.StaleAfter), cancellationToken);
         if (busy is not null) return Result.Failure<TaskRunDto>(SchedulingApplicationErrors.AlreadyRunning);
 
-        var run = TaskRun.Queue(task.Id, task.OwnerId, RunTrigger.Manual, now);
+        var run = task.QueueRun(RunTrigger.Manual, now);
         _runs.Add(run);
         // The run replaces the next scheduled one, so move the task on to the occurrence after it.
         if (request.CountAsNextRun && task.Enabled && task.NextRunAt is { } upcoming) task.ScheduleNext(CronSchedule.Next(task.Cron, task.TimeZone, upcoming));

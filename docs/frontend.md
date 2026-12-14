@@ -124,7 +124,8 @@ Element types and their data live in `lib/notebooks/elements.ts` (a zod schema p
 
 - **Voice notes** (`components/workspace/voice`): the microphone is read in the browser, speech is detected locally, and only spoken phrases are encoded as 16 kHz mono WAV (about 20 seconds at most) and sent. `voice-session.ts` starts a session (which uses one AI use) and sends phrases with its token; `voice-writer.ts` writes the transcript onto the page.
 - **Link previews:** link elements get their title and image by a server-side fetch (`lib/notebooks/link-preview.ts`), loaded when a notebook opens and after a task adds links.
-- **Plans and usage UI:** `lib/billing/plans.ts` holds the `Entitlements` type and builds the plan cards, FAQ and one-line summaries from the numbers the backend sends (`GET /api/plans`, and `plans` inside `/api/users/me/entitlements`); no limit is written in the frontend. Upgrade buttons say "coming soon" while `PAYMENTS_ENABLED` is false.
+- **Plans and usage UI:** `lib/billing/plans.ts` holds the `Entitlements` type and builds the plan cards, FAQ and one-line summaries from the numbers the backend sends (`GET /api/plans`, and `plans` inside `/api/users/me/entitlements`); no limit is written in the frontend. Whether upgrading is possible comes from `plans.paymentsEnabled`.
+- **Paying:** `lib/billing/actions.ts` (server actions) asks the backend for Stripe's page; `components/billing/use-billing-redirect.ts` sends the browser there ("Get Pro", "Upgrade", "Manage billing"). When Stripe sends the user back to Settings → Billing, `components/billing/checkout-return.tsx` confirms the checkout with the backend and refreshes. `components/settings/plan-card.tsx` shows the subscription ("Renews on…", "Ends on…", "Your last payment didn't go through").
 
 ## Styling and UI kit
 

@@ -123,6 +123,12 @@ public sealed class ScheduledTask : AuditableEntity
         Touch();
     }
 
+    /// <summary>A run of this task waiting to be picked up (started by hand with "Run now"). Runs are only made through their task.</summary>
+    public TaskRun QueueRun(RunTrigger trigger, DateTimeOffset now) => TaskRun.Queue(Id, OwnerId, trigger, now);
+
+    /// <summary>A run of this task that starts straight away (a scheduled one has no queue to wait in).</summary>
+    public TaskRun StartRun(RunTrigger trigger, DateTimeOffset now) => TaskRun.Start(Id, OwnerId, trigger, now);
+
     private void Apply(
         string name,
         string instructions,

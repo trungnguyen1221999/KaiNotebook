@@ -13,7 +13,7 @@ What is tested, how, and how to run it.
 
 | Where | Kind | Notes |
 | --- | --- | --- |
-| `backend/tests/KaiNoteBook.Application.UnitTests` | xUnit unit tests of the Application layer | About 133 tests. Use fakes for the database and every outside service |
+| `backend/tests/KaiNoteBook.Application.UnitTests` | xUnit unit tests of the Application layer | About 144 tests. Use fakes for the database and every outside service |
 | `backend/tests/KaiNoteBook.Domain.UnitTests` | xUnit | Empty so far; `dotnet test` reports "No test is available" for it, which is expected |
 | `frontend/` | none | No test runner is set up. `npm run typecheck` and `npm run lint` are the automatic checks |
 
@@ -101,6 +101,8 @@ Some behaviour only shows up against the real thing. Checks that have been usefu
 
 - **A guest through the API.** `POST /api/auth/guest` with the body `null` returns a token. Call endpoints with `Authorization: Bearer <token>`. A guest is on the Free plan with no Google account, so this checks the limits (5 notebooks, `402` on the sixth) and the Google-only responses (`403`).
 - **Account deletion.** Make a throwaway guest, create a notebook and a task, `DELETE /api/users/me`, then check the account answers `404` and the data is gone.
+- **Payments (Stripe test mode).** With the Stripe settings in place and a non-admin Google account: press *Get Pro* on the Pricing page, pay with the test card `4242 4242 4242 4242` (any future date, any CVC), and check you land on Settings → Billing with "Welcome to Pro", the plan card says Pro and "Renews on…", and the usage meters show no limit. Then *Manage billing*, cancel, and check the card says "Your subscription ends on…" (this one needs `stripe listen`). Delete the test account afterwards and check in Stripe's dashboard that the subscription is cancelled.
+- **The webhook by hand.** Post an event body to `/api/billing/webhook` signed with your `Stripe:WebhookSecret` (`Stripe-Signature: t=<unix time>,v1=<HMAC-SHA256 of "<t>.<body>" with the secret>`): a valid signature answers `200`, a wrong or missing one `400`.
 - **Rate limits.** Send `POST /api/auth/guest` with the body `null` six times: the sixth answers `429` with a `Retry-After` header (default `GuestSignupPerClient`: 5 an hour per address). Restarting the API clears the counters. Delete the throwaway guests afterwards.
 - **The AI-use counter under load.** The counter is one SQL statement. Run the same statement 25 times at once against a test user in the real database: exactly 20 should succeed, and deleting the user removes the counter row.
 - **A scheduled task.** Create one and press **Run now**; allow about 30 seconds. Check the run history and the notebook it wrote.

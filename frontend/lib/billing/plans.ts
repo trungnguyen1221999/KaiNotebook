@@ -23,7 +23,7 @@ export type Plan = {
 export type PlanLimits = { notebooks: number | null; aiUsesPerMonth: number | null; taskRunsPerMonth: number | null };
 
 /** Both plans' limits and the paid price, as the backend reads them from `appsettings.json` (`GET /api/plans`). */
-export type PlansConfig = { free: PlanLimits; paid: PlanLimits; paidPrice: number; currency: string };
+export type PlansConfig = { free: PlanLimits; paid: PlanLimits; paidPrice: number; currency: string; paymentsEnabled: boolean };
 
 export const PLAN_NAMES: Record<PlanId, string> = { free: "Free", paid: "Pro" };
 
@@ -76,12 +76,20 @@ export function describePlan(limits: PlanLimits): string {
   return `${notebooks}, ${ai} and ${runs}.`;
 }
 
-/** Flip once Stripe checkout is wired up; until then the upgrade buttons say it's coming soon. */
-export const PAYMENTS_ENABLED = false;
-
 /** "€29.99", "€30": whole amounts drop the cents. `currency` is an ISO 4217 code such as EUR. */
 export const formatPrice = (n: number, currency: string) =>
   new Intl.NumberFormat("en", { style: "currency", currency, minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);
+
+/** The paid subscription as the backend reports it (`status` is "Active", "PastDue", "Canceled" or "None"). */
+export type Subscription = {
+  status: "Active" | "PastDue" | "Canceled" | "None";
+  /** When the period already paid for ends and the next payment is due. */
+  currentPeriodEnd: string | null;
+  /** Cancelled by the user: Pro continues until `currentPeriodEnd`. */
+  cancelAtPeriodEnd: boolean;
+  /** For a failed payment, when Pro stops if it still hasn't gone through. */
+  graceEndsAt: string | null;
+};
 
 /** What the client knows about a user's plan and usage; read from the backend by `getEntitlements`. */
 export type Entitlements = {
@@ -98,6 +106,8 @@ export type Entitlements = {
   /** Scheduled task runs used this period, against the plan's allowance; the period starts over on `resetsAt`. */
   taskRuns: { used: number; limit: number | null; resetsAt: string | null };
   plans: PlansConfig;
+  /** The user's paid subscription, if they have started one. */
+  subscription: Subscription | null;
 };
 
 export type LimitKind = "ai" | "notebooks" | "taskRuns";

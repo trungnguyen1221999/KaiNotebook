@@ -6,9 +6,10 @@ import { ArrowRight, BookOpenText, CalendarClock, Check, Sparkles } from "lucide
 
 import { GoogleButton } from "@/components/auth/google-button";
 import type { UpgradeReason } from "@/components/billing/billing-provider";
+import { useBillingRedirect } from "@/components/billing/use-billing-redirect";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { PAYMENTS_ENABLED, buildPlans, describePlan, formatPrice, type Entitlements } from "@/lib/billing/plans";
+import { buildPlans, describePlan, formatPrice, type Entitlements } from "@/lib/billing/plans";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" });
 
@@ -67,6 +68,8 @@ export function UpgradeDialog({
   const copy = copyFor(reason, entitlements);
   const Icon = copy.icon;
   const pro = entitlements ? buildPlans(entitlements.plans).paid : null;
+  const paymentsEnabled = entitlements?.plans.paymentsEnabled === true;
+  const { pending, checkout } = useBillingRedirect();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -97,9 +100,13 @@ export function UpgradeDialog({
             </ul>
 
             <div className="space-y-3 px-6 pt-5 pb-5">
-              <Button size="lg" className="w-full rounded-xl" disabled={!PAYMENTS_ENABLED}>
+              <Button size="lg" className="w-full rounded-xl" disabled={!paymentsEnabled || pending !== null} onClick={checkout}>
                 <Sparkles data-icon="inline-start" />
-                {PAYMENTS_ENABLED && pro ? `Upgrade to ${pro.name} · ${formatPrice(pro.price, pro.currency)}/month` : "Upgrades are coming soon"}
+                {!paymentsEnabled || !pro
+                  ? "Upgrades are coming soon"
+                  : pending === "checkout"
+                    ? "Opening checkout…"
+                    : `Upgrade to ${pro.name} · ${formatPrice(pro.price, pro.currency)}/month`}
               </Button>
               <Button
                 variant="ghost"

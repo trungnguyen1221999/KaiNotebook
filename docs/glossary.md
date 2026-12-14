@@ -9,7 +9,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Agent** | The AI assistant that works inside a notebook: it answers, writes on pages, draws and searches |
 | **AI cursor** | The tool that lets a user select part of a page and ask the AI about it or Explain it |
 | **AI use** | The unit of the AI allowance: one chat message, one Explain, or one voice-note session. Scheduled tasks use task runs instead |
-| **Aggregate** | A group of entities loaded and saved together. `Notebook` (with its shares), `Page` (with its elements) and `ScheduledTask` are separate aggregates |
+| **Aggregate** | A group of entities loaded and saved together, with one **root** that guards the rules. `Notebook` (root of its pages, shares and, through pages, elements) and `ScheduledTask` (root of its runs) are roots; so are `User` and `Subscription`. A dependent entity can only be created through its root |
 | **Anniversary** | The day of the month an account was created. The Free plan's monthly AI period starts over on it |
 | **Chat mode / write mode** | The two ways to use the agent. Chat answers in text; write changes the page |
 | **Command / query** | A use case that changes data (command) or only reads (query), sent through MediatR to exactly one handler |
@@ -40,11 +40,14 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Run now** | Starting a task early: either a trial or a replacement for the next scheduled run |
 | **Scheduled task** | An instruction for the agent plus a schedule and a destination; it runs by itself and can email the result |
 | **Share** | Giving someone access to a notebook, by email invite or by link |
+| **Stripe** | The payment provider. Pro is paid on Stripe's hosted pages; the app keeps a copy of the subscription. Used in test mode (a sandbox with fake money) for now |
+| **Subscription** | A user's paid Pro plan: its status (`Active`, `PastDue`, `Canceled`, `None`), when the paid period ends and whether it is set to end. Kept in step with Stripe |
 | **Signed URL** | A short-lived address that lets the browser upload or download one file directly from storage |
 | **Skill** | A playbook added to the AI's prompt when a request calls for it (for example how to write a sketchnote) |
 | **Slot** | A named, editable printed area of a page template; a user can rename, hide or move it |
 | **Specification** | A reusable definition of which rows to read (filter, includes, ordering) |
 | **Template** | A page's paper: one of 15 backgrounds with writing zones. The look is frontend code |
 | **Tool** | An action the AI can call, such as `add_element`, `draw_diagram` or `web_search` |
+| **Webhook** | A message Stripe sends to `/api/billing/webhook` when something happens to a subscription (renewal, cancellation, failed payment). The app trusts it only if its signature verifies |
 | **Unit of work** | The single save at the end of a use case; domain events are sent after it |
 | **Zone** | A writing area of a template that the AI can place text into so it lines up with the paper |

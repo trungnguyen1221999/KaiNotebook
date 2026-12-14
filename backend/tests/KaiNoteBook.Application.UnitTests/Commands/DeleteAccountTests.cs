@@ -1,6 +1,7 @@
 using KaiNoteBook.Application.Commands.Users;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.UnitTests.TestDoubles;
+using KaiNoteBook.Domain.Billing;
 using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
@@ -14,8 +15,28 @@ public class DeleteAccountTests
     private static readonly User Me = User.CreateFromGoogle("g-me", Email.Create("me@example.com"), "Me", null);
 
     private static DeleteAccountCommandHandler Handler(
-        FakeRepository<User> users, FakeRepository<Notebook> notebooks, FakeUnitOfWork uow, FakeFileStorage storage) =>
-        new(users, notebooks, uow, storage, NullLogger<DeleteAccountCommandHandler>.Instance);
+        FakeRepository<User> users, FakeRepository<Notebook> notebooks, FakeUnitOfWork uow, FakeFileStorage storage,
+        FakeRepository<Subscription>? subscriptions = null, FakePaymentGateway? payments = null) =>
+        new(users, notebooks, subscriptions ?? new FakeRepository<Subscription>(), payments ?? new FakePaymentGateway(), uow, storage, NullLogger<DeleteAccountCommandHandler>.Instance);
+
+    [Fact]
+    public async Task A_running_subscription_is_cancelled_first_and_if_that_fails_nothing_is_deleted()
+    {
+        var subscription = Subscription.Start(Me.Id, "cus_1");
+        subscription.Apply("sub_1", SubscriptionStatus.Active, DateTimeOffset.UtcNow.AddDays(10), false, DateTimeOffset.UtcNow);
+        var users = new FakeRepository<User>(Me);
+        var payments = new FakePaymentGateway();
+
+        var refused = await Handler(users, new FakeRepository<Notebook>(), new FakeUnitOfWork(), new FakeFileStorage(), new FakeRepository<Subscription>(subscription), new FakePaymentGateway { Fails = true })
+            .Handle(new DeleteAccountCommand(Me.Id), CancellationToken.None);
+        var deleted = await Handler(users, new FakeRepository<Notebook>(), new FakeUnitOfWork(), new FakeFileStorage(), new FakeRepository<Subscription>(subscription), payments)
+            .Handle(new DeleteAccountCommand(Me.Id), CancellationToken.None);
+
+        Assert.Equal(PaymentErrors.CouldNotCancel, refused.Error);
+        Assert.True(deleted.IsSuccess);
+        Assert.Equal(["sub_1"], payments.CanceledSubscriptions);
+        Assert.Empty(users.Items);
+    }
 
     [Fact]
     public async Task Deletes_the_user_their_notebooks_their_files_and_their_place_on_notebooks_shared_with_them()

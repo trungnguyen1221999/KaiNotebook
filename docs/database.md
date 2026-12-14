@@ -115,11 +115,28 @@ One row per user and period, counting AI uses and scheduled task runs. Primary k
 | `count` | AI uses taken in that period |
 | `task_runs` | Scheduled task runs taken in that period |
 
+### `subscriptions`
+
+A user's paid subscription, kept in step with Stripe by what Stripe reports. At most one row per user (unique `user_id`); `user_id` is a foreign key with **cascade delete**. The row is created when the user first starts a checkout. It is an aggregate root of its own (`Domain/Billing/Subscription.cs`) that refers to the user only by id.
+
+| Column | Notes |
+| --- | --- |
+| `id` | |
+| `user_id` | Unique |
+| `customer_id` | Stripe's customer id (`cus_...`), unique. Every Stripe notification names it, which is how it is matched to a user |
+| `provider_subscription_id` | Stripe's subscription id (`sub_...`); empty until something has been paid |
+| `status` | `None`, `Active`, `PastDue` or `Canceled` |
+| `current_period_end` | When the period already paid for ends and the next payment is due |
+| `cancel_at_period_end` | The user cancelled; it stays active until `current_period_end` |
+| `last_event_at` | When the newest Stripe event that changed the row was created, so an older one arriving late is ignored |
+| `created_at`, `updated_at` | |
+
 ## Relationships and deletion
 
 ```text
 users ──< scheduled_tasks ──< task_runs          (cascade)
 users ──< ai_usage                                (cascade)
+users ──< subscriptions                           (cascade, one per user)
 notebooks ──< pages ──< page_elements             (cascade)
 notebooks ──< notebook_shares                     (cascade)
 notebooks ──< scheduled_tasks.notebook_id         (set null)
@@ -128,7 +145,7 @@ notebooks.user_id  ·····  users.id                 (no foreign key)
 ```
 
 - Deleting a **notebook** removes its pages, elements and shares in the database. Its uploaded files are removed from storage afterwards by a domain-event handler (best effort).
-- Deleting a **user** cascades to their tasks, runs and AI usage. Their **notebooks are not removed by the database**, because `notebooks.user_id` has no foreign key; the delete-account use case (`DeleteAccountCommandHandler`) removes them, and the person's invitations on other people's notebooks, itself, then deletes their files.
+- Deleting a **user** cascades to their tasks, runs, AI usage and subscription row. Before that, the delete-account use case cancels a running subscription at Stripe (and stops if it can't). Their **notebooks are not removed by the database**, because `notebooks.user_id` has no foreign key; the delete-account use case (`DeleteAccountCommandHandler`) removes them, and the person's invitations on other people's notebooks, itself, then deletes their files.
 - Sharing is by **email**, not by user id, so someone can be invited before they have an account, and an invite survives them changing their sign-in.
 
 ## Migrations
@@ -145,6 +162,7 @@ notebooks.user_id  ·····  users.id                 (no foreign key)
 | `AddNotificationPreferences` | `users.notify_on_share`, `users.notify_on_task_run` |
 | `AddAiUsage` | `ai_usage` |
 | `AddTaskRunUsage` | `ai_usage.task_runs` |
+| `AddSubscriptions` | `subscriptions` |
 
 Apply and create migrations as described in [setup.md](setup.md#4-create-the-database-tables). Rules:
 

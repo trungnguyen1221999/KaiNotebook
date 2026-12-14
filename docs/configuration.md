@@ -22,8 +22,9 @@ Section `Plans`. Code: `Application/Billing/PlanCatalog.cs`. The numbers are che
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `Plans:PaidPrice` | `29.99` | The Pro price per month, shown on the pages. Stripe will take its own price when payments are added |
+| `Plans:PaidPrice` | `29.99` | The Pro price per month, **for display only**. What Stripe charges is the Stripe Price (`Stripe:PriceId`), so keep the two equal |
 | `Plans:Currency` | `EUR` | The currency of `PaidPrice`, as a three-letter ISO 4217 code. The pages format the price with it (`€29.99`) |
+| `Plans:PastDueGraceDays` | `3` | After a payment fails, how many days Pro keeps working while Stripe retries the card, before the account goes back to Free |
 | `Plans:Free:Notebooks` | `5` | Notebooks a Free user (and a guest) may own |
 | `Plans:Free:AiUsesPerMonth` | `20` | AI uses per month (chat, Explain, a voice session) |
 | `Plans:Free:TaskRunsPerMonth` | `10` | Scheduled task runs per month, on a schedule or with Run now. A run that fails is given back |
@@ -91,7 +92,7 @@ Things to know:
 | `FishAudio:Model` | `transcribe-2-pro` | The speech-to-text model |
 | `SendGrid:FromName` | `Kai NoteBook` | The sender name on emails |
 
-The keys and addresses (`ConnectionStrings:DefaultConnection`, `Jwt:Secret`, `Gemini:ApiKey`, `FishAudio:ApiKey`, `SendGrid:ApiKey`, `SendGrid:FromEmail`, `Tavily:ApiKey`, `YouTube:ApiKey`, Google sign-in and storage settings) are secrets or per-environment values; see [setup.md](setup.md) and [external-services.md](external-services.md).
+The keys and addresses (`ConnectionStrings:DefaultConnection`, `Jwt:Secret`, `Gemini:ApiKey`, `FishAudio:ApiKey`, `SendGrid:ApiKey`, `SendGrid:FromEmail`, `Tavily:ApiKey`, `YouTube:ApiKey`, `Stripe:SecretKey`, `Stripe:PriceId`, `Stripe:WebhookSecret`, Google sign-in and storage settings) are secrets or per-environment values; see [setup.md](setup.md) and [external-services.md](external-services.md).
 
 ---
 

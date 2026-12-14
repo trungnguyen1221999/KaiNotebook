@@ -2,6 +2,7 @@ using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Scheduling;
+using KaiNoteBook.Application.Specifications.Billing;
 using KaiNoteBook.Application.Specifications.Notebooks;
 using KaiNoteBook.Application.Specifications.Scheduling;
 using KaiNoteBook.Domain.Billing;
@@ -41,6 +42,8 @@ public sealed class EntitlementService
     private readonly IAiUsageStore _usage;
     private readonly PlanCatalog _plans;
     private readonly SchedulerOptions _scheduler;
+    private readonly IRepository<Subscription> _subscriptions;
+    private readonly IPaymentGateway _payments;
     private readonly TimeProvider _clock;
 
     public EntitlementService(
@@ -50,6 +53,8 @@ public sealed class EntitlementService
         IAiUsageStore usage,
         PlanCatalog plans,
         SchedulerOptions scheduler,
+        IRepository<Subscription> subscriptions,
+        IPaymentGateway payments,
         TimeProvider clock)
     {
         _users = users;
@@ -58,11 +63,21 @@ public sealed class EntitlementService
         _usage = usage;
         _plans = plans;
         _scheduler = scheduler;
+        _subscriptions = subscriptions;
+        _payments = payments;
         _clock = clock;
     }
 
-    /// <summary>Admins get the paid plan for free; everyone else is on the free plan until subscriptions exist.</summary>
-    public static Plan PlanOf(User user) => user.Role == Role.Admin ? Plan.Paid : Plan.Free;
+    /// <summary>
+    /// The plan a user is on: the paid plan for admins (free of charge) and for anyone whose subscription is paid up, otherwise
+    /// the free plan. A payment that failed keeps the paid plan for a short grace period while it is retried.
+    /// </summary>
+    private async Task<(Plan Plan, Subscription? Subscription)> PlanOfAsync(User user, CancellationToken cancellationToken)
+    {
+        var subscription = await _subscriptions.FirstOrDefaultAsync(new SubscriptionByUserSpecification(user.Id), cancellationToken);
+        var paid = user.Role == Role.Admin || subscription?.GrantsPro(_clock.GetUtcNow(), _plans.PastDueGrace) == true;
+        return (paid ? Plan.Paid : Plan.Free, subscription);
+    }
 
     /// <summary>
     /// The free plan's AI period: a month long, starting on the account's monthly anniversary (its day of the month,
@@ -88,7 +103,7 @@ public sealed class EntitlementService
         var user = await _users.FindByIdAsync(userId, cancellationToken);
         if (user is null) return null;
 
-        var plan = PlanOf(user);
+        var (plan, subscription) = await PlanOfAsync(user, cancellationToken);
         var limits = _plans.For(plan);
         var (start, end) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
 
@@ -105,7 +120,8 @@ public sealed class EntitlementService
             new UsageDto(notebooks, limits.Notebooks),
             new UsageDto(tasks, _scheduler.MaxTasksPerUser),
             new AiUsageDto(runsUsed, limits.TaskRunsPerMonth, limits.TaskRunsPerMonth is null ? null : end),
-            PlansDto.From(_plans));
+            PlansDto.From(_plans, _payments.IsConfigured),
+            subscription is { ProviderSubscriptionId: not null } ? SubscriptionDto.From(subscription, _plans.PastDueGrace) : null);
     }
 
     /// <summary>Takes one AI use for a chat message, an Explain or a voice-note session.</summary>
@@ -115,7 +131,7 @@ public sealed class EntitlementService
         if (user is null) return Result.Failure<AiReservation>(UserApplicationErrors.NotFound);
         if (user.AccountType != AccountType.Google) return Result.Failure<AiReservation>(BillingApplicationErrors.GoogleRequired);
 
-        var limit = _plans.For(PlanOf(user)).AiUsesPerMonth;
+        var limit = _plans.For((await PlanOfAsync(user, cancellationToken)).Plan).AiUsesPerMonth;
         if (limit is null) return Result.Success(AiReservation.None);
 
         var (start, _) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
@@ -130,7 +146,7 @@ public sealed class EntitlementService
         var user = await _users.FindByIdAsync(userId, cancellationToken);
         if (user is null) return Result.Failure(UserApplicationErrors.NotFound);
 
-        var limit = _plans.For(PlanOf(user)).Notebooks;
+        var limit = _plans.For((await PlanOfAsync(user, cancellationToken)).Plan).Notebooks;
         if (limit is null) return Result.Success();
 
         var owned = (await _notebooks.ListAsync(new NotebooksByOwnerSpecification(user.Id), cancellationToken)).Count;
@@ -155,7 +171,7 @@ public sealed class EntitlementService
         if (user is null) return Result.Failure(UserApplicationErrors.NotFound);
         if (user.AccountType != AccountType.Google) return Result.Failure(BillingApplicationErrors.GoogleRequired);
 
-        var limit = _plans.For(PlanOf(user)).TaskRunsPerMonth;
+        var limit = _plans.For((await PlanOfAsync(user, cancellationToken)).Plan).TaskRunsPerMonth;
         if (limit is null) return Result.Success();
 
         var (start, _) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
@@ -169,7 +185,7 @@ public sealed class EntitlementService
         if (user is null) return Result.Failure<AiReservation>(UserApplicationErrors.NotFound);
         if (user.AccountType != AccountType.Google) return Result.Failure<AiReservation>(BillingApplicationErrors.GoogleRequired);
 
-        var limit = _plans.For(PlanOf(user)).TaskRunsPerMonth;
+        var limit = _plans.For((await PlanOfAsync(user, cancellationToken)).Plan).TaskRunsPerMonth;
         if (limit is null) return Result.Success(AiReservation.None);
 
         var (start, _) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
