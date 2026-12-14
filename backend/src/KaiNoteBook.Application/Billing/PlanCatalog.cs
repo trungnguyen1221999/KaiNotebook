@@ -20,8 +20,11 @@ public sealed class PlanOptions
 
     public PlanLimits Paid { get; set; } = new() { Notebooks = null, AiUsesPerMonth = null, TaskRunsPerMonth = 250 };
 
-    /// <summary>The paid plan's price in US dollars per month, for display. The amount actually charged is set in the payment provider.</summary>
-    public decimal PaidPriceUsd { get; set; } = 29.99m;
+    /// <summary>The paid plan's price per month in <see cref="Currency"/>, for display. The amount actually charged is set in the payment provider.</summary>
+    public decimal PaidPrice { get; set; } = 29.99m;
+
+    /// <summary>The currency of <see cref="PaidPrice"/>, as a three-letter ISO 4217 code.</summary>
+    public string Currency { get; set; } = "EUR";
 
     /// <summary>Refuses a limit that makes no sense, so a typo in appsettings.json stops the app at start instead of locking users out.</summary>
     public void Validate()
@@ -33,7 +36,8 @@ public sealed class PlanOptions
             if (limits.TaskRunsPerMonth is < 1) throw new InvalidOperationException($"Plans:{name}:TaskRunsPerMonth must be at least 1, or left out for unlimited.");
         }
 
-        if (PaidPriceUsd < 0) throw new InvalidOperationException("Plans:PaidPriceUsd can't be negative.");
+        if (PaidPrice < 0) throw new InvalidOperationException("Plans:PaidPrice can't be negative.");
+        if (Currency.Length != 3 || !Currency.All(char.IsAsciiLetter)) throw new InvalidOperationException("Plans:Currency must be a three-letter code such as EUR.");
     }
 }
 
@@ -50,5 +54,7 @@ public sealed class PlanCatalog
 
     public PlanLimits For(Domain.Billing.Plan plan) => plan == Domain.Billing.Plan.Paid ? _options.Paid : _options.Free;
 
-    public decimal PaidPriceUsd => _options.PaidPriceUsd;
+    public decimal PaidPrice => _options.PaidPrice;
+
+    public string Currency => _options.Currency.ToUpperInvariant();
 }

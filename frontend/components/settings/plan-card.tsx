@@ -37,7 +37,7 @@ export function PlanCard({ entitlements }: { entitlements: Entitlements }) {
             </div>
           </div>
           <div className="text-right">
-            <p className="text-2xl font-semibold tracking-tight tabular-nums">{complimentary ? "Free" : formatPrice(plan.price)}</p>
+            <p className="text-2xl font-semibold tracking-tight tabular-nums">{complimentary ? "Free" : formatPrice(plan.price, plan.currency)}</p>
             <p className="text-xs text-muted-foreground">{complimentary ? "complimentary access" : plan.interval ? `per ${plan.interval}` : "forever"}</p>
           </div>
         </div>

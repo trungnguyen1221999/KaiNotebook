@@ -73,7 +73,7 @@ export function PricingPlans({ entitlements }: { entitlements: Entitlements }) {
               <p className="mt-1 text-sm text-muted-foreground">{plan.tagline}</p>
 
               <div className="mt-6 flex items-baseline gap-1">
-                <span className="text-4xl font-semibold tracking-tight tabular-nums">{formatPrice(plan.price)}</span>
+                <span className="text-4xl font-semibold tracking-tight tabular-nums">{formatPrice(plan.price, plan.currency)}</span>
                 <span className="text-sm text-muted-foreground">{plan.interval ? `/ ${plan.interval}` : "forever"}</span>
               </div>
               <p className="mt-1 h-5 text-xs text-muted-foreground">{featured ? "Billed monthly" : "No card needed"}</p>

@@ -70,7 +70,7 @@ Code: `backend/src/KaiNoteBook.Application/Billing/PlanCatalog.cs` (reads the nu
 
 ### The two plans
 
-| | **Free** | **Pro** ($29.99 per month) |
+| | **Free** | **Pro** (€29.99 per month) |
 | --- | --- | --- |
 | Notebooks | 5 | Unlimited |
 | AI uses | 20 per period | Unlimited |

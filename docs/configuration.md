@@ -22,7 +22,8 @@ Section `Plans`. Code: `Application/Billing/PlanCatalog.cs`. The numbers are che
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `Plans:PaidPriceUsd` | `29.99` | The Pro price per month, shown on the pages. Stripe will take its own price when payments are added |
+| `Plans:PaidPrice` | `29.99` | The Pro price per month, shown on the pages. Stripe will take its own price when payments are added |
+| `Plans:Currency` | `EUR` | The currency of `PaidPrice`, as a three-letter ISO 4217 code. The pages format the price with it (`€29.99`) |
 | `Plans:Free:Notebooks` | `5` | Notebooks a Free user (and a guest) may own |
 | `Plans:Free:AiUsesPerMonth` | `20` | AI uses per month (chat, Explain, a voice session) |
 | `Plans:Free:TaskRunsPerMonth` | `10` | Scheduled task runs per month, on a schedule or with Run now. A run that fails is given back |

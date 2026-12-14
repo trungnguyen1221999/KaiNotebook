@@ -154,7 +154,7 @@ Every outgoing HTTP call has a timeout, and a failure is turned into a short mes
 
 Not built. The plan is for the backend to own all of it:
 
-- create a Checkout session for Pro ($29.99 per month) and a billing-portal session;
+- create a Checkout session for Pro (€29.99 per month) and a billing-portal session;
 - receive Stripe's webhook, verify its signature, and store a subscription record;
 - treat a user as Pro while that subscription is active (`active`, `trialing` or `past_due`), which plugs into `EntitlementService.PlanOf`.
 

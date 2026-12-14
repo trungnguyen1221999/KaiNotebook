@@ -16,7 +16,7 @@ The app is two parts: a **.NET 10 backend** that owns all the logic and data, an
 - **Scheduled tasks:** the agent works at set times, saves the result into a notebook and emails you when it finishes.
 - **Voice notes:** speech becomes text on the page.
 - **Sharing and export:** invite people by email or share a link as view or edit, and export pages as PDF or PNG.
-- **Plans:** Free (5 notebooks, 20 AI uses and 10 scheduled task runs a month) and Pro at $29.99 a month (unlimited notebooks and AI, 250 task runs a month). The numbers are settings. Paying for Pro is not connected yet.
+- **Plans:** Free (5 notebooks, 20 AI uses and 10 scheduled task runs a month) and Pro at €29.99 a month (unlimited notebooks and AI, 250 task runs a month). The numbers are settings. Paying for Pro is not connected yet.
 - **Guests and Google:** start as a guest with no sign-up; AI, tasks and voice notes need a Google account, and everything a guest made carries over when they sign in.
 
 The rules behind these are in [docs/business-logic.md](docs/business-logic.md).

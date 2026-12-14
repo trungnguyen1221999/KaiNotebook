@@ -32,7 +32,7 @@ export function LandingPricing({ signedIn, plans: config }: { signedIn: boolean;
             <h3 className="font-semibold">{plan.name}</h3>
             <p className="mt-1 text-sm text-muted-foreground">{plan.tagline}</p>
             <p className="mt-6 flex items-baseline gap-1">
-              <span className="text-4xl font-semibold tracking-tight tabular-nums">{formatPrice(plan.price)}</span>
+              <span className="text-4xl font-semibold tracking-tight tabular-nums">{formatPrice(plan.price, plan.currency)}</span>
               <span className="text-sm text-muted-foreground">{plan.interval ? `/ ${plan.interval}` : "forever"}</span>
             </p>
             <ul className="mt-6 flex-1 space-y-2.5 text-sm">

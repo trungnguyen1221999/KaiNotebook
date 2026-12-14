@@ -11,8 +11,9 @@ export type PlanId = "free" | "paid";
 export type Plan = {
   id: PlanId;
   name: string;
-  /** Price in US dollars per `interval`. */
+  /** Price per `interval`, in `currency`. */
   price: number;
+  currency: string;
   interval: "month" | null;
   tagline: string;
   features: string[];
@@ -22,7 +23,7 @@ export type Plan = {
 export type PlanLimits = { notebooks: number | null; aiUsesPerMonth: number | null; taskRunsPerMonth: number | null };
 
 /** Both plans' limits and the paid price, as the backend reads them from `appsettings.json` (`GET /api/plans`). */
-export type PlansConfig = { free: PlanLimits; paid: PlanLimits; paidPriceUsd: number };
+export type PlansConfig = { free: PlanLimits; paid: PlanLimits; paidPrice: number; currency: string };
 
 export const PLAN_NAMES: Record<PlanId, string> = { free: "Free", paid: "Pro" };
 
@@ -38,6 +39,7 @@ export function buildPlans(config: PlansConfig): Record<PlanId, Plan> {
       id: "free",
       name: PLAN_NAMES.free,
       price: 0,
+      currency: config.currency,
       interval: null,
       tagline: "Everything you need to get started, no card required.",
       features: [
@@ -51,7 +53,8 @@ export function buildPlans(config: PlansConfig): Record<PlanId, Plan> {
     paid: {
       id: "paid",
       name: PLAN_NAMES.paid,
-      price: config.paidPriceUsd,
+      price: config.paidPrice,
+      currency: config.currency,
       interval: "month",
       tagline: "No limits on notebooks or AI, and tasks that run themselves.",
       features: [
@@ -76,7 +79,9 @@ export function describePlan(limits: PlanLimits): string {
 /** Flip once Stripe checkout is wired up; until then the upgrade buttons say it's coming soon. */
 export const PAYMENTS_ENABLED = false;
 
-export const formatPrice = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
+/** "€29.99", "€30": whole amounts drop the cents. `currency` is an ISO 4217 code such as EUR. */
+export const formatPrice = (n: number, currency: string) =>
+  new Intl.NumberFormat("en", { style: "currency", currency, minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);
 
 /** What the client knows about a user's plan and usage; read from the backend by `getEntitlements`. */
 export type Entitlements = {

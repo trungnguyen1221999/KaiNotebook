@@ -99,7 +99,7 @@ export function UpgradeDialog({
             <div className="space-y-3 px-6 pt-5 pb-5">
               <Button size="lg" className="w-full rounded-xl" disabled={!PAYMENTS_ENABLED}>
                 <Sparkles data-icon="inline-start" />
-                {PAYMENTS_ENABLED && pro ? `Upgrade to ${pro.name} · ${formatPrice(pro.price)}/month` : "Upgrades are coming soon"}
+                {PAYMENTS_ENABLED && pro ? `Upgrade to ${pro.name} · ${formatPrice(pro.price, pro.currency)}/month` : "Upgrades are coming soon"}
               </Button>
               <Button
                 variant="ghost"

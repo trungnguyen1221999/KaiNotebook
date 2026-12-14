@@ -38,7 +38,7 @@ The JWT claims: `sub` (user id), `role`, `account_type` (`Google` or `Guest`), `
 
 ## Users
 
-The signed-in user's own account. One anonymous route sits next to it: `GET /api/plans` returns `{ free: { notebooks, aiUsesPerMonth, taskRunsPerMonth }, paid: { ... }, paidPriceUsd }`, the numbers from `appsettings.json` ([configuration.md](configuration.md#plans)), so the public pages can show them.
+The signed-in user's own account. One anonymous route sits next to it: `GET /api/plans` returns `{ free: { notebooks, aiUsesPerMonth, taskRunsPerMonth }, paid: { ... }, paidPrice, currency }`, the numbers from `appsettings.json` ([configuration.md](configuration.md#plans)), so the public pages can show them.
 
 | Method and path | Body | Returns |
 | --- | --- | --- |
