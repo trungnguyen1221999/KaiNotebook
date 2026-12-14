@@ -41,7 +41,7 @@ Server code runs in Node and calls the backend over HTTPS, which is why local de
 | --- | --- |
 | `POST /api/agent` | Forwards a chat message to the backend and passes the event stream straight through |
 | `POST /api/agent/explain` | Forwards an Explain request |
-| `POST /api/agent/document` | Extracts the text of a PDF, Word or text file (up to 5 MB; the one piece of logic not yet in the backend) |
+| `POST /api/agent/document` | Forwards a PDF, Word or text file (or the key of a notebook file) to the backend, which extracts the text |
 | `GET /api/assets?key=` | Asks the backend whether the user may read a notebook file, then redirects to a signed URL (`inline=1` streams the bytes so the exporter can read images) |
 | `POST /api/voice/session`, `POST /api/voice/transcribe` | Starts a voice session and forwards phrases |
 | `POST /api/auth/session` | Turns the backend's JWT into the session cookie |

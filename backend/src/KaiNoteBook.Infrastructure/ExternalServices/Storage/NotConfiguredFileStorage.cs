@@ -14,6 +14,7 @@ public sealed class NotConfiguredFileStorage : IFileStorage
     public Task<string> CreateUploadUrlAsync(string key, string contentType, CancellationToken cancellationToken = default) => throw NotConfigured();
     public Task<string> CreateDownloadUrlAsync(string key, string? downloadName = null, CancellationToken cancellationToken = default) => throw NotConfigured();
     public Task<StoredFileInfo?> GetInfoAsync(string key, CancellationToken cancellationToken = default) => throw NotConfigured();
+    public Task<byte[]?> ReadAsync(string key, CancellationToken cancellationToken = default) => throw NotConfigured();
     public Task DeleteAsync(string key, CancellationToken cancellationToken = default) => throw NotConfigured();
     public Task DeleteByPrefixAsync(string prefix, CancellationToken cancellationToken = default) => throw NotConfigured();
 }

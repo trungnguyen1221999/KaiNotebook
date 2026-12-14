@@ -1,87 +1,38 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { DOCUMENT_LIMIT_BYTES, DOCUMENT_TEXT_LIMIT, type AgentDocument } from "@/lib/agent/protocol";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getAsset } from "@/lib/notebooks/assets";
-import { UPLOAD_LIMITS } from "@/lib/notebooks/elements";
+import { BackendApiError, backendApi } from "@/lib/notebooks/api";
 
 export const runtime = "nodejs";
 
-const TEXT_EXT = /\.(txt|md|markdown|csv|json)$/i;
-
 /**
- * Extracts the text of a PDF, Word or plain-text document for the agent chat:
- * either a file sent as form data, or `{ key, name }` (JSON) for a file already
- * uploaded to a notebook, which is read from storage.
- * Nothing is stored: the text goes back to the browser, which sends it as
- * context with each message.
+ * Reads the text of a PDF, Word or plain-text document for the agent chat. The .NET backend does all of it: either
+ * a file sent as form data, or `{ key, name }` (JSON) for a file already uploaded to a notebook, which it reads from
+ * storage after checking the user may open that notebook. Nothing is stored: the text goes back to the browser, which
+ * sends it as context with each message. This route only carries the request, since the browser holds no backend token.
  */
 export async function POST(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in to attach documents." }, { status: 401 });
 
-  let name: string;
-  let type: string;
-  let bytes: Uint8Array;
-  if (request.headers.get("content-type")?.startsWith("application/json")) {
-    const body = (await request.json().catch(() => null)) as { key?: unknown; name?: unknown } | null;
-    if (typeof body?.key !== "string" || typeof body.name !== "string") return NextResponse.json({ error: "No file was sent." }, { status: 400 });
-    name = body.name.slice(0, 255);
-    try {
-      const asset = await getAsset(body.key, { info: true });
-      if (!asset) return NextResponse.json({ error: "That file is no longer available." }, { status: 404 });
-      if ((asset.size ?? 0) > UPLOAD_LIMITS.fileBytes) return NextResponse.json({ error: "That file is too large to read." }, { status: 413 });
-      const res = await fetch(asset.url);
-      if (!res.ok) throw new Error(`Storage returned ${res.status}`);
-      type = asset.contentType ?? "";
-      bytes = new Uint8Array(await res.arrayBuffer());
-    } catch (err) {
-      console.error("Could not load the uploaded file", err);
-      return NextResponse.json({ error: "Couldn't load that file. Please try again." }, { status: 503 });
+  try {
+    if (request.headers.get("content-type")?.startsWith("application/json")) {
+      const body = (await request.json().catch(() => null)) as { key?: unknown; name?: unknown } | null;
+      if (typeof body?.key !== "string" || typeof body.name !== "string") return NextResponse.json({ error: "No file was sent." }, { status: 400 });
+      const res = await backendApi("/api/documents/extract-stored", { method: "POST", body: JSON.stringify({ key: body.key, name: body.name }) });
+      return NextResponse.json(await res.json());
     }
-  } else {
+
     const form = await request.formData().catch(() => null);
     const file = form?.get("file");
     if (!(file instanceof File)) return NextResponse.json({ error: "No file was sent." }, { status: 400 });
-    if (file.size > DOCUMENT_LIMIT_BYTES) return NextResponse.json({ error: "Documents must be 5 MB or smaller." }, { status: 413 });
-    name = file.name.slice(0, 255);
-    type = file.type;
-    bytes = new Uint8Array(await file.arrayBuffer());
-  }
-
-  try {
-    let pages: string[];
-    if (type === "application/pdf" || /\.pdf$/i.test(name)) {
-      const { extractText, getDocumentProxy } = await import("unpdf");
-      const pdf = await getDocumentProxy(bytes);
-      pages = (await extractText(pdf, { mergePages: false })).text;
-    } else if (/\.docx$/i.test(name) || type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
-      const mammoth = await import("mammoth");
-      const { value } = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
-      pages = [value];
-    } else if (TEXT_EXT.test(name) || type.startsWith("text/")) {
-      pages = [new TextDecoder().decode(bytes)];
-    } else {
-      return NextResponse.json({ error: "Attach a PDF, Word (.docx) or text file." }, { status: 415 });
-    }
-
-    const joined =
-      pages.length > 1 ? pages.map((p, i) => `--- Page ${i + 1} ---\n${p.trim()}`).join("\n\n") : (pages[0] ?? "").trim();
-    if (!joined.replace(/--- Page \d+ ---/g, "").trim()) {
-      return NextResponse.json({ error: "No readable text found. Scanned PDFs without a text layer aren't supported yet." }, { status: 422 });
-    }
-
-    const truncated = joined.length > DOCUMENT_TEXT_LIMIT;
-    const doc: AgentDocument = {
-      id: crypto.randomUUID(),
-      name,
-      pages: pages.length,
-      text: truncated ? joined.slice(0, DOCUMENT_TEXT_LIMIT) : joined,
-      truncated,
-    };
-    return NextResponse.json(doc);
+    const upload = new FormData();
+    upload.append("file", file, file.name);
+    const res = await backendApi("/api/documents/extract", { method: "POST", body: upload });
+    return NextResponse.json(await res.json());
   } catch (err) {
-    console.error("Could not read document", err);
-    return NextResponse.json({ error: "Couldn't read that document. It may be encrypted or damaged." }, { status: 422 });
+    if (err instanceof BackendApiError) return NextResponse.json({ error: err.message }, { status: err.status });
+    console.error("Could not read the document on the backend", err);
+    return NextResponse.json({ error: "Couldn't read that document." }, { status: 502 });
   }
 }

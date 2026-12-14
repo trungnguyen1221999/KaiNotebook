@@ -19,6 +19,9 @@ public interface IFileStorage
     /// <summary>Size and type of a stored file, or null if it doesn't exist.</summary>
     Task<StoredFileInfo?> GetInfoAsync(string key, CancellationToken cancellationToken = default);
 
+    /// <summary>The whole file, or null if it doesn't exist. Check its size with <see cref="GetInfoAsync"/> first.</summary>
+    Task<byte[]?> ReadAsync(string key, CancellationToken cancellationToken = default);
+
     Task DeleteAsync(string key, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes every file whose key starts with <paramref name="prefix"/>.</summary>

@@ -10,6 +10,7 @@ The backend's HTTP API (`backend/src/KaiNoteBook.Api/Controllers`). In developme
 - [Files](#files)
 - [Voice notes](#voice-notes)
 - [AI](#ai)
+- [Documents](#documents)
 - [Scheduled tasks](#scheduled-tasks)
 - [Status codes](#status-codes)
 - [OpenAPI](#openapi)
@@ -19,7 +20,7 @@ The backend's HTTP API (`backend/src/KaiNoteBook.Api/Controllers`). In developme
 - **Base URL:** `https://localhost:7238` in development. Every route starts with `/api`.
 - **Authentication:** `Authorization: Bearer <JWT>`. Every endpoint needs it except the ones marked *anonymous*.
 - **JSON:** camelCase property names. **Enums are strings** in PascalCase (`"Cornell"`, `"Edit"`, `"Restricted"`). Ids are GUIDs. Times are ISO 8601 with an offset.
-- **Errors:** a failed request returns a status code and a **JSON string** as the body, a message written for the user (`"Notebook not found."`). See [Status codes](#status-codes).
+- **Errors:** a failed request returns a status code and a **JSON string** as the body, a message written for the user (`"Notebook not found."`). An unexpected error (a crash, a database or provider that is down) returns `application/problem+json` instead: `{ type, title, status, detail, reference, traceId }`, where `detail` is a safe message and `reference` matches a line in the server log. Framework-made `400` responses for a badly formed body are problem+json too, with an `errors` object. See [Status codes](#status-codes).
 - **Not found and no access look the same** (`404`) on purpose, so an id cannot be probed.
 - **Calling it from the frontend:** use `backendApi()` in `frontend/lib/notebooks/api.ts`, which adds the token and turns an error body into an exception with that message.
 
@@ -114,6 +115,17 @@ The frontend serves these as `/api/assets?key=…`, which redirects to the signe
 
 A problem found **before** the first event (no access, invalid input, a plan limit, AI not configured) is an ordinary error status instead, so the client can tell it from a failure mid-stream.
 
+## Documents
+
+Reads the text of a document for the AI chat. Nothing is stored. Any signed-in user, guests included. Rate-limited (`RateLimiting:Documents`).
+
+| Method and path | Body | Returns |
+| --- | --- | --- |
+| `POST /api/documents/extract` | Form data with a `file` field: a PDF, `.docx` or text file (`.txt .md .markdown .csv .json`), up to 5 MB | `{ id, name, pages, text, truncated }`. A PDF's text has `--- Page n ---` markers; text beyond 400,000 characters is cut and `truncated` is `true` |
+| `POST /api/documents/extract-stored` | `{ key, name }`: the key of a file uploaded into a notebook the caller can open | The same |
+
+Errors: `400` no file; `404` the key is not a notebook file, the caller cannot open it, or it is gone; `413` too large (5 MB uploaded, 25 MB stored); `415` not a PDF, Word or text file; `422` no readable text (for example a scanned PDF) or damaged/encrypted; `503` storage unavailable.
+
 ## Scheduled tasks
 
 | Method and path | Body | Returns |
@@ -146,9 +158,10 @@ A problem found **before** the first event (no access, invalid input, a plan lim
 | `403` | No permission, or a guest using a Google-only feature |
 | `404` | Not found, or no access |
 | `409` | The task is already running |
-| `413` | Upload or audio too large |
+| `413` | Upload, request body or audio too large |
 | `429` | Too many requests (a rate limit, with a `Retry-After` header in seconds and a message), or a provider is busy |
 | `502` | The AI provider failed |
+| `500` | An unexpected error (problem+json with a `reference`) |
 | `503` | AI, voice or storage is not configured |
 
 ## OpenAPI

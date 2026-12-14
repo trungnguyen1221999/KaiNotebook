@@ -177,7 +177,7 @@ The backend builds the prompt from the notebook itself (the page's elements, the
 
 Inputs are bounded because everything is sent to a third party: up to **60** turns, 60,000 characters per turn, a selection of up to 16,000 characters and 4 images (images must be JPEG, PNG or WebP data URLs), and up to **3 attached documents** of 400,000 characters each. The tool loop ends after at most 6 model steps in chat mode and 12 in write mode; the last step has tools switched off so a run always ends with an answer.
 
-PDF and Word files are read in the browser app (`/api/agent/document`, up to 5 MB each); only the extracted text is sent to the backend with each message. Nothing is stored.
+PDF and Word files are read by the backend (`POST /api/documents/extract`, up to 5 MB each); only the extracted text is sent back to the browser, which attaches it to each message. Nothing is stored. A file already uploaded into a notebook is read from storage after the same access check as opening it (`/api/documents/extract-stored`). Scanned PDFs with no text layer are refused (`422`); the browser then draws the first pages as pictures instead.
 
 ### Tools the model can use
 
@@ -274,7 +274,7 @@ Rules:
 
 ## 10. Errors and status codes
 
-The backend returns a plain JSON string as the error body, written for the user to read. The frontend's `backendApi` turns a failed response into an error with that message.
+The backend returns a plain JSON string as the error body for expected failures, written for the user to read. An error nobody expected (a crash, a database or provider that is down) comes out as `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) whose `detail` is a safe message with a short `reference`; the full error is only in the server log under that reference. The frontend's `backendApi` turns either shape into an error with the message.
 
 | Status | Meaning |
 | --- | --- |
@@ -284,13 +284,13 @@ The backend returns a plain JSON string as the error body, written for the user 
 | `403` | Not allowed: no permission on the notebook, or a guest using a Google-only feature |
 | `404` | Not found, or the user has no access (the two look the same on purpose) |
 | `409` | A task is already running |
-| `413` | An upload or audio clip is too large |
-| `429` | A provider is busy; try again shortly |
+| `413` | An upload, request or audio clip is too large |
+| `429` | Too many requests, or a provider is busy; try again shortly |
 | `502` | The AI provider failed |
-| `503` | A service is not configured (AI, voice, storage) |
+| `503` | A service is not configured (AI, voice, storage), or one the app depends on is not responding |
+| `500` | An unexpected error (see above) |
 
 ## 11. Not built yet
 
 - **Payments.** Pro cannot be bought. The "Upgrade" buttons say "coming soon". Stripe checkout, the webhook and the billing portal will be built in the backend, with a subscription record that makes a user's plan Pro while it is active.
 - **Admin area.** `/admin` pages (overview, revenue, users, plans) are placeholders.
-- **Extracting PDF and Word text** still runs in the Next.js app, not the backend.

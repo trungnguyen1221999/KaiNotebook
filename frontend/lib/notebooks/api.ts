@@ -92,13 +92,15 @@ export function fromApiSlots(slots: PageApiDto["slots"] | undefined): Record<str
   return entries.length ? Object.fromEntries(entries) : undefined;
 }
 
-/** The body of a failed backend response: a bare JSON string (`Result.Error`), or empty for a 403/204. */
+/** The body of a failed backend response: a bare JSON string (`Result.Error`), a problem+json object (`detail`), or empty for a 403/204. */
 async function backendErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
     const text = await res.text();
     if (!text) return fallback;
-    const parsed = JSON.parse(text);
-    return typeof parsed === "string" ? parsed : fallback;
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed === "string") return parsed;
+    if (parsed && typeof parsed === "object" && "detail" in parsed && typeof parsed.detail === "string") return parsed.detail;
+    return fallback;
   } catch {
     return fallback;
   }
@@ -121,7 +123,7 @@ export async function backendApi(path: string, init?: RequestInit): Promise<Resp
   const token = await getSessionToken();
   const headers = new Headers(init?.headers);
   if (token) headers.set("authorization", `Bearer ${token}`);
-  if (init?.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+  if (init?.body && !(init.body instanceof FormData) && !headers.has("content-type")) headers.set("content-type", "application/json");
 
   const res = await fetch(backendUrl(path), { ...init, headers, cache: "no-store" });
   if (!res.ok) {

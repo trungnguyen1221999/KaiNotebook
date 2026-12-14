@@ -10,11 +10,6 @@ export type AgentMode = "chat" | "write";
 /** Documents the user attaches to the chat. */
 export const DOCUMENT_LIMIT_BYTES = 5 * 1024 * 1024;
 export const DOCUMENT_ACCEPT = ".pdf,.docx,.txt,.md,.markdown,.csv,.json";
-/**
- * Extracted text kept per document. Only small documents reach the model
- * whole; larger ones are searched and read a few pages at a time.
- */
-export const DOCUMENT_TEXT_LIMIT = 400_000;
 
 /** How much of each selected file a quick explanation reads. */
 export const EXPLAIN_DOCUMENT_CHARS = 24_000;

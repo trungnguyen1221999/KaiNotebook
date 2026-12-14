@@ -18,6 +18,9 @@ public static class RateLimitPolicies
     /// <summary>One spoken phrase sent for transcription; a recording sends many.</summary>
     public const string Transcribe = "transcribe";
 
+    /// <summary>Reading the text of an attached document.</summary>
+    public const string Documents = "documents";
+
     /// <summary>Starting a scheduled task's run by hand.</summary>
     public const string RunTask = "run-task";
 

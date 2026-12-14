@@ -71,7 +71,7 @@ Infrastructure/
 
 **Use cases through MediatR.** A controller builds a command or query record and sends it. Exactly one handler runs. Handlers return a `Result` or `Result<T>`; a streaming use case (the chat) returns an `IAsyncEnumerable`.
 
-**`Result` instead of exceptions for expected failures.** A handler returns `Result.Failure("message")` for things like "not found" or "limit reached". The message is written for the user. Controllers map messages to statuses (see [business-logic.md](business-logic.md#10-errors-and-status-codes)). Domain entities throw `DomainException` for broken invariants (an empty title); handlers catch it and turn it into a failed `Result`.
+**`Result` instead of exceptions for expected failures.** A handler returns `Result.Failure("message")` for things like "not found" or "limit reached". The message is written for the user. Controllers map messages to statuses (see [business-logic.md](business-logic.md#10-errors-and-status-codes)). Domain entities throw `DomainException` for broken invariants (an empty title); handlers catch it and turn it into a failed `Result`. Anything unexpected that still escapes is answered once, by `GlobalExceptionHandler` in the Api project, as problem+json with a safe message and a log reference.
 
 **Repositories and specifications.** `IRepository<T>` is generic: find by id, find or list by a *specification*, add, remove. A specification (`BaseSpecification<T>`) bundles a filter expression, includes, ordering and paging, for example `NotebooksByOwnerSpecification`. This keeps queries out of handlers and EF out of Application.
 

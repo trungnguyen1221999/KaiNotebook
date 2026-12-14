@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using KaiNoteBook.Api.Authentication;
+using KaiNoteBook.Api.ErrorHandling;
 using KaiNoteBook.Api.RateLimiting;
 using KaiNoteBook.Application;
 using KaiNoteBook.Infrastructure;
@@ -19,6 +20,10 @@ builder.Services.AddControllers(options => options.OutputFormatters.RemoveType<S
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+
+// Anything a controller doesn't answer itself comes out as problem+json (see GlobalExceptionHandler).
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -40,6 +45,9 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
+// First, so it covers every middleware after it.
+app.UseExceptionHandler();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

@@ -2,6 +2,7 @@ using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Scheduling;
 using KaiNoteBook.Infrastructure.ExternalServices.Ai;
+using KaiNoteBook.Infrastructure.ExternalServices.Documents;
 using KaiNoteBook.Infrastructure.ExternalServices.Emailing;
 using KaiNoteBook.Infrastructure.ExternalServices.Search;
 using KaiNoteBook.Infrastructure.Scheduling;
@@ -32,6 +33,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IDomainEventDispatcher, MediatRDomainEventDispatcher>();
         services.AddEmailSender(configuration);
         services.AddFileStorage(configuration);
+        services.AddSingleton<IDocumentTextReader, DocumentTextReader>();
         services.AddSpeechToText(configuration);
         services.AddAi(configuration);
         services.AddSearch(configuration);

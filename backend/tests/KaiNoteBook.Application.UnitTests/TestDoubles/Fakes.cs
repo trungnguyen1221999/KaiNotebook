@@ -173,6 +173,7 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 internal sealed class FakeFileStorage : IFileStorage
 {
     public Dictionary<string, StoredFileInfo> Files { get; } = [];
+    public Dictionary<string, byte[]> Contents { get; } = [];
     public List<string> DeletedKeys { get; } = [];
     public List<string> DeletedPrefixes { get; } = [];
     public bool FailDeletes { get; init; }
@@ -185,6 +186,9 @@ internal sealed class FakeFileStorage : IFileStorage
 
     public Task<StoredFileInfo?> GetInfoAsync(string key, CancellationToken cancellationToken = default) =>
         Task.FromResult(Files.TryGetValue(key, out var info) ? info : null);
+
+    public Task<byte[]?> ReadAsync(string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Contents.TryGetValue(key, out var bytes) ? bytes : null);
 
     public Task DeleteAsync(string key, CancellationToken cancellationToken = default)
     {

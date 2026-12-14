@@ -27,7 +27,6 @@ The app was first a Next.js app with its own database code; the logic has since 
 | --- | --- | --- |
 | **Payments (Stripe)** | Checkout, webhook, billing portal, a subscription record | Plan: the backend owns all of it, and an active subscription makes a user Pro (see [external-services.md](external-services.md#stripe-payments-planned)). Needs a Stripe account, a test secret key, the webhook secret and the Pro price id. The upgrade buttons say "coming soon" until `PAYMENTS_ENABLED` is flipped |
 | **Admin area** | `/admin` overview, revenue, users and plans are placeholders | Admins already get Pro; the pages show nothing yet |
-| **PDF and Word extraction in the backend** | `/api/agent/document` still runs in Next.js | Moving it would make the "no logic in the frontend" rule complete |
 | **Voice end-to-end test** | Needs Fish Audio API credit | |
 | **Rate limiting** (per caller, per kind of call, and guest sign-ups per address; all in `appsettings.json`) | Counters are in memory per instance | Share them (for example Redis) before running several API instances. See [configuration.md](configuration.md#rate-limiting) |
 | **Automated checks** | No CI, no Dockerfile, no frontend tests, no controller or integration tests | See [deployment.md](deployment.md) and [testing.md](testing.md#gaps) |
@@ -65,6 +64,8 @@ The reasons behind how things are. Dates are when the decision was made.
 | **Admins (by email) get Pro for free.** | A simple way to lift limits for the owner and for testing, until subscriptions exist |
 | **Tunable numbers (plan limits, price, task timing, rate limits) live in `appsettings.json`, and the pages read them from the API.** | One place to change a rule, no copy in the frontend to forget. Numbers that are tied to a protocol or a security bound (AI input sizes, uploads, invite counts) stay in code ([configuration.md](configuration.md#what-stays-in-code)) |
 | **Rate limiting is built into the API (per user or address, per kind of call), and new guests are limited per address and in total.** | Stops a script from hammering the API or filling the database with guests. Counters are in memory, which is fine for one instance |
+| **Document text is extracted in the backend (PdfPig for PDF, the XML inside the zip for Word), not in Next.js.** | It is data processing, so it follows the "backend owns the logic" rule, and it can read a notebook's stored file directly after the same access check. PDF pages drawn as pictures for scanned files stay in the browser because that is rendering |
+| **Unexpected errors are answered in one place as problem+json (RFC 9457), with a `reference` that matches the server log.** | Users get a safe message, never a stack trace, and a report can be matched to the log. Expected failures stay as `Result` messages |
 | **Account deletion removes everything, with no export.** | A clear, final rule. Each notebook can already be exported as PDF or PNG |
 | **Settings has no "rename"; notifications are two switches** (shared notebooks, task results) **saved in the backend.** | The name comes from Google. A per-task email switch already exists, so the account-level one is a master switch |
 | **Email is best effort, and sending never blocks the action.** | An invite or a task run must not fail because a mail provider is down |

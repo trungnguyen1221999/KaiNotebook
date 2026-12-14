@@ -13,7 +13,7 @@ What is tested, how, and how to run it.
 
 | Where | Kind | Notes |
 | --- | --- | --- |
-| `backend/tests/KaiNoteBook.Application.UnitTests` | xUnit unit tests of the Application layer | About 126 tests. Use fakes for the database and every outside service |
+| `backend/tests/KaiNoteBook.Application.UnitTests` | xUnit unit tests of the Application layer | About 133 tests. Use fakes for the database and every outside service |
 | `backend/tests/KaiNoteBook.Domain.UnitTests` | xUnit | Empty so far; `dotnet test` reports "No test is available" for it, which is expected |
 | `frontend/` | none | No test runner is set up. `npm run typecheck` and `npm run lint` are the automatic checks |
 

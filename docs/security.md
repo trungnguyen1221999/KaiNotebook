@@ -36,6 +36,7 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 - **Plan and account rules** (AI uses, notebook and task limits, "Google account required") are checked in the backend by `EntitlementService` ([business-logic.md](business-logic.md#2-plans-and-limits)).
 - **Other people's data** is never reachable by id: queries are scoped to the caller (own notebooks, own tasks, own runs), and a task's destination notebook must belong to the same user.
 - **CORS** allows only the configured frontend origin (`Frontend:Origin`).
+- **Unexpected errors never leak internals.** A global handler (`Api/ErrorHandling/GlobalExceptionHandler.cs`, first in the pipeline) answers any exception nobody caught with problem+json: a safe `detail`, a short `reference`, and no message or stack trace. The full exception goes only to the log, under the same `reference`. A request cancelled by the client is not logged as an error.
 
 ## Input and abuse limits
 
@@ -46,6 +47,7 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 | Images sent to the model | Only JPEG, PNG or WebP data URLs, at most 2.5 million characters each |
 | Uploads | 5 MB cover, 10 MB image, 25 MB file; image types are an allow-list |
 | Voice | A phrase of 64 bytes to 2 MB; a session token valid for 3 hours |
+| Documents | 5 MB sent from the browser, 25 MB read from a notebook's storage, 2,000 pages, a Word file's text part at most 50 MB unzipped; text kept at 400,000 characters |
 | Invites | 20 addresses a request, a 500-character message |
 | Tasks | A name of 100 characters, instructions of 4,000. Run gap, run time and parallel runs are settings ([configuration.md](configuration.md#scheduler)) |
 | Request rate | Per caller, per kind of call, and guest sign-ups per address: all settings ([configuration.md](configuration.md#rate-limiting)). Over the limit: `429` |

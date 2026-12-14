@@ -62,6 +62,7 @@ Section `RateLimiting`. Code: `Api/RateLimiting/`. Each rule allows `Permits` ca
 | `Ai` | 20 per 60 s | AI chat, Explain, starting a voice session |
 | `Create` | 30 per 60 s | Creating a notebook, uploading a cover or asset, creating a task |
 | `Transcribe` | 60 per 60 s | Sending a voice recording for transcription |
+| `Documents` | 30 per 60 s | Reading the text of an attached document |
 | `RunTask` | 10 per 60 s | "Run now" on a task |
 | `SignIn` | 30 per 60 s | Guest and Google sign-in |
 | `Invite` | 10 per 3600 s | Inviting people to a notebook |
@@ -100,6 +101,7 @@ Some numbers are deliberately **not** settings, because changing one alone would
 |---|---|
 | AI input bounds (message length, number of attached images and so on) | The browser enforces the same bounds; they would drift apart |
 | Upload sizes and the image/file types allowed | Part of the upload contract with the browser and with storage |
+| Document upload size (5 MB) and text kept (400,000 characters) | The chat box checks the same size; the AI's input bound matches the text |
 | Voice recording size (2 MB) | Matches the length the recorder produces |
 | Invite counts per notebook (20 people, 500 links) | Security bounds, not product choices |
 | Text lengths (title 80, instructions 4,000...) | Shared with the forms and the database |

@@ -74,6 +74,7 @@ public static class RateLimitingExtensions
             AddPolicy(options, RateLimitPolicies.Ai, limits.Ai);
             AddPolicy(options, RateLimitPolicies.Create, limits.Create);
             AddPolicy(options, RateLimitPolicies.Transcribe, limits.Transcribe);
+            AddPolicy(options, RateLimitPolicies.Documents, limits.Documents);
             AddPolicy(options, RateLimitPolicies.RunTask, limits.RunTask);
             AddPolicy(options, RateLimitPolicies.SignIn, limits.SignIn);
             AddPolicy(options, RateLimitPolicies.Invite, limits.Invite);

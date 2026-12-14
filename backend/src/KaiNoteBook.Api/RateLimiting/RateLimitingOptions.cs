@@ -41,6 +41,9 @@ public sealed class RateLimitingOptions
     /// <summary>One spoken phrase sent for transcription; a recording sends many.</summary>
     public RateLimitRule Transcribe { get; set; } = new(60, 60);
 
+    /// <summary>Reading the text of an attached document.</summary>
+    public RateLimitRule Documents { get; set; } = new(30, 60);
+
     /// <summary>Starting a task's run by hand.</summary>
     public RateLimitRule RunTask { get; set; } = new(10, 60);
 
@@ -72,6 +75,7 @@ public sealed class RateLimitingOptions
         (nameof(Ai), Ai),
         (nameof(Create), Create),
         (nameof(Transcribe), Transcribe),
+        (nameof(Documents), Documents),
         (nameof(RunTask), RunTask),
         (nameof(SignIn), SignIn),
         (nameof(Invite), Invite),
