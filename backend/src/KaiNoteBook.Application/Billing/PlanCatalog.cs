@@ -9,16 +9,16 @@ public sealed class PlanLimits
     /// <summary>AI uses (a chat message, an Explain, a voice-note session) in each monthly period.</summary>
     public int? AiUsesPerMonth { get; set; }
 
-    /// <summary>Most scheduled tasks that may exist at once.</summary>
-    public int Tasks { get; set; }
+    /// <summary>Scheduled task runs (scheduled or started with "Run now") in each monthly period.</summary>
+    public int? TaskRunsPerMonth { get; set; }
 }
 
 /// <summary>The plans' limits and price. The defaults here are used for anything left out of appsettings.json.</summary>
 public sealed class PlanOptions
 {
-    public PlanLimits Free { get; set; } = new() { Notebooks = 5, AiUsesPerMonth = 20, Tasks = 2 };
+    public PlanLimits Free { get; set; } = new() { Notebooks = 5, AiUsesPerMonth = 20, TaskRunsPerMonth = 10 };
 
-    public PlanLimits Paid { get; set; } = new() { Notebooks = null, AiUsesPerMonth = null, Tasks = 50 };
+    public PlanLimits Paid { get; set; } = new() { Notebooks = null, AiUsesPerMonth = null, TaskRunsPerMonth = 250 };
 
     /// <summary>The paid plan's price in US dollars per month, for display. The amount actually charged is set in the payment provider.</summary>
     public decimal PaidPriceUsd { get; set; } = 29.99m;
@@ -30,7 +30,7 @@ public sealed class PlanOptions
         {
             if (limits.Notebooks is < 1) throw new InvalidOperationException($"Plans:{name}:Notebooks must be at least 1, or left out for unlimited.");
             if (limits.AiUsesPerMonth is < 1) throw new InvalidOperationException($"Plans:{name}:AiUsesPerMonth must be at least 1, or left out for unlimited.");
-            if (limits.Tasks < 0) throw new InvalidOperationException($"Plans:{name}:Tasks can't be negative.");
+            if (limits.TaskRunsPerMonth is < 1) throw new InvalidOperationException($"Plans:{name}:TaskRunsPerMonth must be at least 1, or left out for unlimited.");
         }
 
         if (PaidPriceUsd < 0) throw new InvalidOperationException("Plans:PaidPriceUsd can't be negative.");

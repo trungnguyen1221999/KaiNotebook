@@ -19,7 +19,7 @@ The app was first a Next.js app with its own database code; the logic has since 
 - Scheduled tasks with a background scheduler, Run now, run history and result emails.
 - Settings: profile, notification switches, appearance, plan and usage.
 - Two plans with limits enforced in the backend; guests need Google to use AI.
-- Docs, and 120 or so unit tests of the backend.
+- Docs, and 130 or so unit tests of the backend.
 
 ## Not built yet
 
@@ -37,7 +37,7 @@ The app was first a Next.js app with its own database code; the logic has since 
 
 These are product decisions still to make:
 
-- **Cost of frequent tasks on Free.** A Free user may have 2 tasks, and a task may run as often as every 15 minutes (`Scheduler:MinIntervalMinutes`). Task runs do not use AI uses, so this is the cheapest way to run up AI cost. Options: a larger minimum interval (for example once a day), or counting runs.
+- **Cost of frequent tasks on Free.** Settled: Free gets 10 task runs a month and Pro 250, counted per run (December 2026). A task that runs every 15 minutes simply uses its runs up and pauses until the next period, so the AI cost per Free account is capped. Still open: whether the per-run cost of the agent (search plus several model steps) means Pro's 250 is too generous.
 - **A yearly price.** Pro is one monthly plan. A yearly plan can be added when payments exist.
 - **The paid plan's name.** It is "Pro" in the UI and `Paid` in the code.
 - **Where task-created notebooks count.** A "new notebook every run" task counts toward the notebook limit, so a Free user's daily task fails after the fifth notebook. That may be the wrong experience; an alternative is to write into one notebook.
@@ -56,11 +56,11 @@ The reasons behind how things are. Dates are when the decision was made.
 | **The drawing code is TypeScript run by the backend with Jint, not rewritten in C#.** | There is one implementation of the layouts and pen strokes. The browser only places and animates the result. A C# port would have meant keeping two copies in step |
 | **A "Run now" is either a trial or a replacement for the next run.** | Running a task early must not cause a surprise second run at the scheduled time |
 | **Drizzle and the database code were removed from the frontend; EF Core migrations own the schema.** | One owner of the database. The frontend has no database access |
-| **Two plans: Free and Pro ($29.99 a month).** Free: 5 notebooks, 20 AI uses a month, 2 tasks. Pro: unlimited notebooks and AI, 50 tasks. (December 2026) | Simple to explain. The old three-plan layout (Free, Monthly, Yearly) had little to separate Monthly from Yearly |
+| **Two plans: Free and Pro ($29.99 a month).** Free: 5 notebooks, 20 AI uses and 10 task runs a month. Pro: unlimited notebooks and AI, 250 task runs a month. (December 2026) | Simple to explain. The old three-plan layout (Free, Monthly, Yearly) had little to separate Monthly from Yearly |
 | **Guests use the Free plan but need a Google account for AI, tasks and voice.** | Avoids free AI through endless guest accounts, and a guest has no email to send task results to. Everything a guest made carries over on sign-in |
 | **The Free AI period is anchored on the account's creation date.** | It starts over every month for each user, with no shared reset day when everyone's allowance refills at once |
-| **Scheduled tasks are limited by how many exist, not by how many runs.** | Easy to understand and to show ("1 of 2"). The cost risk of frequent runs is listed under open questions |
-| **A task run counts toward the notebook limit when it creates a notebook, and runs fail with a clear reason over any limit.** | Limits mean the same everywhere. Going back to Free never deletes anything; tasks over the limit simply stop running until some are deleted |
+| **Scheduled tasks are limited by how many times they run each month, not by how many exist.** (changed from "how many exist", December 2026) | A task's cost is the AI it calls on every run, so the run is what to count. "2 tasks" let a Free user run a task every 15 minutes at no limit. A run on a schedule or with Run now counts the same; a failed run is given back; when runs are used up the tasks pause (turns are skipped, nothing is deleted). A separate cap on how many tasks exist (`Scheduler:MaxTasksPerUser`) only keeps the database tidy |
+| **A task run counts toward the notebook limit when it creates a notebook, and runs fail with a clear reason over any limit.** | Limits mean the same everywhere. Going back to Free never deletes anything |
 | **Admins (by email) get Pro for free.** | A simple way to lift limits for the owner and for testing, until subscriptions exist |
 | **Tunable numbers (plan limits, price, task timing, rate limits) live in `appsettings.json`, and the pages read them from the API.** | One place to change a rule, no copy in the frontend to forget. Numbers that are tied to a protocol or a security bound (AI input sizes, uploads, invite counts) stay in code ([configuration.md](configuration.md#what-stays-in-code)) |
 | **Rate limiting is built into the API (per user or address, per kind of call), and new guests are limited per address and in total.** | Stops a script from hammering the API or filling the database with guests. Counters are in memory, which is fine for one instance |

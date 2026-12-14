@@ -74,7 +74,7 @@ Code: `backend/src/KaiNoteBook.Application/Billing/PlanCatalog.cs` (reads the nu
 | --- | --- | --- |
 | Notebooks | 5 | Unlimited |
 | AI uses | 20 per period | Unlimited |
-| Scheduled tasks that can exist at once | 2 | 50 |
+| Scheduled task runs | 10 per period | 250 per period |
 | Page templates, sharing, export | All | All |
 
 Guests are on the Free plan. Admins are on Pro without paying ("complimentary"). Nobody can buy Pro yet: Stripe is not connected (see [Not built yet](#11-not-built-yet)).
@@ -86,13 +86,28 @@ Guests are on the Free plan. Admins are on Pro without paying ("complimentary").
 | A chat message to the notebook assistant (chat or write mode) | 1 |
 | An "Explain" of a selection (the AI cursor) | 1 |
 | A voice-note recording session | 1 (however many phrases it transcribes) |
-| A scheduled task run | 0 (tasks have their own limit) |
+| A scheduled task run | 0 (a task run uses a *task run* instead, below) |
 
 A use is **taken before** the model is asked, and **given back** if the request fails before the model answered (a bad provider response, an empty reply). Requests that are rejected as invalid (too long, no access) never take a use.
 
-### When the Free allowance starts over
+### What counts as one scheduled task run
 
-The period is one month, **anchored on the account's creation date**: an account created on the 13th starts a new period on the 13th of every month. When the anchor day does not exist in a short month, the last day is used (a 31st becomes the 28th). The "resets" date shown to the user is the end of the current period. Pro has nothing to count.
+A scheduled task calls the AI every time it runs, so each run uses one **task run** from the plan's allowance. This is a separate allowance from AI uses: chatting does not use task runs, and task runs do not use AI uses.
+
+| Action | Task runs |
+| --- | --- |
+| A task running on its schedule | 1 |
+| "Run now" (a trial, or replacing the next run) | 1 |
+| A run that fails (the provider failed, the agent wrote nothing, time ran out) | 0: the run is given back |
+| A scheduled turn skipped because no runs are left | 0 |
+
+How many tasks a user may *have* is not a plan limit. One account can have up to `Scheduler:MaxTasksPerUser` tasks (default 50), the same on every plan, only to keep the database tidy. What a plan limits is how many times they run.
+
+**When the runs are used up** the owner's tasks pause: the scheduler skips their turns (no failed run is written to the history, so it does not fill up) and moves on. Nothing is deleted or switched off, and the tasks run again when the period starts over. "Run now" is refused at once with a message (`402`). Upgrading adds runs straight away.
+
+### When the allowance starts over
+
+The period is one month, **anchored on the account's creation date**: an account created on the 13th starts a new period on the 13th of every month. When the anchor day does not exist in a short month, the last day is used (a 31st becomes the 28th). The "resets" date shown to the user is the end of the current period. It is the same period for AI uses and for task runs. Plans with an unlimited allowance have nothing to count.
 
 ### Where each limit is checked
 
@@ -101,14 +116,14 @@ The period is one month, **anchored on the account's creation date**: an account
 | AI uses | chat, Explain, starting a voice session | Free users who used all 20 | `402` |
 | Google account required | chat, Explain, voice, creating a task, a task run | guests | `403` |
 | Notebook count | creating a notebook, a task with a "new notebook" destination, a task run that makes a notebook for each run | Free users with 5 notebooks | `402` |
-| Task count | creating a task | users already at their task limit | `402` |
-| Tasks over the plan | a task run | a user who has more tasks than their plan allows (for example after going back to Free) | the run fails with an explanation; tasks resume once the user is down to the limit |
+| Task runs | "Run now"; the scheduler before it starts a run; the run itself when it starts (reserving one atomically) | users who used all their runs this period | `402` for "Run now"; the scheduler skips the turn; a run that races past is failed with an explanation |
+| Task count | creating a task | accounts that already have `Scheduler:MaxTasksPerUser` tasks (any plan) | `400` |
 
-Existing notebooks are never deleted or locked when a plan gets smaller; the user just cannot create more.
+Existing notebooks and tasks are never deleted or locked when a plan gets smaller; the user just cannot create more notebooks, and tasks run only while there are runs left.
 
-The AI-use counter is one atomic database statement, so two requests arriving together cannot both take the last use.
+The AI-use and task-run counters are atomic database statements, so two requests arriving together cannot both take the last one. Both live in the `ai_usage` table (one row per user and period).
 
-`GET /api/users/me/entitlements` returns the plan, whether AI can be used, and used/limit for AI, notebooks and tasks. The frontend's usage meters and upgrade prompts are built from it.
+`GET /api/users/me/entitlements` returns the plan, whether AI can be used, and used/limit for AI, notebooks, tasks and task runs. The frontend's usage meters, the notice on the Scheduled tasks page and the upgrade prompts are built from it.
 
 ## 3. Notebooks, pages and templates
 
@@ -226,23 +241,25 @@ A scheduled task tells the AI agent to do something on a schedule, with nobody w
   - *A new notebook every run:* each run creates a notebook named `<title> · <date>`.
 - A page template for the pages it writes.
 - **Email me when it finishes** (on by default, can be turned off per task).
-- A task can be paused and resumed. How many may exist at once depends on the plan (2 or 50). Creating a task needs a Google account.
+- A task can be paused and resumed. Creating a task needs a Google account. Each run uses one of the plan's monthly **task runs** (see [Plans and limits](#2-plans-and-limits)); how many tasks a user may have is capped the same for everyone (`Scheduler:MaxTasksPerUser`).
 
 ### Running
 
 A background service in the backend (`ScheduledTaskService`) wakes every **30 seconds**:
 
 1. It marks runs that stopped reporting back as failed (running for more than 15 minutes, or queued for that long).
-2. It starts every enabled task that is due. Starting is a single atomic database update of the task's next-run time, so two backend instances cannot start the same run.
+2. It starts every enabled task that is due, unless its owner has used all their task runs for the period (then the turn is skipped, with no run recorded). Starting is a single atomic database update of the task's next-run time, so two backend instances cannot start the same run.
 3. It starts queued runs (from "Run now"), at most **3 runs at the same time**.
 
 Each run is limited to **5 minutes**. The agent gets the same tools as in the notebook chat (web and YouTube search, writing, and drawing when the instructions ask for it). It writes with the *flow layout*: elements are stacked top to bottom in a column, long text and lists are split across pages, and drawings are placed whole. Template zones are ignored, so a task's pages can overlap a template's printed areas.
 
-A run fails, with a message the user can read, when: AI is not configured, the owner is a guest, the owner has more tasks than the plan allows, the notebook limit is reached for a "new notebook every run" task, the destination notebook was deleted, the agent wrote nothing, the provider failed, or the 5 minutes ran out. A failed run leaves no empty notebook or pages behind.
+When a run starts, it takes one task run from the owner's allowance; if the run fails, the run is given back.
+
+A run fails, with a message the user can read, when: AI is not configured, the owner is a guest, the owner has no task runs left (a run started just as the last one was taken), the notebook limit is reached for a "new notebook every run" task, the destination notebook was deleted, the agent wrote nothing, the provider failed, or the 5 minutes ran out. A failed run leaves no empty notebook or pages behind.
 
 ### Run now
 
-Starts a run within about 30 seconds. The user chooses:
+Starts a run within about 30 seconds, and uses one task run. It is refused at once (`402`) when the owner has none left. The user chooses:
 
 - **Just a trial:** an extra run; the schedule is unchanged.
 - **Replace the next run:** counts as the scheduled run, and the next scheduled time moves on.

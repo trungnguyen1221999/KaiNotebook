@@ -106,13 +106,14 @@ PostgreSQL, accessed only by the backend through Entity Framework Core (Npgsql).
 
 ### `ai_usage`
 
-One row per user and period, counting AI uses. Primary key (`user_id`, `period_start`); `user_id` is a foreign key with **cascade delete**. Only the usage store writes it, with atomic SQL (see [architecture.md](architecture.md#patterns-the-backend-uses)).
+One row per user and period, counting AI uses and scheduled task runs. Primary key (`user_id`, `period_start`); `user_id` is a foreign key with **cascade delete**. Only the usage store writes it, with atomic SQL (see [architecture.md](architecture.md#patterns-the-backend-uses)).
 
 | Column | Notes |
 | --- | --- |
 | `user_id` | |
-| `period_start` | The start of the Free plan's monthly period |
+| `period_start` | The start of the monthly period (anchored on the account's creation date) |
 | `count` | AI uses taken in that period |
+| `task_runs` | Scheduled task runs taken in that period |
 
 ## Relationships and deletion
 
@@ -143,6 +144,7 @@ notebooks.user_id  ·····  users.id                 (no foreign key)
 | `AddTaskEmailNotification` | `scheduled_tasks.notify_by_email` |
 | `AddNotificationPreferences` | `users.notify_on_share`, `users.notify_on_task_run` |
 | `AddAiUsage` | `ai_usage` |
+| `AddTaskRunUsage` | `ai_usage.task_runs` |
 
 Apply and create migrations as described in [setup.md](setup.md#4-create-the-database-tables). Rules:
 

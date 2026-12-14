@@ -33,7 +33,7 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 
 - Controllers are `[Authorize]` by default. The only anonymous routes: Google login and callback, guest sign-in, and `GET /api/notebooks/{id}/invite-preview` (which returns only the title, emoji and owner's name of a notebook whose id you already know).
 - **Ownership and roles** are checked in the handlers, never in the controller: `NotebookAccess` combines ownership, an email invite and link access, and the strongest applies. View, Edit and Owner are enforced for content, uploads, voice, sharing and deletion.
-- **Plan and account rules** (AI uses, notebook and task limits, "Google account required") are checked in the backend by `EntitlementService` ([business-logic.md](business-logic.md#2-plans-and-limits)).
+- **Plan and account rules** (AI uses, task runs, the notebook limit, "Google account required") are checked in the backend by `EntitlementService` ([business-logic.md](business-logic.md#2-plans-and-limits)).
 - **Other people's data** is never reachable by id: queries are scoped to the caller (own notebooks, own tasks, own runs), and a task's destination notebook must belong to the same user.
 - **CORS** allows only the configured frontend origin (`Frontend:Origin`).
 - **Unexpected errors never leak internals.** A global handler (`Api/ErrorHandling/GlobalExceptionHandler.cs`, first in the pipeline) answers any exception nobody caught with problem+json: a safe `detail`, a short `reference`, and no message or stack trace. The full exception goes only to the log, under the same `reference`. A request cancelled by the client is not logged as an error.

@@ -3,6 +3,7 @@ using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Common.Specifications;
+using KaiNoteBook.Application.Scheduling;
 using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Scheduling.Entities;
@@ -141,7 +142,28 @@ internal sealed class FakeAiUsageStore : IAiUsageStore
     public Task<int> GetUsedAsync(Guid userId, DateTimeOffset periodStart, CancellationToken cancellationToken = default) =>
         Task.FromResult(_used.TryGetValue((userId, periodStart), out var used) ? used : 0);
 
+    private readonly Dictionary<(Guid, DateTimeOffset), int> _runs = [];
+
+    public Task<bool> TryReserveTaskRunAsync(Guid userId, DateTimeOffset periodStart, int limit, CancellationToken cancellationToken = default)
+    {
+        _runs.TryGetValue((userId, periodStart), out var used);
+        if (used >= limit) return Task.FromResult(false);
+        _runs[(userId, periodStart)] = used + 1;
+        return Task.FromResult(true);
+    }
+
+    public Task ReleaseTaskRunAsync(Guid userId, DateTimeOffset periodStart, CancellationToken cancellationToken = default)
+    {
+        if (_runs.TryGetValue((userId, periodStart), out var used)) _runs[(userId, periodStart)] = Math.Max(used - 1, 0);
+        return Task.CompletedTask;
+    }
+
+    public Task<int> GetTaskRunsUsedAsync(Guid userId, DateTimeOffset periodStart, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_runs.TryGetValue((userId, periodStart), out var used) ? used : 0);
+
     public int TotalUsed => _used.Values.Sum();
+
+    public int TotalTaskRuns => _runs.Values.Sum();
 }
 
 internal static class TestEntitlements
@@ -153,8 +175,9 @@ internal static class TestEntitlements
         FakeRepository<ScheduledTask>? tasks = null,
         FakeAiUsageStore? usage = null,
         TimeProvider? clock = null,
-        PlanOptions? plans = null) =>
-        new(new FakeRepository<User>(user), notebooks ?? new FakeRepository<Notebook>(), tasks ?? new FakeRepository<ScheduledTask>(), usage ?? new FakeAiUsageStore(), new PlanCatalog(plans ?? new PlanOptions()), clock ?? TimeProvider.System);
+        PlanOptions? plans = null,
+        SchedulerOptions? scheduler = null) =>
+        new(new FakeRepository<User>(user), notebooks ?? new FakeRepository<Notebook>(), tasks ?? new FakeRepository<ScheduledTask>(), usage ?? new FakeAiUsageStore(), new PlanCatalog(plans ?? new PlanOptions()), scheduler ?? new SchedulerOptions(), clock ?? TimeProvider.System);
 
     public static User GoogleUser(string email = "owner@example.com") => User.CreateFromGoogle("google-" + Guid.NewGuid(), Email.Create(email), "Owner", null);
 }

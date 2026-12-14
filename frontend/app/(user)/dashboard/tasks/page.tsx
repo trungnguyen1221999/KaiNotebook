@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CalendarClock, Newspaper, TrendingUp, Youtube } from "lucide-react";
 
 import { NewTaskButton, type TaskPreset } from "@/components/scheduler/new-task-button";
+import { TaskRunsNotice } from "@/components/scheduler/task-runs-notice";
 import { AutoRefresh, TaskCard } from "@/components/scheduler/task-parts";
 import { BrandIcon } from "@/components/ui/brand-icon";
 import { requireUser } from "@/lib/auth/session";
@@ -57,6 +58,8 @@ export default async function ScheduledTasksPage() {
         </div>
         <NewTaskButton notebooks={notebooks} size="lg" className="rounded-xl px-3" />
       </section>
+
+      <TaskRunsNotice className="mt-6" />
 
       {tasks.length === 0 ? (
         <section className="relative mt-8 overflow-hidden rounded-3xl border border-dashed bg-muted/30 px-6 py-14 text-center sm:py-16">

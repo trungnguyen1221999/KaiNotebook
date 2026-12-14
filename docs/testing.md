@@ -23,7 +23,7 @@ What the unit tests cover, by folder (`tests/KaiNoteBook.Application.UnitTests`)
 
 | Folder | Covers |
 | --- | --- |
-| `Billing/` | Plan limits, the free period's monthly anniversary, notebook and task limits, runs failing over the limit |
+| `Billing/` | Plan limits, the free period's monthly anniversary, notebook limits, task runs (reserve, give back, limit, task cap), runs failing over the limit |
 | `Commands/` | Uploads and covers (types, sizes, ownership of keys), creating notebooks, template slots, voice sessions and transcription, deleting an account |
 | `Common/` | `NotebookAccess`: owner, invite and link access, the strongest wins |
 | `Queries/` | The AI chat (stream, access, input limits, tools, drawing, search, AI-use accounting), Explain, the invite preview |

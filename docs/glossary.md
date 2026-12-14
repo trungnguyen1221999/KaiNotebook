@@ -8,7 +8,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Admin** | A user with the Admin role, given automatically when their Google email is in `Admin:Emails`. Gets the Pro plan for free |
 | **Agent** | The AI assistant that works inside a notebook: it answers, writes on pages, draws and searches |
 | **AI cursor** | The tool that lets a user select part of a page and ask the AI about it or Explain it |
-| **AI use** | The unit of the AI allowance: one chat message, one Explain, or one voice-note session. Scheduled tasks do not use them |
+| **AI use** | The unit of the AI allowance: one chat message, one Explain, or one voice-note session. Scheduled tasks use task runs instead |
 | **Aggregate** | A group of entities loaded and saved together. `Notebook` (with its shares), `Page` (with its elements) and `ScheduledTask` are separate aggregates |
 | **Anniversary** | The day of the month an account was created. The Free plan's monthly AI period starts over on it |
 | **Chat mode / write mode** | The two ways to use the agent. Chat answers in text; write changes the page |
@@ -31,11 +31,12 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Notebook** | A set of pages with a title, emoji and cover, owned by one user |
 | **Op** | A change the backend asks the browser to apply to a page, such as `add`, `update`, `delete`, `create_page` or `drawing`. The browser previews it for the user to keep or discard |
 | **Page** | One 816 × 1056 px sheet with a template and elements |
-| **Period** | The month over which the Free plan's AI uses are counted |
+| **Period** | The month over which AI uses and task runs are counted, starting on the account's monthly anniversary |
 | **Pro** | See *Free / Pro* |
 | **Result** | The outcome of a use case that can fail in an expected way, carrying a value or a user-safe message |
 | **Role** | `Member` or `Admin` for the app; `View`, `Edit` or `Owner` for a notebook |
 | **Run** | One execution of a scheduled task, kept in the history with its steps and outcome |
+| **Task run (allowance)** | The unit of the scheduled-task allowance: each run, on a schedule or with Run now, uses one. A failed run is given back. Separate from AI uses |
 | **Run now** | Starting a task early: either a trial or a replacement for the next scheduled run |
 | **Scheduled task** | An instruction for the agent plus a schedule and a destination; it runs by itself and can email the result |
 | **Share** | Giving someone access to a notebook, by email invite or by link |

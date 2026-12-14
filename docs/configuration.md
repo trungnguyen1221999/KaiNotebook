@@ -25,12 +25,12 @@ Section `Plans`. Code: `Application/Billing/PlanCatalog.cs`. The numbers are che
 | `Plans:PaidPriceUsd` | `29.99` | The Pro price per month, shown on the pages. Stripe will take its own price when payments are added |
 | `Plans:Free:Notebooks` | `5` | Notebooks a Free user (and a guest) may own |
 | `Plans:Free:AiUsesPerMonth` | `20` | AI uses per month (chat, Explain, a voice session) |
-| `Plans:Free:Tasks` | `2` | Scheduled tasks that may exist at once |
+| `Plans:Free:TaskRunsPerMonth` | `10` | Scheduled task runs per month, on a schedule or with Run now. A run that fails is given back |
 | `Plans:Paid:Notebooks` | `null` | `null` means unlimited |
 | `Plans:Paid:AiUsesPerMonth` | `null` | `null` means unlimited |
-| `Plans:Paid:Tasks` | `50` | Scheduled tasks that may exist at once |
+| `Plans:Paid:TaskRunsPerMonth` | `250` | Scheduled task runs per month |
 
-A notebook or AI limit of `null` is unlimited. `Tasks` is always a number. A limit of `0` or less is refused when the API starts.
+A limit of `null` is unlimited; any other value must be at least `1`, or the API refuses to start. Task runs and AI uses are separate allowances; both start over on the account's monthly anniversary. How many tasks an account may *have* is not a plan setting: see `Scheduler:MaxTasksPerUser`.
 
 How the limits behave (month anchor, what counts) is in [business-logic.md](business-logic.md#2-plans-and-limits).
 
@@ -48,6 +48,7 @@ Section `Scheduler`. Code: `Application/Scheduling/SchedulerOptions.cs`, used by
 | `Scheduler:TickSeconds` | `30` | How often the worker looks for due tasks |
 | `Scheduler:MaxParallelRuns` | `3` | How many runs may go at once |
 | `Scheduler:StaleAfterMinutes` | `15` | A run that is still running or queued after this long is marked failed. Must be longer than `RunBudgetMinutes` |
+| `Scheduler:MaxTasksPerUser` | `50` | Most scheduled tasks one account may have, on any plan. It only keeps the database tidy; the plan limits how often tasks run (`Plans:*:TaskRunsPerMonth`) |
 
 ---
 

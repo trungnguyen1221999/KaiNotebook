@@ -38,12 +38,12 @@ The JWT claims: `sub` (user id), `role`, `account_type` (`Google` or `Guest`), `
 
 ## Users
 
-The signed-in user's own account. One anonymous route sits next to it: `GET /api/plans` returns `{ free: { notebooks, aiUsesPerMonth, tasks }, paid: { ... }, paidPriceUsd }`, the numbers from `appsettings.json` ([configuration.md](configuration.md#plans)), so the public pages can show them.
+The signed-in user's own account. One anonymous route sits next to it: `GET /api/plans` returns `{ free: { notebooks, aiUsesPerMonth, taskRunsPerMonth }, paid: { ... }, paidPriceUsd }`, the numbers from `appsettings.json` ([configuration.md](configuration.md#plans)), so the public pages can show them.
 
 | Method and path | Body | Returns |
 | --- | --- | --- |
 | `GET /api/users/me` | | `{ id, accountType, name, email, avatarUrl, createdAt, notifyOnShare, notifyOnTaskRun }` |
-| `GET /api/users/me/entitlements` | | `{ plan, complimentary, canUseAi, ai: { used, limit, resetsAt }, notebooks: { used, limit }, tasks: { used, limit }, plans }`. `plan` is `Free` or `Paid`; a `limit` of `null` is unlimited; `plans` is the same as `GET /api/plans` |
+| `GET /api/users/me/entitlements` | | `{ plan, complimentary, canUseAi, ai: { used, limit, resetsAt }, notebooks: { used, limit }, tasks: { used, limit }, taskRuns: { used, limit, resetsAt }, plans }`. `plan` is `Free` or `Paid`; a `limit` of `null` is unlimited; `tasks` is how many tasks exist against the most an account may have; `taskRuns` is the scheduled runs used this period; `plans` is the same as `GET /api/plans` |
 | `PATCH /api/users/me/notifications` | `{ notifyOnShare?, notifyOnTaskRun? }` (a field left out is unchanged) | The updated account |
 | `DELETE /api/users/me` | | `204`. Permanently deletes the account and everything in it |
 
@@ -132,11 +132,11 @@ Errors: `400` no file; `404` the key is not a notebook file, the caller cannot o
 | --- | --- | --- |
 | `GET /api/tasks` | | The caller's tasks, newest first |
 | `GET /api/tasks/{id}` | | One task, or `404` |
-| `POST /api/tasks` | a task draft (below) | The task. `402` at the plan's task limit; `403` for a guest |
+| `POST /api/tasks` | a task draft (below) | The task. `403` for a guest; `400` at the account's task cap (`Scheduler:MaxTasksPerUser`). Making a task never uses a run; running it does |
 | `PUT /api/tasks/{id}` | a task draft | The updated task |
 | `PATCH /api/tasks/{id}/enabled` | `{ enabled }` | The task (paused or resumed) |
 | `DELETE /api/tasks/{id}` | | `200` |
-| `POST /api/tasks/{id}/run` | `{ countAsNextRun = false }` | `202` and the queued run. `409` if the task is already running |
+| `POST /api/tasks/{id}/run` | `{ countAsNextRun = false }` | `202` and the queued run; it uses one task run. `402` when the plan's runs for the period are used up; `409` if the task is already running |
 | `GET /api/tasks/runs?taskId=&limit=50` | | The caller's runs, newest first |
 | `GET /api/tasks/runs/{runId}` | | One run |
 

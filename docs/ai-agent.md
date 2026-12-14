@@ -145,7 +145,7 @@ A scheduled task uses the same loop with `write: true` and the *scheduled* rules
 - drawing tools are offered only if the instructions ask for a drawing;
 - up to 16 steps, and the run is cut off after 5 minutes;
 - the ops are not sent to a browser: `FlowLayout.Compose` turns them into positioned elements (stacked in a column, text split across pages, drawings placed whole) and the runner saves them;
-- it uses no AI use of the user's, but it checks the plan's task limits first.
+- it uses no AI use of the user's; it takes one task run from the owner's plan allowance instead (given back if the run fails).
 
 See [business-logic.md](business-logic.md#8-scheduled-tasks).
 

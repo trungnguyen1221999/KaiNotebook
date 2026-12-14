@@ -117,21 +117,31 @@ function buildFaq({ free, paid }: PlansConfig) {
       ? "Free has unlimited AI, so there is nothing to count."
       : `On Free you get ${free.aiUsesPerMonth} AI uses a month. They start over on the same day of the month your account was created.${paid.aiUsesPerMonth === null ? " Pro has unlimited AI, so there is nothing to count." : ""}`;
   const guestNotebooks = free.notebooks === null ? "as many notebooks as you like" : `up to ${free.notebooks} notebooks`;
+  const runsPlan = (n: number | null) => (n === null ? "unlimited runs" : `${n} runs a month`);
+  const runsAllowance = `Free includes ${runsPlan(free.taskRunsPerMonth)} and Pro ${runsPlan(paid.taskRunsPerMonth)}. Runs start over on the same day of the month your account was created, the same as AI uses.`;
   const backToFree = [
     "Nothing gets deleted. You can still open and edit every notebook",
     free.notebooks === null ? "" : `, you just can’t create new ones until you’re under ${free.notebooks}`,
-    `. If you have more than ${free.tasks} scheduled tasks, they stop running until you’re down to ${free.tasks}.`,
+    `. Your scheduled tasks stay too; they simply run until Free’s ${runsPlan(free.taskRunsPerMonth)} are used.`,
   ].join("");
 
   return [
     {
       q: "What counts as an AI use?",
-      a: `A message to the AI agent in a notebook, an Explain on something you selected, or one voice-note session. A request that fails before the AI answers doesn’t count. Scheduled tasks don’t use your AI uses: they have their own limit.`,
+      a: `A message to the AI agent in a notebook, an Explain on something you selected, or one voice-note session. A request that fails before the AI answers doesn’t count. Scheduled tasks don’t use your AI uses: they have their own allowance, explained below.`,
     },
     { q: "When do my AI uses come back?", a: freeAi },
     {
-      q: "What is a scheduled task, and how many can I have?",
-      a: `A scheduled task runs the AI for you on a schedule, writes the result into a notebook, and can email you when it finishes. Free includes ${free.tasks} at a time and Pro up to ${paid.tasks}. Delete a task and you can make another.`,
+      q: "What is a scheduled task?",
+      a: "A scheduled task is an AI job you set up once and it repeats: for example every morning at 8, it searches the web and YouTube for what you asked, writes the result into a notebook, and can email you when it finishes. You choose what it does, when it runs and where it writes.",
+    },
+    {
+      q: "How are scheduled tasks counted?",
+      a: `Each time a task runs counts as one run, whether it started on its schedule or you pressed Run now. ${runsAllowance} A run that fails isn’t counted. You can create several tasks; what your plan limits is how many times they run in total, not how many you have.`,
+    },
+    {
+      q: "What happens when I’ve used all my runs?",
+      a: "Your tasks pause: they skip their turns until your runs start over, and nothing is deleted or switched off. Run now tells you there are none left. You’ll see how many you’ve used, and when they come back, on the Scheduled tasks page and in Settings → Billing. Upgrading gives you more straight away.",
     },
     {
       q: "Do I need to sign in with Google?",

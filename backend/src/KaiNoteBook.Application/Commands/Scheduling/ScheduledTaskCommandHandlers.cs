@@ -188,6 +188,7 @@ public sealed class RunScheduledTaskNowCommandHandler : IRequestHandler<RunSched
     private readonly TaskDtoFactory _dtos;
     private readonly TimeProvider _clock;
     private readonly SchedulerOptions _options;
+    private readonly EntitlementService _entitlements;
 
     public RunScheduledTaskNowCommandHandler(
         IRepository<ScheduledTask> tasks,
@@ -196,7 +197,8 @@ public sealed class RunScheduledTaskNowCommandHandler : IRequestHandler<RunSched
         IUnitOfWork unitOfWork,
         TaskDtoFactory dtos,
         TimeProvider clock,
-        SchedulerOptions options)
+        SchedulerOptions options,
+        EntitlementService entitlements)
     {
         _tasks = tasks;
         _runs = runs;
@@ -205,6 +207,7 @@ public sealed class RunScheduledTaskNowCommandHandler : IRequestHandler<RunSched
         _dtos = dtos;
         _clock = clock;
         _options = options;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<TaskRunDto>> Handle(RunScheduledTaskNowCommand request, CancellationToken cancellationToken)
@@ -212,6 +215,10 @@ public sealed class RunScheduledTaskNowCommandHandler : IRequestHandler<RunSched
         var task = await _tasks.FirstOrDefaultAsync(new ScheduledTaskByIdSpecification(request.TaskId, request.OwnerId), cancellationToken);
         if (task is null) return Result.Failure<TaskRunDto>(SchedulingApplicationErrors.TaskNotFound);
         if (!_ai.IsConfigured) return Result.Failure<TaskRunDto>(AiErrors.NotConfigured);
+
+        // Say so now rather than queue a run that would only fail; the run itself takes the allowance when it starts.
+        var allowed = await _entitlements.CheckCanStartTaskRunAsync(request.OwnerId, cancellationToken);
+        if (allowed.IsFailure) return Result.Failure<TaskRunDto>(allowed.Error!);
 
         var now = _clock.GetUtcNow();
         var busy = await _runs.FirstOrDefaultAsync(new UnfinishedRunsOfTaskSpecification(task.Id, now - _options.StaleAfter), cancellationToken);

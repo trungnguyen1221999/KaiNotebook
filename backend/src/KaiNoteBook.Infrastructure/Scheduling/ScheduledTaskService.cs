@@ -1,3 +1,4 @@
+using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Scheduling;
@@ -66,7 +67,7 @@ public sealed class ScheduledTaskService : BackgroundService
             var now = _clock.GetUtcNow();
 
             await FailStaleRunsAsync(db, now, cancellationToken);
-            await ClaimDueTasksAsync(db, now, runIds, cancellationToken);
+            await ClaimDueTasksAsync(db, scope.ServiceProvider.GetRequiredService<EntitlementService>(), now, runIds, cancellationToken);
             await ClaimQueuedRunsAsync(db, now, runIds, cancellationToken);
         }
 
@@ -84,7 +85,7 @@ public sealed class ScheduledTaskService : BackgroundService
                 cancellationToken);
     }
 
-    private async Task ClaimDueTasksAsync(ApplicationDbContext db, DateTimeOffset now, List<Guid> runIds, CancellationToken cancellationToken)
+    private async Task ClaimDueTasksAsync(ApplicationDbContext db, EntitlementService entitlements, DateTimeOffset now, List<Guid> runIds, CancellationToken cancellationToken)
     {
         var due = await db.ScheduledTasks
             .AsNoTracking()
@@ -109,6 +110,9 @@ public sealed class ScheduledTaskService : BackgroundService
                 r => r.TaskId == task.Id && (r.Status == RunStatus.Queued || r.Status == RunStatus.Running) && r.CreatedAt >= cutoff,
                 cancellationToken);
             if (busy) continue;
+
+            // An owner who has used all their runs this period gets no run (and no failed run in the history) until it resets.
+            if ((await entitlements.CheckCanStartTaskRunAsync(task.OwnerId, cancellationToken)).IsFailure) continue;
 
             var run = TaskRun.Start(task.Id, task.OwnerId, RunTrigger.Schedule, now);
             db.TaskRuns.Add(run);

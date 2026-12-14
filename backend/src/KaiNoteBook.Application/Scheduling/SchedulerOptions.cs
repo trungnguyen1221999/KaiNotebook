@@ -18,6 +18,9 @@ public sealed class SchedulerOptions
     /// <summary>A run still going this long after it began is taken to have died and is marked failed.</summary>
     public int StaleAfterMinutes { get; set; } = 15;
 
+    /// <summary>Most scheduled tasks one user may have, whatever the plan. What a plan limits is how often they run, not how many exist.</summary>
+    public int MaxTasksPerUser { get; set; } = 50;
+
     public TimeSpan RunBudget => TimeSpan.FromMinutes(RunBudgetMinutes);
 
     public TimeSpan Tick => TimeSpan.FromSeconds(TickSeconds);
@@ -32,5 +35,6 @@ public sealed class SchedulerOptions
         if (TickSeconds < 5) throw new InvalidOperationException("Scheduler:TickSeconds must be at least 5.");
         if (MaxParallelRuns < 1) throw new InvalidOperationException("Scheduler:MaxParallelRuns must be at least 1.");
         if (StaleAfterMinutes <= RunBudgetMinutes) throw new InvalidOperationException("Scheduler:StaleAfterMinutes must be longer than Scheduler:RunBudgetMinutes.");
+        if (MaxTasksPerUser < 1) throw new InvalidOperationException("Scheduler:MaxTasksPerUser must be at least 1.");
     }
 }

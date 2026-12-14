@@ -14,7 +14,7 @@ const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "nume
 export default async function BillingSettingsPage() {
   await requireUser("/dashboard/settings/billing");
   const entitlements = await getEntitlements();
-  const { ai, notebooks, tasks } = entitlements;
+  const { ai, notebooks, taskRuns } = entitlements;
 
   return (
     <>
@@ -29,7 +29,7 @@ export default async function BillingSettingsPage() {
       )}
 
       <SettingsSection title="Usage" description="What your plan includes, and how much you've used.">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <UsageMeter
             label="AI uses"
             used={ai.used}
@@ -37,8 +37,16 @@ export default async function BillingSettingsPage() {
             hint={ai.limit === null ? "Unlimited on your plan" : ai.resetsAt ? `Resets ${dateFormat.format(new Date(ai.resetsAt))}` : undefined}
           />
           <UsageMeter label="Notebooks" used={notebooks.used} limit={notebooks.limit} hint={notebooks.limit === null ? "Unlimited on your plan" : undefined} />
-          <UsageMeter label="Scheduled tasks" used={tasks.used} limit={tasks.limit} />
+          <UsageMeter
+            label="Scheduled runs"
+            used={taskRuns.used}
+            limit={taskRuns.limit}
+            hint={taskRuns.limit === null ? "Unlimited on your plan" : taskRuns.resetsAt ? `Resets ${dateFormat.format(new Date(taskRuns.resetsAt))}` : undefined}
+          />
         </div>
+        <p className="mt-4 text-xs text-muted-foreground">
+          Each time a scheduled task runs, on its schedule or with Run now, it uses one scheduled run. A run that fails isn&apos;t counted, and a task whose runs are used up waits for the next period.
+        </p>
       </SettingsSection>
     </>
   );

@@ -478,6 +478,12 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("count");
 
+                    b.Property<int>("TaskRuns")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("task_runs");
+
                     b.HasKey("UserId", "PeriodStart");
 
                     b.ToTable("ai_usage", (string)null);

@@ -42,12 +42,12 @@ public class ScheduledTaskTests
 
     private static ScheduledTaskRunner Runner(
         ScheduledTask task, TaskRun run, FakeRepository<Notebook> notebooks, FakeRepository<Page> pages, FakeAiClient ai, FakeUnitOfWork? uow = null,
-        RecordingEmailSender? email = null, User? owner = null, FakeRepository<ScheduledTask>? tasks = null)
+        RecordingEmailSender? email = null, User? owner = null, FakeRepository<ScheduledTask>? tasks = null, FakeAiUsageStore? usage = null)
     {
         tasks ??= new FakeRepository<ScheduledTask>(task);
         return new(tasks, new FakeRepository<TaskRun>(run), notebooks, pages, new FakeRepository<User>(owner ?? Owner), email ?? new RecordingEmailSender(), ai,
             new SearchTools(new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = false }), uow ?? new FakeUnitOfWork(),
-            TimeProvider.System, TestEntitlements.For(owner ?? Owner, notebooks, tasks), new SchedulerOptions(), NullLogger<ScheduledTaskRunner>.Instance);
+            TimeProvider.System, TestEntitlements.For(owner ?? Owner, notebooks, tasks, usage), new SchedulerOptions(), NullLogger<ScheduledTaskRunner>.Instance);
     }
 
     private static TaskDtoFactory Dtos(FakeRepository<Notebook>? notebooks = null) => new(notebooks ?? new FakeRepository<Notebook>(), TimeProvider.System, new SchedulerOptions());
@@ -61,10 +61,13 @@ public class ScheduledTaskTests
             Turns = [[Calls(AddText("Tech news", "lg", "a"), AddText("Rust 2.0 shipped.", id: "b"))], [Say("Wrote the news.")]],
         };
         var uow = new FakeUnitOfWork();
+        var usage = new FakeAiUsageStore();
 
-        await Runner(task, run, new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai, uow).ExecuteAsync(run.Id, CancellationToken.None);
+        await Runner(task, run, new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai, uow, usage: usage).ExecuteAsync(run.Id, CancellationToken.None);
 
         Assert.True(run.Status == RunStatus.Succeeded, run.Error);
+        Assert.Equal(1, usage.TotalTaskRuns);
+        Assert.Equal(0, usage.TotalUsed);
         Assert.Equal("Wrote the news.", run.Summary);
         Assert.Equal(2, run.Changes);
         Assert.Equal(page.Id, run.PageId);
@@ -85,11 +88,14 @@ public class ScheduledTaskTests
         var notebooks = new FakeRepository<Notebook>();
         var pages = new FakeRepository<Page>();
         var ai = new FakeAiClient { Turns = [[Say("Nothing to write.")]] };
+        var usage = new FakeAiUsageStore();
 
-        await Runner(task, run, notebooks, pages, ai).ExecuteAsync(run.Id, CancellationToken.None);
+        await Runner(task, run, notebooks, pages, ai, usage: usage).ExecuteAsync(run.Id, CancellationToken.None);
 
         Assert.Equal(RunStatus.Failed, run.Status);
         Assert.Equal("The agent didn't write anything.", run.Error);
+        // A run that failed is given back.
+        Assert.Equal(0, usage.TotalTaskRuns);
         Assert.Equal(RunStatus.Failed, task.LastStatus);
         Assert.Empty(notebooks.Items);
         Assert.Empty(pages.Items);
@@ -284,9 +290,9 @@ public class ScheduledTaskTests
     {
         var (task, _, _, _) = Scheduled();
         var tasks = new FakeRepository<ScheduledTask>(task);
-        var handler = new RunScheduledTaskNowCommandHandler(tasks, new FakeRepository<TaskRun>(), new FakeAiClient(), new FakeUnitOfWork(), Dtos(), TimeProvider.System, new SchedulerOptions());
+        var handler = new RunScheduledTaskNowCommandHandler(tasks, new FakeRepository<TaskRun>(), new FakeAiClient(), new FakeUnitOfWork(), Dtos(), TimeProvider.System, new SchedulerOptions(), TestEntitlements.For(Owner, tasks: tasks));
         var unconfigured = new RunScheduledTaskNowCommandHandler(
-            tasks, new FakeRepository<TaskRun>(), new FakeAiClient { IsConfigured = false }, new FakeUnitOfWork(), Dtos(), TimeProvider.System, new SchedulerOptions());
+            tasks, new FakeRepository<TaskRun>(), new FakeAiClient { IsConfigured = false }, new FakeUnitOfWork(), Dtos(), TimeProvider.System, new SchedulerOptions(), TestEntitlements.For(Owner, tasks: tasks));
 
         var first = await handler.Handle(new(task.Id, OwnerId), CancellationToken.None);
         var second = await handler.Handle(new(task.Id, OwnerId), CancellationToken.None);
@@ -304,7 +310,7 @@ public class ScheduledTaskTests
         var (task, _, _, _) = Scheduled();
         var upcoming = task.NextRunAt!.Value;
         var handler = new RunScheduledTaskNowCommandHandler(
-            new FakeRepository<ScheduledTask>(task), new FakeRepository<TaskRun>(), new FakeAiClient(), new FakeUnitOfWork(), Dtos(), TimeProvider.System, new SchedulerOptions());
+            new FakeRepository<ScheduledTask>(task), new FakeRepository<TaskRun>(), new FakeAiClient(), new FakeUnitOfWork(), Dtos(), TimeProvider.System, new SchedulerOptions(), TestEntitlements.For(Owner));
 
         await handler.Handle(new(task.Id, OwnerId, CountAsNextRun: true), CancellationToken.None);
 

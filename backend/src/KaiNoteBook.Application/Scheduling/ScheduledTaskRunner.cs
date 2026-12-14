@@ -39,6 +39,7 @@ public sealed class ScheduledTaskRunner
     private readonly ILogger<ScheduledTaskRunner> _logger;
     private readonly List<Page> _addedPages = [];
     private Notebook? _addedNotebook;
+    private AiReservation? _reservation;
 
     public ScheduledTaskRunner(
         IRepository<ScheduledTask> tasks,
@@ -113,6 +114,9 @@ public sealed class ScheduledTaskRunner
 
         if (failure is null) return;
 
+        // A run that failed doesn't count against the allowance.
+        if (_reservation is not null) await _reservation.ReleaseAsync();
+
         // Don't keep the empty notebook or pages made for a run that wrote nothing.
         foreach (var page in _addedPages) _pages.Remove(page);
         if (_addedNotebook is not null) _notebooks.Remove(_addedNotebook);
@@ -128,13 +132,16 @@ public sealed class ScheduledTaskRunner
     {
         if (!_ai.IsConfigured) throw new RunFailedException(AiErrors.NotConfigured);
 
-        var allowed = await _entitlements.CheckCanRunTasksAsync(task.OwnerId, cancellationToken);
-        if (allowed.IsFailure) throw new RunFailedException(allowed.Error!);
         if (task.Output == TaskOutput.Notebook)
         {
             var room = await _entitlements.CheckCanCreateNotebookAsync(task.OwnerId, cancellationToken);
             if (room.IsFailure) throw new RunFailedException(room.Error!);
         }
+
+        // From here the run costs AI, so it takes one of the owner's runs for the period (given back if the run fails).
+        var taken = await _entitlements.ReserveTaskRunAsync(task.OwnerId, cancellationToken);
+        if (taken.IsFailure) throw new RunFailedException(taken.Error!);
+        _reservation = taken.Value;
 
         var now = _clock.GetUtcNow();
         var (notebook, pages, current) = await PrepareTargetAsync(task, now, cancellationToken);

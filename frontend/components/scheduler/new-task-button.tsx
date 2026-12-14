@@ -38,11 +38,10 @@ export function NewTaskButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const guest = useIsGuest();
-  const { entitlements, openUpgrade } = useBilling();
-  // A guest has to sign in first, and a plan only allows so many tasks at once.
+  const { openUpgrade } = useBilling();
+  // A guest has to sign in first. Whether the plan still has runs left only matters when a task runs, so a task can always be made.
   const openForm = () => {
     if (guest) return openUpgrade("signin");
-    if (entitlements?.tasks.limit != null && entitlements.tasks.used >= entitlements.tasks.limit) return openUpgrade("tasks");
     setOpen(true);
   };
   return (

@@ -63,14 +63,16 @@ public class EntitlementTests
         Assert.Equal(20, e.Ai.Limit);
         Assert.NotNull(e.Ai.ResetsAt);
         Assert.Equal(new UsageDto(3, 5), e.Notebooks);
-        Assert.Equal(new UsageDto(1, 2), e.Tasks);
+        Assert.Equal(new UsageDto(1, 50), e.Tasks);
+        Assert.Equal(new AiUsageDto(0, 10, e.TaskRuns.ResetsAt), e.TaskRuns);
+        Assert.NotNull(e.TaskRuns.ResetsAt);
 
         var guest = User.CreateGuest();
         Assert.False((await TestEntitlements.For(guest).GetAsync(guest.Id, CancellationToken.None))!.CanUseAi);
     }
 
     [Fact]
-    public async Task An_admin_has_the_paid_plan_with_unlimited_notebooks_and_AI_and_fifty_tasks()
+    public async Task An_admin_has_the_paid_plan_with_unlimited_notebooks_and_AI_and_250_task_runs()
     {
         var admin = Admin();
 
@@ -81,6 +83,7 @@ public class EntitlementTests
         Assert.Null(e.Ai.Limit);
         Assert.Null(e.Ai.ResetsAt);
         Assert.Null(e.Notebooks.Limit);
+        Assert.Equal(250, e.TaskRuns.Limit);
         Assert.Equal(new UsageDto(3, 50), e.Tasks);
     }
 
@@ -88,7 +91,7 @@ public class EntitlementTests
     public async Task The_limits_come_from_the_settings_and_a_nonsense_setting_is_refused()
     {
         var user = TestEntitlements.GoogleUser();
-        var plans = new PlanOptions { Free = new PlanLimits { Notebooks = 2, AiUsesPerMonth = 3, Tasks = 1 } };
+        var plans = new PlanOptions { Free = new PlanLimits { Notebooks = 2, AiUsesPerMonth = 3, TaskRunsPerMonth = 4 } };
         var service = TestEntitlements.For(user, NotebooksOf(user, 2), plans: plans);
 
         var blocked = await service.CheckCanCreateNotebookAsync(user.Id, CancellationToken.None);
@@ -97,9 +100,9 @@ public class EntitlementTests
         Assert.Equal(BillingApplicationErrors.NotebookLimitReached, blocked.Error);
         Assert.Equal(new UsageDto(2, 2), e.Notebooks);
         Assert.Equal(3, e.Ai.Limit);
-        Assert.Equal(new PlanLimitsDto(2, 3, 1), e.Plans.Free);
-        Assert.Equal(50, e.Plans.Paid.Tasks);
-        Assert.Throws<InvalidOperationException>(() => new PlanCatalog(new PlanOptions { Free = new PlanLimits { Notebooks = 0, Tasks = 1 } }));
+        Assert.Equal(new PlanLimitsDto(2, 3, 4), e.Plans.Free);
+        Assert.Equal(250, e.Plans.Paid.TaskRunsPerMonth);
+        Assert.Throws<InvalidOperationException>(() => new PlanCatalog(new PlanOptions { Free = new PlanLimits { Notebooks = 0 } }));
         Assert.Throws<InvalidOperationException>(() => new SchedulerOptions { StaleAfterMinutes = 5, RunBudgetMinutes = 5 }.Validate());
     }
 
@@ -122,50 +125,81 @@ public class EntitlementTests
     }
 
     [Fact]
-    public async Task Tasks_need_a_Google_account_and_a_free_user_has_two()
+    public async Task Tasks_need_a_Google_account_and_how_many_can_exist_is_capped_for_every_plan()
     {
         var user = TestEntitlements.GoogleUser();
         var notebooks = new FakeRepository<Notebook>();
         var guest = User.CreateGuest();
+        var cap = new SchedulerOptions { MaxTasksPerUser = 2 };
         var draft = new TaskDraft("Daily", "Summarize the news every day.", "0 8 * * *", "UTC", new TaskDestination(DestinationKind.PerRun, null, "Daily news"), Template.Blank);
         CreateScheduledTaskCommandHandler Handler(User who, FakeRepository<ScheduledTask> existing) =>
-            new(existing, notebooks, new FakeRepository<Page>(), new FakeUnitOfWork(), new TaskDtoFactory(notebooks, TimeProvider.System, new SchedulerOptions()), TimeProvider.System, TestEntitlements.For(who, notebooks, existing), new SchedulerOptions());
+            new(existing, notebooks, new FakeRepository<Page>(), new FakeUnitOfWork(), new TaskDtoFactory(notebooks, TimeProvider.System, cap), TimeProvider.System,
+                TestEntitlements.For(who, notebooks, existing, scheduler: cap), cap);
 
         var third = await Handler(user, TasksOf(user, 2)).Handle(new(user.Id, draft), CancellationToken.None);
         var asGuest = await Handler(guest, new FakeRepository<ScheduledTask>()).Handle(new(guest.Id, draft), CancellationToken.None);
         var second = await Handler(user, TasksOf(user, 1)).Handle(new(user.Id, draft), CancellationToken.None);
 
-        Assert.Equal(BillingApplicationErrors.TaskLimitReached, third.Error);
+        Assert.Equal(BillingApplicationErrors.TaskCapReached, third.Error);
+        Assert.False(BillingApplicationErrors.IsLimit(third.Error));
         Assert.Equal(BillingApplicationErrors.GoogleRequired, asGuest.Error);
         Assert.True(second.IsSuccess);
     }
 
     [Fact]
-    public async Task A_run_fails_for_tasks_over_the_plan_and_for_a_new_notebook_over_the_limit_without_asking_the_model()
+    public async Task A_free_user_has_ten_task_runs_a_month_and_run_now_and_the_scheduler_stop_at_the_limit()
     {
         var user = TestEntitlements.GoogleUser();
-        var tooMany = TasksOf(user, 3);
-        var run = TaskRun.Start(tooMany.Items[0].Id, user.Id, RunTrigger.Schedule, DateTimeOffset.UtcNow);
+        var usage = new FakeAiUsageStore();
+        var service = TestEntitlements.For(user, usage: usage);
+
+        // A run that failed is given back.
+        await (await service.ReserveTaskRunAsync(user.Id, CancellationToken.None)).Value.ReleaseAsync();
+        Assert.Equal(0, usage.TotalTaskRuns);
+
+        for (var i = 0; i < 10; i++) Assert.True((await service.ReserveTaskRunAsync(user.Id, CancellationToken.None)).IsSuccess);
+        var eleventh = await service.ReserveTaskRunAsync(user.Id, CancellationToken.None);
+        var check = await service.CheckCanStartTaskRunAsync(user.Id, CancellationToken.None);
+        var e = (await service.GetAsync(user.Id, CancellationToken.None))!;
+
+        Assert.Equal(BillingApplicationErrors.TaskRunLimitReached, eleventh.Error);
+        Assert.Equal(BillingApplicationErrors.TaskRunLimitReached, check.Error);
+        Assert.True(BillingApplicationErrors.IsLimit(check.Error));
+        Assert.Equal(10, e.TaskRuns.Used);
+        // Task runs and AI uses are separate allowances.
+        Assert.True((await service.ReserveAiUseAsync(user.Id, CancellationToken.None)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task A_run_over_the_allowance_fails_without_asking_the_model_and_for_a_new_notebook_over_the_limit_too()
+    {
+        var user = TestEntitlements.GoogleUser();
+        var task = NewTask(user);
+        var usage = new FakeAiUsageStore();
+        var service = TestEntitlements.For(user, usage: usage);
+        for (var i = 0; i < 10; i++) await service.ReserveTaskRunAsync(user.Id, CancellationToken.None);
+        var run = TaskRun.Start(task.Id, user.Id, RunTrigger.Schedule, DateTimeOffset.UtcNow);
         var ai = new FakeAiClient();
 
-        await Runner(run, new FakeRepository<Notebook>(), ai, user, tooMany).ExecuteAsync(run.Id, CancellationToken.None);
+        await Runner(run, new FakeRepository<Notebook>(), ai, user, new FakeRepository<ScheduledTask>(task), usage).ExecuteAsync(run.Id, CancellationToken.None);
 
         Assert.Equal(RunStatus.Failed, run.Status);
-        Assert.Equal(BillingApplicationErrors.TooManyTasks, run.Error);
+        Assert.Equal(BillingApplicationErrors.TaskRunLimitReached, run.Error);
+        Assert.Empty(ai.Chats);
+        Assert.Equal(10, usage.TotalTaskRuns);
 
-        var task = NewTask(user);
         var full = NotebooksOf(user, 5);
         var second = TaskRun.Start(task.Id, user.Id, RunTrigger.Schedule, DateTimeOffset.UtcNow);
 
-        await Runner(second, full, ai, user, new FakeRepository<ScheduledTask>(task)).ExecuteAsync(second.Id, CancellationToken.None);
+        await Runner(second, full, ai, user, new FakeRepository<ScheduledTask>(task), new FakeAiUsageStore()).ExecuteAsync(second.Id, CancellationToken.None);
 
         Assert.Equal(BillingApplicationErrors.NotebookLimitReached, second.Error);
         Assert.Empty(ai.Chats);
         Assert.Equal(5, full.Items.Count);
     }
 
-    private static ScheduledTaskRunner Runner(TaskRun run, FakeRepository<Notebook> notebooks, FakeAiClient ai, User owner, FakeRepository<ScheduledTask> tasks) =>
+    private static ScheduledTaskRunner Runner(TaskRun run, FakeRepository<Notebook> notebooks, FakeAiClient ai, User owner, FakeRepository<ScheduledTask> tasks, FakeAiUsageStore usage) =>
         new(tasks, new FakeRepository<TaskRun>(run), notebooks, new FakeRepository<Page>(), new FakeRepository<User>(owner), new RecordingEmailSender(), ai,
             new SearchTools(new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = false }), new FakeUnitOfWork(), TimeProvider.System,
-            TestEntitlements.For(owner, notebooks, tasks), new SchedulerOptions(), NullLogger<ScheduledTaskRunner>.Instance);
+            TestEntitlements.For(owner, notebooks, tasks, usage), new SchedulerOptions(), NullLogger<ScheduledTaskRunner>.Instance);
 }

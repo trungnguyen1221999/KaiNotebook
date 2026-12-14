@@ -27,11 +27,13 @@ function copyFor(reason: UpgradeReason, e: Entitlements | null) {
       description: "Upgrade to Pro for unlimited notebooks.",
     };
   }
-  if (reason === "tasks") {
+  if (reason === "taskRuns") {
+    const resets = e?.taskRuns.resetsAt ? ` Your runs come back on ${dateFormat.format(new Date(e.taskRuns.resetsAt))}.` : "";
+    const pro = e?.plans.paid.taskRunsPerMonth;
     return {
       icon: CalendarClock,
-      title: "You've reached your scheduled task limit",
-      description: e ? `Delete a task, or upgrade to Pro for up to ${e.plans.paid.tasks} at once.` : "Delete a task, or upgrade to Pro for more.",
+      title: "You've used all your scheduled runs",
+      description: `Your tasks are paused until then.${resets} ${pro === undefined ? "Upgrade to Pro for more runs." : pro === null ? "Pro has unlimited runs." : `Pro gives you ${pro} runs a month.`}`,
     };
   }
   if (reason === "ai") {
