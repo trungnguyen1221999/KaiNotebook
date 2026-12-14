@@ -1,0 +1,69 @@
+# Roadmap and decisions
+
+Where the project stands, what is not done, and the decisions made so far with the reasons. Update it when a decision changes.
+
+- [Where it stands](#where-it-stands)
+- [Not built yet](#not-built-yet)
+- [Open questions](#open-questions)
+- [Decisions](#decisions)
+
+## Where it stands
+
+The app was first a Next.js app with its own database code; the logic has since moved into the .NET backend. Done:
+
+- Notebooks, pages, elements, 15 templates, editable template slots, autosave, covers and uploads.
+- Sharing by email and by link, with view and edit roles, and the invite email.
+- Google and guest sign-in, a guest upgrading to Google without losing anything, admin by email, account deletion.
+- The AI assistant (chat, write, Explain, documents, drawings, web and YouTube search) fully in the backend.
+- Voice notes through Fish Audio (not yet tested end to end: the Fish account needs API credit).
+- Scheduled tasks with a background scheduler, Run now, run history and result emails.
+- Settings: profile, notification switches, appearance, plan and usage.
+- Two plans with limits enforced in the backend; guests need Google to use AI.
+- Docs, and 120 or so unit tests of the backend.
+
+## Not built yet
+
+| Item | What is missing | Notes |
+| --- | --- | --- |
+| **Payments (Stripe)** | Checkout, webhook, billing portal, a subscription record | Plan: the backend owns all of it, and an active subscription makes a user Pro (see [external-services.md](external-services.md#stripe-payments-planned)). Needs a Stripe account, a test secret key, the webhook secret and the Pro price id. The upgrade buttons say "coming soon" until `PAYMENTS_ENABLED` is flipped |
+| **Admin area** | `/admin` overview, revenue, users and plans are placeholders | Admins already get Pro; the pages show nothing yet |
+| **PDF and Word extraction in the backend** | `/api/agent/document` still runs in Next.js | Moving it would make the "no logic in the frontend" rule complete |
+| **Voice end-to-end test** | Needs Fish Audio API credit | |
+| **Rate limiting and guest limits** | None | See [security.md](security.md#known-gaps) |
+| **Automated checks** | No CI, no Dockerfile, no frontend tests, no controller or integration tests | See [deployment.md](deployment.md) and [testing.md](testing.md#gaps) |
+| **Daily cap on invite emails** | None | A signed-in user can send many invites |
+| **Key rotation** | Keys that were shared in chat should be replaced | See [security.md](security.md#secrets-and-keys) |
+
+## Open questions
+
+These are product decisions still to make:
+
+- **Cost of frequent tasks on Free.** A Free user may have 2 tasks, and a task may run as often as every 15 minutes. Task runs do not use AI uses, so this is the cheapest way to run up AI cost. Options: a minimum interval for Free (for example once a day), or counting runs.
+- **Guest abuse.** Guests cannot use AI, so a pile of guest accounts costs little, but each is a row. A per-address limit on guest creation would close it.
+- **A yearly price.** Pro is one monthly plan. A yearly plan can be added when payments exist.
+- **The paid plan's name.** It is "Pro" in the UI and `Paid` in the code.
+- **Where task-created notebooks count.** A "new notebook every run" task counts toward the notebook limit, so a Free user's daily task fails after the fifth notebook. That may be the wrong experience; an alternative is to write into one notebook.
+
+## Decisions
+
+The reasons behind how things are. Dates are when the decision was made.
+
+| Decision | Why |
+| --- | --- |
+| **All business logic and every notebook edit live in the backend; the frontend only displays and calls the API.** | One place enforces every rule (plans, permissions, AI, scheduling, email), so nothing depends on a browser behaving, and a second client could be added later |
+| **Page template visuals stay in the frontend; edits to them go through the API** (`PUT .../slots/{key}`). | The look is presentation. Only what the user changes (a renamed or hidden slot) is data |
+| **A single AI provider and a single model** (Gemini, `gemini-3.5-flash-lite`). | Simplicity and cost. The model name is a setting, so changing it is one line |
+| **Web search through Tavily and the YouTube API, not a cloud browser, and not Gemini's built-in search.** | Gemini's Google Search grounding needs a billed account (the free tier answered `429`); a cloud browser was heavy and costly for what it gave. Two small search APIs return titles, snippets and links the agent can cite |
+| **Scheduled tasks run in a background service inside the backend.** | No outside job service and no public tunnel to run. Claims are atomic, so more than one instance is safe |
+| **The drawing code is TypeScript run by the backend with Jint, not rewritten in C#.** | There is one implementation of the layouts and pen strokes. The browser only places and animates the result. A C# port would have meant keeping two copies in step |
+| **A "Run now" is either a trial or a replacement for the next run.** | Running a task early must not cause a surprise second run at the scheduled time |
+| **Drizzle and the database code were removed from the frontend; EF Core migrations own the schema.** | One owner of the database. The frontend has no database access |
+| **Two plans: Free and Pro ($29.99 a month).** Free: 5 notebooks, 20 AI uses a month, 2 tasks. Pro: unlimited notebooks and AI, 50 tasks. (December 2026) | Simple to explain. The old three-plan layout (Free, Monthly, Yearly) had little to separate Monthly from Yearly |
+| **Guests use the Free plan but need a Google account for AI, tasks and voice.** | Avoids free AI through endless guest accounts, and a guest has no email to send task results to. Everything a guest made carries over on sign-in |
+| **The Free AI period is anchored on the account's creation date.** | It starts over every month for each user, with no shared reset day when everyone's allowance refills at once |
+| **Scheduled tasks are limited by how many exist, not by how many runs.** | Easy to understand and to show ("1 of 2"). The cost risk of frequent runs is listed under open questions |
+| **A task run counts toward the notebook limit when it creates a notebook, and runs fail with a clear reason over any limit.** | Limits mean the same everywhere. Going back to Free never deletes anything; tasks over the limit simply stop running until some are deleted |
+| **Admins (by email) get Pro for free.** | A simple way to lift limits for the owner and for testing, until subscriptions exist |
+| **Account deletion removes everything, with no export.** | A clear, final rule. Each notebook can already be exported as PDF or PNG |
+| **Settings has no "rename"; notifications are two switches** (shared notebooks, task results) **saved in the backend.** | The name comes from Google. A per-task email switch already exists, so the account-level one is a master switch |
+| **Email is best effort, and sending never blocks the action.** | An invite or a task run must not fail because a mail provider is down |

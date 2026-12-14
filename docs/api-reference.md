@@ -1,0 +1,156 @@
+# API reference
+
+The backend's HTTP API (`backend/src/KaiNoteBook.Api/Controllers`). In development the API also publishes an OpenAPI document (see [OpenAPI](#openapi)).
+
+- [Conventions](#conventions)
+- [Auth](#auth)
+- [Users](#users)
+- [Notebooks](#notebooks)
+- [Sharing](#sharing)
+- [Files](#files)
+- [Voice notes](#voice-notes)
+- [AI](#ai)
+- [Scheduled tasks](#scheduled-tasks)
+- [Status codes](#status-codes)
+- [OpenAPI](#openapi)
+
+## Conventions
+
+- **Base URL:** `https://localhost:7238` in development. Every route starts with `/api`.
+- **Authentication:** `Authorization: Bearer <JWT>`. Every endpoint needs it except the ones marked *anonymous*.
+- **JSON:** camelCase property names. **Enums are strings** in PascalCase (`"Cornell"`, `"Edit"`, `"Restricted"`). Ids are GUIDs. Times are ISO 8601 with an offset.
+- **Errors:** a failed request returns a status code and a **JSON string** as the body, a message written for the user (`"Notebook not found."`). See [Status codes](#status-codes).
+- **Not found and no access look the same** (`404`) on purpose, so an id cannot be probed.
+- **Calling it from the frontend:** use `backendApi()` in `frontend/lib/notebooks/api.ts`, which adds the token and turns an error body into an exception with that message.
+
+Roles on a notebook: **View**, **Edit**, **Owner** (see [business-logic.md](business-logic.md#4-sharing-and-access)).
+
+## Auth
+
+| Method and path | Who | Body | Returns |
+| --- | --- | --- | --- |
+| `GET /api/auth/google/login?guestToken=&next=` | anonymous | | Redirects to Google. A guest's token and the return path travel through the handshake |
+| `GET /api/auth/google/callback` | anonymous | | Signs in, upgrades or creates the account, then redirects to `Frontend:CallbackUrl?token=<JWT>&next=` |
+| `POST /api/auth/guest` | anonymous | a JSON string: the guest token to reuse, or `null` | `{ userId, token, guestToken }`. Reuses the guest account for that token, or creates a new guest |
+
+The JWT claims: `sub` (user id), `role`, `account_type` (`Google` or `Guest`), `email`, `name`, `picture`.
+
+## Users
+
+The signed-in user's own account.
+
+| Method and path | Body | Returns |
+| --- | --- | --- |
+| `GET /api/users/me` | | `{ id, accountType, name, email, avatarUrl, createdAt, notifyOnShare, notifyOnTaskRun }` |
+| `GET /api/users/me/entitlements` | | `{ plan, complimentary, canUseAi, ai: { used, limit, resetsAt }, notebooks: { used, limit }, tasks: { used, limit } }`. `plan` is `Free` or `Paid`; a `limit` of `null` is unlimited |
+| `PATCH /api/users/me/notifications` | `{ notifyOnShare?, notifyOnTaskRun? }` (a field left out is unchanged) | The updated account |
+| `DELETE /api/users/me` | | `204`. Permanently deletes the account and everything in it |
+
+## Notebooks
+
+| Method and path | Role | Body | Returns |
+| --- | --- | --- | --- |
+| `GET /api/notebooks?search=` | own | | The caller's notebooks, most recently changed first: `[{ id, title, emoji, cover: { preset, customImageKey }, template, linkAccess, updatedAt, coverImageUrl }]` |
+| `GET /api/notebooks/shared` | | | Notebooks others invited the caller to: `[{ notebook, role }]`. A guest gets `[]` |
+| `GET /api/notebooks/{id}` | any access | | `{ notebook, role }`, or `404` |
+| `POST /api/notebooks` | | `{ title, template, coverPreset?, coverImageKey? }` | The notebook. `402` at the plan's notebook limit |
+| `PATCH /api/notebooks/{id}` | owner | `{ title }` | The notebook |
+| `DELETE /api/notebooks/{id}` | owner | | `200`. Deletes pages, elements, shares and files |
+| `GET /api/notebooks/{id}/invite-preview` | **anonymous** | | `{ title, emoji, ownerName }` for the sign-in page of an invite link |
+| `GET /api/notebooks/{id}/content` | any access | | `{ pages: [{ id, position, template, slots }], elements: [{ id, pageId, type, x, y, width, height, zIndex, dataJson }] }` |
+| `POST /api/notebooks/{id}/content` | edit | `{ pages?, deletedPageIds?, upserts?, deletedElementIds? }` | `200`. Applies the batch in one transaction |
+| `PUT /api/notebooks/{id}/pages/{pageId}/slots/{key}` | edit | `{ label?, hidden, offsetX, offsetY }` | The page. With no label, hidden false and zero offsets, the slot goes back to the template's default |
+
+Save request details: `pages` is `[{ id, position, template }]` (pages not yet known are created); `upserts` is `[{ id, pageId, type, x, y, width, height, zIndex, dataJson }]` (new ids are created, existing ones updated); ids that do not belong to the notebook are skipped.
+
+Limits: a notebook title is 1 to 80 characters; an element's `dataJson` is at most 200,000 characters; a slot label at most 80 characters, an offset within ±2000, at most 64 slots per page.
+
+## Sharing
+
+| Method and path | Role | Body | Returns |
+| --- | --- | --- | --- |
+| `GET /api/notebooks/{id}/share` | owner | | `{ linkAccess, owner: { email, name, avatarUrl }, people: [{ email, role, name, avatarUrl }] }` |
+| `POST /api/notebooks/{id}/share` | owner | `{ emails[], role, notify = true, message? }` | The number of people invited or updated. Up to 20 emails and a 500-character message. `403` for a guest (no email of their own) |
+| `PATCH /api/notebooks/{id}/share/people` | owner | `{ email, newRole? }` | `200`. A `newRole` of `null` removes the person |
+| `PATCH /api/notebooks/{id}/link-access` | owner | `{ access }` (`Restricted`, `View`, `Edit`) | `200` |
+
+## Files
+
+Files never pass through the API; see [business-logic.md](business-logic.md#5-files-and-uploads).
+
+| Method and path | Role | Body | Returns |
+| --- | --- | --- | --- |
+| `POST /api/notebooks/cover-upload` | | `{ contentType, size }` | `{ key, url, contentType }`: upload the file with `PUT` to `url`, then pass `key` as `coverImageKey` when creating the notebook |
+| `POST /api/notebooks/{id}/assets/upload` | edit | `{ kind (Image or File), name, contentType, size }` | `{ key, url, contentType }` |
+| `GET /api/notebooks/assets?key=&download=&info=` | any access to the notebook the key belongs to | | `{ url, size, contentType }`: a signed URL to read the file. `info=true` includes size and type; `download` is a file name to save it under |
+
+The frontend serves these as `/api/assets?key=…`, which redirects to the signed URL.
+
+## Voice notes
+
+| Method and path | Role | Body | Returns |
+| --- | --- | --- | --- |
+| `POST /api/notebooks/{id}/voice/session` | edit | | `{ token, expiresAt }`. Takes one AI use. `403` for a guest, `402` when none are left, `503` when not configured |
+| `POST /api/notebooks/{id}/voice/transcribe?lang=` | edit | the raw WAV file (16 kHz mono, at most 2 MB), header `X-Voice-Token: <token>` | `{ text }` |
+
+## AI
+
+| Method and path | Body | Returns |
+| --- | --- | --- |
+| `POST /api/ai/chat` | `{ mode ("chat" or "write"), notebookId, pageId, messages: [{ role, content, selection? }], documents?: [{ name, text, truncated }] }` | A stream of newline-delimited JSON events (below) |
+| `POST /api/ai/explain` | `{ selection: { text, images[] }, documents?: [{ name, text }] }` | `{ text }`: a note of about 45 words |
+
+`selection` is `{ text, images[] }`, where images are `data:image/jpeg|png|webp;base64,…` URLs.
+
+**Chat events** (one JSON object per line, content type `application/x-ndjson`):
+
+| Event | Meaning |
+| --- | --- |
+| `{ "t": "text", "v": "…" }` | A piece of the reply |
+| `{ "t": "tool", "name", "label" }` | A step the agent is taking, for a status line |
+| `{ "t": "op", "op": { … } }` | A change to apply to the page (add, update, delete, create page, drawing) |
+| `{ "t": "error", "message" }` | The run failed after it started |
+| `{ "t": "done" }` | The run finished |
+
+A problem found **before** the first event (no access, invalid input, a plan limit, AI not configured) is an ordinary error status instead, so the client can tell it from a failure mid-stream.
+
+## Scheduled tasks
+
+| Method and path | Body | Returns |
+| --- | --- | --- |
+| `GET /api/tasks` | | The caller's tasks, newest first |
+| `GET /api/tasks/{id}` | | One task, or `404` |
+| `POST /api/tasks` | a task draft (below) | The task. `402` at the plan's task limit; `403` for a guest |
+| `PUT /api/tasks/{id}` | a task draft | The updated task |
+| `PATCH /api/tasks/{id}/enabled` | `{ enabled }` | The task (paused or resumed) |
+| `DELETE /api/tasks/{id}` | | `200` |
+| `POST /api/tasks/{id}/run` | `{ countAsNextRun = false }` | `202` and the queued run. `409` if the task is already running |
+| `GET /api/tasks/runs?taskId=&limit=50` | | The caller's runs, newest first |
+| `GET /api/tasks/runs/{runId}` | | One run |
+
+**Task draft:** `{ name, instructions, cron, timeZone, destination: { kind, notebookId?, title? }, template, notifyByEmail = true }`. `kind` is `Existing` (needs `notebookId`), `New` (needs `title`) or `PerRun` (needs `title`, the name each run's notebook starts with). `cron` is five fields, runs at least 15 minutes apart. `timeZone` is an IANA id such as `Europe/Helsinki`.
+
+**Task:** the draft's fields plus `id`, `status` (`active` or `paused`), `destination` with an `emoji`, `nextRunAt`, `lastRunAt`, `lastStatus`, `lastError`, `createdAt`.
+
+**Run:** `{ id, taskId, taskName, trigger (Schedule or Manual), status (Queued, Running, Succeeded, Failed), startedAt, finishedAt, durationMs, summary, error, notebookId, notebookTitle, pageId, changes, steps: [{ label, url, at }], createdAt }`. A run that stopped reporting back is shown as failed.
+
+## Status codes
+
+| Code | When |
+| --- | --- |
+| `200` / `204` | Success |
+| `202` | A task run was queued |
+| `400` | Invalid input |
+| `401` | No or expired token; a voice session that is missing or expired |
+| `402` | A plan limit: AI uses, notebooks or tasks |
+| `403` | No permission, or a guest using a Google-only feature |
+| `404` | Not found, or no access |
+| `409` | The task is already running |
+| `413` | Upload or audio too large |
+| `429` | A provider is busy |
+| `502` | The AI provider failed |
+| `503` | AI, voice or storage is not configured |
+
+## OpenAPI
+
+In the Development environment the API serves its OpenAPI document at `/openapi/v1.json` (`app.MapOpenApi()` in `Program.cs`). It lists the routes and request records but not the user-facing error messages, which are in this page and in [business-logic.md](business-logic.md).

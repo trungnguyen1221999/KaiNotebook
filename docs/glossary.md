@@ -1,0 +1,49 @@
+# Glossary
+
+The words this project uses, with what they mean here. Terms are in alphabetical order.
+
+| Term | Meaning |
+| --- | --- |
+| **Account type** | `Guest` or `Google`: how a user signed in. Independent of the *role* |
+| **Admin** | A user with the Admin role, given automatically when their Google email is in `Admin:Emails`. Gets the Pro plan for free |
+| **Agent** | The AI assistant that works inside a notebook: it answers, writes on pages, draws and searches |
+| **AI cursor** | The tool that lets a user select part of a page and ask the AI about it or Explain it |
+| **AI use** | The unit of the AI allowance: one chat message, one Explain, or one voice-note session. Scheduled tasks do not use them |
+| **Aggregate** | A group of entities loaded and saved together. `Notebook` (with its shares), `Page` (with its elements) and `ScheduledTask` are separate aggregates |
+| **Anniversary** | The day of the month an account was created. The Free plan's monthly AI period starts over on it |
+| **Chat mode / write mode** | The two ways to use the agent. Chat answers in text; write changes the page |
+| **Command / query** | A use case that changes data (command) or only reads (query), sent through MediatR to exactly one handler |
+| **Complimentary** | A plan given without paying, such as Pro for an admin |
+| **Cover** | A notebook's front: a preset colour or an uploaded image |
+| **Destination** | Where a scheduled task writes: an existing notebook, a new notebook, or a new notebook on every run |
+| **Domain event** | Something an entity records that other code reacts to after the change is saved, for example an invite email or deleting files |
+| **Drawing engine** | The TypeScript the backend runs (with Jint) to build diagrams, illustrations and sketchnotes as pen strokes and labels |
+| **Element** | One thing on a page: text, sticky note, list, table, code, equation, shape, link, image, file or ink |
+| **Entitlements** | What a user's plan allows and how much they have used. Read from `GET /api/users/me/entitlements` |
+| **Explain** | The AI cursor's action that writes a short note about a selection |
+| **Flow layout** | How a scheduled task's output is placed: stacked top to bottom in one column, long text and lists split across pages, drawings placed whole |
+| **Free / Pro** | The two plans. Pro is `Paid` in the code |
+| **Guest** | A visitor with an account but no sign-in. Can create notebooks within the Free plan; cannot use AI, tasks or voice until signing in with Google |
+| **Guest token** | The secret that lets a guest's browser reclaim its account, kept in `localStorage` |
+| **Invite** | A share of a notebook with an email address, as View or Edit |
+| **JWT** | The signed token the backend issues at sign-in; the frontend keeps it in the `an_session` cookie |
+| **Link access** | A notebook's setting for anyone signed in with the link: `Restricted`, `View` or `Edit` |
+| **Notebook** | A set of pages with a title, emoji and cover, owned by one user |
+| **Op** | A change the backend asks the browser to apply to a page, such as `add`, `update`, `delete`, `create_page` or `drawing`. The browser previews it for the user to keep or discard |
+| **Page** | One 816 × 1056 px sheet with a template and elements |
+| **Period** | The month over which the Free plan's AI uses are counted |
+| **Pro** | See *Free / Pro* |
+| **Result** | The outcome of a use case that can fail in an expected way, carrying a value or a user-safe message |
+| **Role** | `Member` or `Admin` for the app; `View`, `Edit` or `Owner` for a notebook |
+| **Run** | One execution of a scheduled task, kept in the history with its steps and outcome |
+| **Run now** | Starting a task early: either a trial or a replacement for the next scheduled run |
+| **Scheduled task** | An instruction for the agent plus a schedule and a destination; it runs by itself and can email the result |
+| **Share** | Giving someone access to a notebook, by email invite or by link |
+| **Signed URL** | A short-lived address that lets the browser upload or download one file directly from storage |
+| **Skill** | A playbook added to the AI's prompt when a request calls for it (for example how to write a sketchnote) |
+| **Slot** | A named, editable printed area of a page template; a user can rename, hide or move it |
+| **Specification** | A reusable definition of which rows to read (filter, includes, ordering) |
+| **Template** | A page's paper: one of 15 backgrounds with writing zones. The look is frontend code |
+| **Tool** | An action the AI can call, such as `add_element`, `draw_diagram` or `web_search` |
+| **Unit of work** | The single save at the end of a use case; domain events are sent after it |
+| **Zone** | A writing area of a template that the AI can place text into so it lines up with the paper |

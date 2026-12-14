@@ -1,0 +1,296 @@
+# Business logic
+
+The rules of the product: who can do what, what each plan includes, and how the main features behave. If you change one of these rules in code, change it here too.
+
+**Where the rules live.** Every rule on this page is enforced by the .NET backend (`backend/`). The Next.js frontend only shows things and calls the backend's API, so a rule is never checked only in the browser. The one thing the frontend owns is how a page template *looks* (its printed lines and zones); what a user changes on a template (renaming or hiding a slot) is saved through the backend.
+
+Numbers in this document come from named constants in the code. The file is given next to each group so you can find the source.
+
+- [1. Accounts and identity](#1-accounts-and-identity)
+- [2. Plans and limits](#2-plans-and-limits)
+- [3. Notebooks, pages and templates](#3-notebooks-pages-and-templates)
+- [4. Sharing and access](#4-sharing-and-access)
+- [5. Files and uploads](#5-files-and-uploads)
+- [6. The AI assistant](#6-the-ai-assistant)
+- [7. Voice notes](#7-voice-notes)
+- [8. Scheduled tasks](#8-scheduled-tasks)
+- [9. Email and notifications](#9-email-and-notifications)
+- [10. Errors and status codes](#10-errors-and-status-codes)
+- [11. Not built yet](#11-not-built-yet)
+
+## 1. Accounts and identity
+
+Code: `backend/src/KaiNoteBook.Domain/Users`, `Application/Commands/Users`, `Api/Controllers/AuthController.cs`, `UsersController.cs`.
+
+### Two kinds of account
+
+| | Guest | Google |
+| --- | --- | --- |
+| How to start | "Continue as guest" on the sign-in page | "Continue with Google" |
+| Has an email | No | Yes |
+| Notebooks, sharing a link | Yes, within the Free plan | Yes |
+| AI chat, Explain, voice notes | **No**, sign in first | Yes |
+| Scheduled tasks and their emails | **No**, sign in first | Yes |
+| Receives email notifications | No | Yes |
+
+A guest is a real account with its own id. The browser keeps a *guest token* (in `localStorage`, key `an_guest_token`), so the same guest can come back later. If the token is lost, the guest account (and its notebooks) can no longer be reached.
+
+### Signing in
+
+1. The browser goes to the backend's `GET /api/auth/google/login`. If the visitor is currently a guest, their guest token travels along.
+2. Google asks for consent and returns to the backend.
+3. The backend then does exactly one of these:
+   - **Known Google account:** signs it in and refreshes its name and picture from Google.
+   - **Guest upgrading:** if the guest token matches a guest account, that same account becomes the Google account. It keeps its id, so **everything the guest created stays**.
+   - **New Google account:** creates it.
+4. The backend issues a JWT and redirects to the frontend (`Frontend:CallbackUrl`), which stores it in an HTTP-only cookie (`an_session`, 7 days).
+
+The JWT is stateless. It cannot be revoked server-side; it simply expires (`Jwt:ExpiryMinutes`, default 7 days). A user who deletes their account is signed out by the frontend dropping the cookie.
+
+### Roles
+
+- **Member** is the default.
+- **Admin** is given automatically when a Google user signs in with an email listed in `Admin:Emails`. Admins get the Pro plan for free (see [Plans](#2-plans-and-limits)). A guest is never an admin.
+
+### Deleting an account
+
+`DELETE /api/users/me` (Settings → Profile → Delete account, which asks the user to type `delete`). It permanently removes:
+
+- every notebook the user owns, with its pages, elements and uploaded files (covers and attachments);
+- their scheduled tasks and the history of those runs;
+- their AI usage counters;
+- their place on notebooks other people shared with them (the email is removed from those notebooks' share lists);
+- the account itself.
+
+It cannot be undone and there is no data export. A failure to delete files from storage is logged but does not stop the deletion.
+
+## 2. Plans and limits
+
+Code: `backend/src/KaiNoteBook.Application/Billing/PlanCatalog.cs` (the numbers) and `EntitlementService.cs` (the checks). The frontend copy in `frontend/lib/billing/plans.ts` (`LIMITS`) only feeds marketing text; keep it equal to `PlanCatalog`.
+
+### The two plans
+
+| | **Free** | **Pro** ($29.99 per month) |
+| --- | --- | --- |
+| Notebooks | 5 | Unlimited |
+| AI uses | 20 per period | Unlimited |
+| Scheduled tasks that can exist at once | 2 | 50 |
+| Page templates, sharing, export | All | All |
+
+Guests are on the Free plan. Admins are on Pro without paying ("complimentary"). Nobody can buy Pro yet: Stripe is not connected (see [Not built yet](#11-not-built-yet)).
+
+### What counts as one AI use
+
+| Action | Uses |
+| --- | --- |
+| A chat message to the notebook assistant (chat or write mode) | 1 |
+| An "Explain" of a selection (the AI cursor) | 1 |
+| A voice-note recording session | 1 (however many phrases it transcribes) |
+| A scheduled task run | 0 (tasks have their own limit) |
+
+A use is **taken before** the model is asked, and **given back** if the request fails before the model answered (a bad provider response, an empty reply). Requests that are rejected as invalid (too long, no access) never take a use.
+
+### When the Free allowance starts over
+
+The period is one month, **anchored on the account's creation date**: an account created on the 13th starts a new period on the 13th of every month. When the anchor day does not exist in a short month, the last day is used (a 31st becomes the 28th). The "resets" date shown to the user is the end of the current period. Pro has nothing to count.
+
+### Where each limit is checked
+
+| Limit | Checked when | Who is stopped | Response |
+| --- | --- | --- | --- |
+| AI uses | chat, Explain, starting a voice session | Free users who used all 20 | `402` |
+| Google account required | chat, Explain, voice, creating a task, a task run | guests | `403` |
+| Notebook count | creating a notebook, a task with a "new notebook" destination, a task run that makes a notebook for each run | Free users with 5 notebooks | `402` |
+| Task count | creating a task | users already at their task limit | `402` |
+| Tasks over the plan | a task run | a user who has more tasks than their plan allows (for example after going back to Free) | the run fails with an explanation; tasks resume once the user is down to the limit |
+
+Existing notebooks are never deleted or locked when a plan gets smaller; the user just cannot create more.
+
+The AI-use counter is one atomic database statement, so two requests arriving together cannot both take the last use.
+
+`GET /api/users/me/entitlements` returns the plan, whether AI can be used, and used/limit for AI, notebooks and tasks. The frontend's usage meters and upgrade prompts are built from it.
+
+## 3. Notebooks, pages and templates
+
+Code: `Domain/Notebooks`, `Application/Commands/Notebooks`, `Api/Controllers/NotebooksController.cs`.
+
+- A **notebook** belongs to one owner and has a title (1 to 80 characters), an emoji, a cover (a preset colour or an uploaded image), a default template and a link-access setting.
+- A notebook has **pages** in order. A page has a template and **elements**: text, sticky notes, lists, tables, code, equations, shapes, links, images, files and ink strokes. Each element has a position, a size, a z-order and a JSON payload.
+- There are **15 templates** in 5 groups: Basic (Blank, Lined, Grid, Dotted), Planners (Daily, Weekly, Monthly), Creators (ContentPlan, Brainstorm, IdeaJournal), Learning (StudyNotes, Cornell, Research) and Developers (ProjectPlan, TechNotes). The template is a background and a set of writing zones; it never stops a user placing elements anywhere.
+- **Template slots.** Some templates have named slots (labelled boxes). A user can rename a slot, hide it or move it; this is saved per page with `PUT /api/notebooks/{id}/pages/{pageId}/slots/{key}` and needs edit access.
+- **Saving.** The editor autosaves in batches with `POST /api/notebooks/{id}/content`: pages (order and template), deleted pages, deleted elements, and upserted elements. Needs edit access. Ids that do not belong to the notebook are skipped.
+- **Deleting a notebook** (owner only) removes its pages, elements and shares in the database, and its cover and uploaded files in storage (best effort).
+- The notebook list is ordered by most recently changed. A notebook's "changed" time moves whenever its content, title or sharing changes.
+
+## 4. Sharing and access
+
+Code: `Application/Common/NotebookAccess.cs`, `Commands/Notebooks/InviteByEmailCommandHandler.cs`.
+
+A person's access to a notebook is the **strongest** of three sources:
+
+1. **Owner:** full control, including sharing, renaming and deleting.
+2. **Invited by email:** the invite has a role, **View** or **Edit**.
+3. **Link access** (set by the owner): **Restricted** (only the owner and invited people), **View**, or **Edit** for anyone *signed in* who has the link.
+
+| | View | Edit | Owner |
+| --- | --- | --- | --- |
+| Read the notebook, use the AI chat on it | yes | yes | yes |
+| Change content, upload files, take voice notes | no | yes | yes |
+| Share, change link access, rename, delete | no | no | yes |
+
+Details:
+
+- Invite by email: up to **20** addresses at a time, an optional message up to **500** characters, role View or Edit. Inviting an address that is already invited changes its role. The owner's own address is skipped.
+- The invitee gets an email unless the inviter turned that off **or the invitee turned share emails off** in Settings. Access is granted either way; a failed email never blocks the invite.
+- A signed-out visitor who opens a notebook link sees a page saying what was shared and asking them to sign in. Guests can open a notebook shared by link (they are signed in), but invites are matched by email, so only Google accounts can be invited and receive invites.
+- AI uses spent in a shared notebook are charged to **the person asking**, not the owner.
+
+## 5. Files and uploads
+
+Code: `Application/Common/StorageKeys.cs`, `Commands/Notebooks/RequestAssetUploadCommandHandler.cs`, `RequestCoverUploadCommandHandler.cs`.
+
+| Kind | Allowed types | Largest |
+| --- | --- | --- |
+| Cover image | JPEG, PNG, WebP, AVIF | 5 MB |
+| Image on a page | PNG, JPEG, GIF, WebP, AVIF | 10 MB |
+| File on a page | anything | 25 MB |
+
+- Files never pass through the API. The backend checks the request and returns a **signed upload URL** (valid 10 minutes); the browser uploads straight to storage. Reading uses a **signed download URL** (valid 1 hour).
+- Storage keys: `covers/{userId}/{uuid}.{ext}` for covers and `notebooks/{ownerId}/{notebookId}/{uuid}.{ext}` for everything uploaded into a notebook. Uploads by an editor are stored under the **owner's** prefix, so a key always ties back to one notebook.
+- Pages store only the key. The frontend serves `/api/assets?key=...`, which asks the backend whether the signed-in user may open that notebook and then redirects to a fresh signed URL, so saved pages never hold expiring links.
+- A custom cover must be a key issued to the same user, and the upload must exist and match the type and size, or creating the notebook fails.
+
+## 6. The AI assistant
+
+Code: `Application/Ai`, `Application/Queries/Ai`, `Api/Controllers/AiController.cs`, and `docs/drawing-engine.md` for drawings.
+
+### Chat
+
+`POST /api/ai/chat` streams newline-delimited JSON events: `text` (a piece of the reply), `tool` (a status line such as "Searching the web"), `op` (a change to the page), `error`, `done`.
+
+Two modes:
+
+- **chat** answers questions in text. It **cannot edit, delete or add elements or pages**, even if the model tries. The one thing it can do to the page is draw, when the user asks for a drawing or diagram.
+- **write** may change the page: add, update and delete elements, create pages, and draw.
+
+The backend builds the prompt from the notebook itself (the page's elements, the other pages, the template, free areas) and never trusts the browser's copy. The user must have at least view access to the notebook.
+
+Inputs are bounded because everything is sent to a third party: up to **60** turns, 60,000 characters per turn, a selection of up to 16,000 characters and 4 images (images must be JPEG, PNG or WebP data URLs), and up to **3 attached documents** of 400,000 characters each. The tool loop ends after at most 6 model steps in chat mode and 12 in write mode; the last step has tools switched off so a run always ends with an answer.
+
+PDF and Word files are read in the browser app (`/api/agent/document`, up to 5 MB each); only the extracted text is sent to the backend with each message. Nothing is stored.
+
+### Tools the model can use
+
+| Tool | Does | Available |
+| --- | --- | --- |
+| `add_element`, `update_element`, `delete_element`, `create_page` | edit the page | write mode and scheduled tasks |
+| `draw_diagram`, `draw_illustration`, `draw_sketchnote` | hand-drawn diagrams, labelled illustrations, full illustrated note pages | chat and write mode, only when the request asks for a drawing; scheduled tasks when the instructions ask for one |
+| `web_search` | web results with titles, snippets and links | chat, write and tasks, when a Tavily key is set |
+| `youtube_search` | video results with title, channel and link | chat, write and tasks, when a YouTube key is set |
+
+A search tool is only offered when its key is configured. Search results go back to the model, never straight to the page. Links the model writes are turned into link cards on the page, with previews.
+
+A request for a picture always gets one: the first step is forced to draw. Drawings are built by the drawing engine in the backend and placed on the page by the browser.
+
+### Explain
+
+`POST /api/ai/explain` writes a quick note about the user's selection (text, images of handwriting or drawings, and the text of selected files): at most about **45 words**, plain text, in the language of the selection, cut to 600 characters. The note is placed next to the selection.
+
+### Model and failure behaviour
+
+One model serves every AI feature (`Gemini:Model`). If the provider is busy the user sees a "busy" message (`429`); if AI is not configured, `503`. A run that fails before any answer does not use up an AI use.
+
+## 7. Voice notes
+
+Code: `Commands/Notebooks/StartVoiceSessionCommandHandler.cs`, `TranscribeVoiceNoteCommandHandler.cs`.
+
+1. The browser asks for a session: `POST /api/notebooks/{id}/voice/session`. The backend checks edit access, that speech-to-text is configured, and takes **one AI use**. It returns a short token valid for **3 hours**, tied to that user and notebook.
+2. The browser detects speech locally and sends only the spoken phrases, as 16 kHz mono 16-bit WAV of about 20 seconds at most, to `POST /api/notebooks/{id}/voice/transcribe` with the token.
+3. A phrase must be between 64 bytes and **2 MB**. The language is optional (auto-detected when left out). The transcript is returned and written onto the page by the browser.
+
+Because silence is never sent, it is never billed by the speech provider.
+
+## 8. Scheduled tasks
+
+Code: `Domain/Scheduling`, `Application/Scheduling`, `Application/Commands/Scheduling`, `Infrastructure/Scheduling/ScheduledTaskService.cs`, `Api/Controllers/TasksController.cs`.
+
+A scheduled task tells the AI agent to do something on a schedule, with nobody watching, and saves the result into a notebook.
+
+### Defining a task
+
+- A name (up to 100 characters) and instructions (10 to 4,000 characters).
+- **When:** a time zone plus a schedule: daily, weekdays, weekly on chosen days, monthly on a day from 1 to 28, every 1 to 12 hours, or a custom five-field cron expression. **Runs must be at least 15 minutes apart.**
+- **Where the results go:**
+  - *Existing notebook:* written onto a new page at the end (or the last page if it is still empty).
+  - *New notebook:* one notebook is created when the task is saved, and results go into it.
+  - *A new notebook every run:* each run creates a notebook named `<title> · <date>`.
+- A page template for the pages it writes.
+- **Email me when it finishes** (on by default, can be turned off per task).
+- A task can be paused and resumed. How many may exist at once depends on the plan (2 or 50). Creating a task needs a Google account.
+
+### Running
+
+A background service in the backend (`ScheduledTaskService`) wakes every **30 seconds**:
+
+1. It marks runs that stopped reporting back as failed (running for more than 15 minutes, or queued for that long).
+2. It starts every enabled task that is due. Starting is a single atomic database update of the task's next-run time, so two backend instances cannot start the same run.
+3. It starts queued runs (from "Run now"), at most **3 runs at the same time**.
+
+Each run is limited to **5 minutes**. The agent gets the same tools as in the notebook chat (web and YouTube search, writing, and drawing when the instructions ask for it). It writes with the *flow layout*: elements are stacked top to bottom in a column, long text and lists are split across pages, and drawings are placed whole. Template zones are ignored, so a task's pages can overlap a template's printed areas.
+
+A run fails, with a message the user can read, when: AI is not configured, the owner is a guest, the owner has more tasks than the plan allows, the notebook limit is reached for a "new notebook every run" task, the destination notebook was deleted, the agent wrote nothing, the provider failed, or the 5 minutes ran out. A failed run leaves no empty notebook or pages behind.
+
+### Run now
+
+Starts a run within about 30 seconds. The user chooses:
+
+- **Just a trial:** an extra run; the schedule is unchanged.
+- **Replace the next run:** counts as the scheduled run, and the next scheduled time moves on.
+
+A task that is already running cannot be started again (`409`). Every run is kept in the history with its steps, outcome and a link to the notebook.
+
+## 9. Email and notifications
+
+Code: `Application/Common/Interfaces/IEmailSender.cs`, `Application/EventHandlers`, `Infrastructure/ExternalServices/Emailing`.
+
+Two emails exist:
+
+| Email | Sent to | When |
+| --- | --- | --- |
+| Notebook invite | the invited address | someone is invited and the inviter did not turn the email off |
+| Task result | the task's owner | a run finishes (success or failure) and the task's email switch is on |
+
+A person can switch each one off for themselves in **Settings → Notifications**:
+
+- **Shared notebooks:** no invite emails to me.
+- **Scheduled task results:** no task emails to me, whatever each task is set to. This is the master switch.
+
+Rules:
+
+- Guests have no email address, so they receive nothing; the UI asks them to sign in with Google.
+- Sending is best effort. A mail problem is logged and never undoes a run or an invite.
+- Without a SendGrid key the backend only logs the email it would have sent.
+- Billing receipts will come from Stripe, not from this app.
+
+## 10. Errors and status codes
+
+The backend returns a plain JSON string as the error body, written for the user to read. The frontend's `backendApi` turns a failed response into an error with that message.
+
+| Status | Meaning |
+| --- | --- |
+| `400` | The request is invalid (too long, bad schedule, bad input) |
+| `401` | Not signed in, or a voice session expired |
+| `402` | A plan limit was reached (AI uses, notebooks, tasks) |
+| `403` | Not allowed: no permission on the notebook, or a guest using a Google-only feature |
+| `404` | Not found, or the user has no access (the two look the same on purpose) |
+| `409` | A task is already running |
+| `413` | An upload or audio clip is too large |
+| `429` | A provider is busy; try again shortly |
+| `502` | The AI provider failed |
+| `503` | A service is not configured (AI, voice, storage) |
+
+## 11. Not built yet
+
+- **Payments.** Pro cannot be bought. The "Upgrade" buttons say "coming soon". Stripe checkout, the webhook and the billing portal will be built in the backend, with a subscription record that makes a user's plan Pro while it is active.
+- **Admin area.** `/admin` pages (overview, revenue, users, plans) are placeholders.
+- **Extracting PDF and Word text** still runs in the Next.js app, not the backend.

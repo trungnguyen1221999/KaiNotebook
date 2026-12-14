@@ -1,0 +1,115 @@
+# Testing
+
+What is tested, how, and how to run it.
+
+- [What exists](#what-exists)
+- [Running the tests](#running-the-tests)
+- [How the tests are written](#how-the-tests-are-written)
+- [What to test when you change something](#what-to-test-when-you-change-something)
+- [Checking things by hand](#checking-things-by-hand)
+- [Gaps](#gaps)
+
+## What exists
+
+| Where | Kind | Notes |
+| --- | --- | --- |
+| `backend/tests/KaiNoteBook.Application.UnitTests` | xUnit unit tests of the Application layer | About 120 tests. Use fakes for the database and every outside service |
+| `backend/tests/KaiNoteBook.Domain.UnitTests` | xUnit | Empty so far; `dotnet test` reports "No test is available" for it, which is expected |
+| `frontend/` | none | No test runner is set up. `npm run typecheck` and `npm run lint` are the automatic checks |
+
+There are no integration tests that start the API or touch a real database; the real database and providers are checked by hand (see [below](#checking-things-by-hand)).
+
+What the unit tests cover, by folder (`tests/KaiNoteBook.Application.UnitTests`):
+
+| Folder | Covers |
+| --- | --- |
+| `Billing/` | Plan limits, the free period's monthly anniversary, notebook and task limits, runs failing over the limit |
+| `Commands/` | Uploads and covers (types, sizes, ownership of keys), creating notebooks, template slots, voice sessions and transcription, deleting an account |
+| `Common/` | `NotebookAccess`: owner, invite and link access, the strongest wins |
+| `Queries/` | The AI chat (stream, access, input limits, tools, drawing, search, AI-use accounting), Explain, the invite preview |
+| `EventHandlers/` | The invite email (including a recipient who turned them off) and file cleanup after a notebook is deleted |
+| `Scheduling/` | Creating and editing tasks, cron rules, run now, a run's whole path (writing, failing, cleaning up), emails, layout |
+| `Drawing/` | The drawing engine running in Jint |
+
+## Running the tests
+
+```bash
+dotnet test backend/KaiNoteBook.sln
+```
+
+Faster, only the Application tests:
+
+```bash
+dotnet test backend/tests/KaiNoteBook.Application.UnitTests
+```
+
+One class or one test:
+
+```bash
+dotnet test backend/tests/KaiNoteBook.Application.UnitTests --filter "FullyQualifiedName~ChatWithNotebookTests"
+dotnet test backend/tests/KaiNoteBook.Application.UnitTests --filter "FullyQualifiedName~A_guest_must_sign_in"
+```
+
+A running API locks its output files and can make a build fail; stop it first if you build the whole solution. Running only the test project is fine while the API runs.
+
+Frontend:
+
+```bash
+cd frontend
+npm run typecheck
+npm run lint
+```
+
+## How the tests are written
+
+- **Names say what happens:** `A_free_user_cannot_create_a_sixth_notebook_but_an_admin_can`. A test checks one behaviour, possibly with a few related assertions.
+- **Arrange, act, assert** with a blank line between each part. Build the data with the real entities and factories (`User.CreateFromGoogle`, `Notebook.Create`, `ScheduledTask.Create`), not mocks.
+- **Handlers are constructed directly** with fakes, so a test is a plain method call.
+
+The fakes are in `TestDoubles/Fakes.cs`:
+
+| Fake | Stands in for | Useful members |
+| --- | --- | --- |
+| `FakeRepository<T>` | `IRepository<T>` | `Items`; evaluates a specification's filter in memory |
+| `FakeUnitOfWork` | `IUnitOfWork` | `Saves` |
+| `FakeAiClient` | `IAiClient` | `Turns` (scripted model turns: text, tool calls, failures), `Reply` (for Explain), `IsConfigured`, `Chats` and `LastChat` (what it was sent) |
+| `FakeSearch` | web and video search | `Result`, `IsConfigured` |
+| `FakeFileStorage` | `IFileStorage` | `Files`, `DeletedKeys`, `DeletedPrefixes`, `FailDeletes` |
+| `FakeSpeechToText`, `FakeVoiceSessionTokens` | speech and voice tokens | the transcript and the token status |
+| `RecordingEmailSender` | `IEmailSender` | `TaskRuns`, `Fail` |
+| `FakeAiUsageStore` | `IAiUsageStore` | `TotalUsed` |
+| `TestEntitlements` | `EntitlementService` | `For(user, notebooks, tasks, usage)` builds one over fakes; `GoogleUser()` makes a Google user |
+
+A handler that needs the signed-in user needs that user **to exist in the fake repository**, because the plan checks look the user up. Use `TestEntitlements.GoogleUser()` and its `Id` rather than a random `Guid`.
+
+## What to test when you change something
+
+| You change | Test |
+| --- | --- |
+| A plan limit or who is stopped | `Billing/EntitlementTests.cs`, plus the use case that enforces it |
+| A rule on who may do what to a notebook | `Common/NotebookAccessTests.cs` and the handler's tests |
+| The AI prompt, tools or loop | `Queries/ChatWithNotebookTests.cs` (script the model with `FakeAiClient.Turns`) |
+| A scheduled task rule or the runner | `Scheduling/ScheduledTaskTests.cs` |
+| An email rule | `EventHandlers/NotebookShareCreatedEventHandlerTests.cs` or the task email test |
+| The drawing engine's TypeScript | `Drawing/DrawingEngineTests.cs`, after `npm run build:drawing` |
+
+Add a test for behaviour you add or fix, with a few focused cases that would fail without the change. Do not test constants, trivial getters or framework behaviour.
+
+## Checking things by hand
+
+Some behaviour only shows up against the real thing. Checks that have been useful:
+
+- **A guest through the API.** `POST /api/auth/guest` with the body `null` returns a token. Call endpoints with `Authorization: Bearer <token>`. A guest is on the Free plan with no Google account, so this checks the limits (5 notebooks, `402` on the sixth) and the Google-only responses (`403`).
+- **Account deletion.** Make a throwaway guest, create a notebook and a task, `DELETE /api/users/me`, then check the account answers `404` and the data is gone.
+- **The AI-use counter under load.** The counter is one SQL statement. Run the same statement 25 times at once against a test user in the real database: exactly 20 should succeed, and deleting the user removes the counter row.
+- **A scheduled task.** Create one and press **Run now**; allow about 30 seconds. Check the run history and the notebook it wrote.
+- **Email.** With a SendGrid key set, invite a second address to a notebook, or run a task, and check the inbox and spam folder.
+
+In PowerShell on Windows, use `Invoke-RestMethod`; `curl.exe` mangles JSON quoting. The development certificate is self-signed, so skip certificate validation for these calls.
+
+## Gaps
+
+- No tests for controllers (status-code mapping) or for EF mappings and migrations.
+- No tests in the Domain project.
+- No frontend tests: the editor, autosave and `apply-ops` are checked by hand in the browser.
+- Real provider behaviour (Gemini, SendGrid, Fish Audio, S3) is not tested automatically.

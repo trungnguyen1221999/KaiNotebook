@@ -1,147 +1,161 @@
 # Kai NoteBook
 
-A digital notebook with a built-in AI agent. The agent can answer questions, write on your pages, draw diagrams, search the web and YouTube, and run tasks on a schedule.
+A digital notebook with a built-in AI agent. The agent answers questions, writes on your pages, draws diagrams, searches the web and YouTube, and runs tasks on a schedule while you are away.
 
-Built with Next.js 16, React 19, a .NET 10 backend (where the AI, scheduled tasks and every notebook edit live) and PostgreSQL.
-
-| Guide                | Read it to                            |
-| -------------------- | ------------------------------------- |
-| [SETUP.md](SETUP.md) | Install, configure and deploy the app |
+The app is two parts: a **.NET 10 backend** that owns all the logic and data, and a **Next.js 16 frontend** that shows it.
 
 ## Features
 
-- **Notebook workspace:** text, sticky notes, lists, tables, code, equations, shapes, links, images, files and ink drawing.
-- **15 page templates:** planners, Cornell notes, research, project plans and more.
-- **AI agent:** _chat_ mode answers questions; _write_ mode edits the page.
-- **AI drawing:** diagrams, labeled illustrations and full sketchnote pages.
-- **Documents:** attach a PDF, Word or text file (up to 5 MB) and ask about it.
+- **Notebook workspace:** text, sticky notes, lists, tables, code, equations, shapes, links, images, files and pen drawing, on pages that never run out.
+- **15 page templates:** planners, Cornell notes, research, project plans and more. Template slots can be renamed, hidden and moved.
+- **AI assistant:** _chat_ mode answers questions; _write_ mode edits the page.
+- **AI drawing:** hand-drawn diagrams, labelled illustrations and full illustrated note pages.
 - **AI cursor:** select anything on a page, then explain it or ask about it.
-- **Web and YouTube search:** the agent looks things up live and cites links.
-- **Scheduled tasks:** the agent works at set times, saves results to a notebook and emails you when it is done.
+- **Documents:** attach a PDF, Word or text file (up to 5 MB) and ask about it.
+- **Web and YouTube search:** the agent looks things up live and writes the links into your notebook.
+- **Scheduled tasks:** the agent works at set times, saves the result into a notebook and emails you when it finishes.
 - **Voice notes:** speech becomes text on the page.
-- **Sharing and export:** invite people by email, or export your pages.
-- **Plans:** Free (5 notebooks, 20 AI uses a month, 2 scheduled tasks) and Pro at $29.99 a month (unlimited notebooks and AI, 50 scheduled tasks). Guests need a Google sign-in to use AI. Limits are enforced by the .NET backend; Stripe payments are not wired up yet.
-- **Installable app (PWA):** includes an offline page.
+- **Sharing and export:** invite people by email or share a link as view or edit, and export pages as PDF or PNG.
+- **Plans:** Free (5 notebooks, 20 AI uses a month, 2 scheduled tasks) and Pro at $29.99 a month (unlimited notebooks and AI, 50 tasks). Paying for Pro is not connected yet.
+- **Guests and Google:** start as a guest with no sign-up; AI, tasks and voice notes need a Google account, and everything a guest made carries over when they sign in.
+
+The rules behind these are in [docs/business-logic.md](docs/business-logic.md).
 
 ## Quick start
 
-You need Node.js 20.9 or newer and npm. You also need a PostgreSQL database, a CloudHike project with Auth and Storage, and a Gemini API key.
+You need the .NET 10 SDK, Node.js 20.9 or newer, a PostgreSQL database and a Google OAuth client. Everything else (AI, search, voice, email, file storage) is optional.
 
-Open <http://localhost:3000>. See [SETUP.md](SETUP.md) for where each value comes from.
+1. Put your settings in the backend's user secrets and create the tables.
+2. Run the backend: `dotnet run --launch-profile https --project backend/src/KaiNoteBook.Api`
+3. In `frontend/`: `npm ci`, copy `.env.example` to `.env`, then `npm run dev`.
+4. Open <http://localhost:3000>.
+
+The full steps, with every setting, are in [docs/setup.md](docs/setup.md).
 
 ## Tech stack
 
-| Part             | Tool                                               |
-| ---------------- | -------------------------------------------------- |
-| App              | Next.js 16 (App Router), React 19, TypeScript      |
-| Styling          | Tailwind CSS 4, shadcn, Base UI                    |
-| Database         | PostgreSQL, EF Core in the .NET backend            |
-| Sign-in          | OAuth (Google)                                     |
-| File storage     | CloudHike Storage (S3-compatible)                  |
-| AI               | Gemini, through the .NET backend                   |
-| Web search       | Tavily (web) and the YouTube Data API              |
-| Background tasks | A background service in the .NET backend           |
-| Email            | SendGrid Email                                     |
-| Payments         | Stripe                                             |
-| Speech to text   | Fish Audio                                         |
+| Part | Tool |
+| --- | --- |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn, Base UI |
+| Backend | .NET 10, ASP.NET Core, MediatR, Entity Framework Core |
+| Database | PostgreSQL |
+| Sign-in | Google OAuth, then a JWT for the session |
+| AI | Google Gemini (OpenAI-compatible API) |
+| Web and video search | Tavily, YouTube Data API |
+| Speech to text | Fish Audio |
+| Email | SendGrid |
+| File storage | Any S3-compatible bucket (signed URLs) |
+| Drawing | TypeScript drawing code run inside the backend with Jint |
+| Background work | A hosted service in the backend |
+| Payments | Stripe (planned) |
 
-## Commands
+Details on each outside service: [docs/external-services.md](docs/external-services.md).
 
-| Command               | What it does                                     |
-| --------------------- | ------------------------------------------------ |
-| `npm run dev`         | Start the development server                     |
-| `npm run build`       | Build for production                             |
-| `npm start`           | Run the production build                         |
-| `npm run lint`        | Check code style                                 |
-| `npm run typecheck`   | Check TypeScript types                           |
+## How it fits together
 
-The database is managed by the backend: run `dotnet ef database update --project backend/src/KaiNoteBook.Infrastructure --startup-project backend/src/KaiNoteBook.Api` to apply migrations.
+```text
+Browser ──► Next.js frontend ──► .NET backend ──► PostgreSQL
+              (UI only)             (all logic)  ├─► Gemini · Tavily · YouTube
+                                                 ├─► Fish Audio · SendGrid
+                                                 └─► S3 storage (browser uploads directly, with signed URLs)
+```
+
+- **The backend owns every rule and every edit.** Plan limits, permissions, AI, scheduling and email are enforced there. The frontend never decides them; it displays results and calls the API.
+- **The frontend keeps only what is visual:** the look of page templates, the editor, animations and the pages' layout. User edits to a template are saved through the API.
+- **Sessions:** the backend issues a JWT after Google or guest sign-in; the frontend keeps it in an HTTP-only cookie and sends it with each call. Server components and route handlers call the backend on the user's behalf.
+- **Backend layers** (Clean Architecture): `Domain` has the entities and rules and depends on nothing; `Application` has the use cases (commands and queries sent through MediatR) and the interfaces for outside things; `Infrastructure` implements those interfaces (EF Core, Gemini, SendGrid, S3...); `Api` is the thin HTTP layer.
+
+## How an AI request works
+
+1. The browser sends your message to the frontend's route, which forwards it with your login to `POST /api/ai/chat`.
+2. The backend loads the notebook and page itself, checks you may read it, checks you are signed in with Google, and takes one AI use from your plan.
+3. It builds the prompt from the page and sends it to Gemini, with only the tools that fit the request.
+4. The model answers or calls tools: add an element, draw a diagram, search the web. The backend runs each tool and checks it.
+5. The reply streams back as text and page changes, which the browser shows and applies.
+
+A scheduled task runs the same loop on its own, and saves what the agent wrote. More in [docs/business-logic.md](docs/business-logic.md#6-the-ai-assistant).
 
 ## Project structure
 
 ```text
-KaiNoteBook/
-├── frontend/                          Next.js (UI only)
-│   ├── app/
-│   │   ├── (auth)/                    sign-in/, sign-up/
-│   │   ├── (user)/
-│   │   │   ├── layout.tsx
-│   │   │   ├── dashboard/             page.tsx (notebooks)
-│   │   │   │   ├── tasks/
-│   │   │   │   ├── pricing/
-│   │   │   │   └── settings/
-│   │   │   └── notebooks/[id]/        Notebook workspace
-│   │   └── (admin)/
-│   │       ├── layout.tsx
-│   │       └── admin/                 page.tsx (overview)
-│   │           ├── revenue/
-│   │           ├── users/             page.tsx, [id]/
-│   │           └── plans/
-│   ├── components/                    ui/, notebooks/, tasks/, agent/,
-│   │                                  voice/, billing/, admin/
-│   ├── lib/
-│   │   ├── api/                       client.ts, notebooks.ts, admin.ts...
-│   │   ├── auth/                      Entra sign-in and sessions
-│   │   └── drawing/                   Browser-side drawing logic
-│   ├── public/                        Icons, service worker, offline page
-│   ├── proxy.ts                       Redirects by sign-in state and role
-│   └── next.config.ts                 Rewrites /api/* to the backend
+KaiNotebook/
+├── README.md
+├── docs/                              Documentation (start at docs/index.md)
 │
 ├── backend/
 │   ├── KaiNoteBook.sln
 │   ├── src/
-│   │   ├── KaiNoteBook.Domain/
-│   │   │   ├── Common/                Entity, Result, DomainException
-│   │   │   ├── Users/                 User, Role
-│   │   │   ├── Notebooks/             Notebook, Page, Element, Template
-│   │   │   ├── Tasks/                 TaskItem, Schedule
-│   │   │   └── Billing/               Plan, Subscription, Payment, UsageLimit
-│   │   ├── KaiNoteBook.Application/
-│   │   │   ├── Abstractions/          Repositories, ILlmClient, IFileStorage,
-│   │   │   │                          IBrowser, ISpeech, IJobQueue, IPaymentGateway
-│   │   │   ├── Auth/  Notebooks/  Assets/  Tasks/  Voice/  Billing/
-│   │   │   ├── Agent/                 AgentLoop, Prompts/, Tools/, Skills/
-│   │   │   ├── Admin/                 Revenue/, Users/, Plans/
-│   │   │   └── DependencyInjection.cs
+│   │   ├── KaiNoteBook.Domain/        Entities and rules, no dependencies
+│   │   │   ├── Common/                Entity, Result, DomainException, Email
+│   │   │   ├── Users/                 User, roles, account type
+│   │   │   ├── Notebooks/             Notebook, Page, Element, templates, sharing
+│   │   │   ├── Scheduling/            ScheduledTask, TaskRun
+│   │   │   └── Billing/               Plan
+│   │   ├── KaiNoteBook.Application/   Use cases and interfaces
+│   │   │   ├── Commands/  Queries/    MediatR handlers, by area
+│   │   │   ├── Ai/                    Agent loop, tools, prompts, search tools
+│   │   │   ├── Drawing/               Runs the drawing engine (Jint)
+│   │   │   ├── Scheduling/            Task runner, layout, cron rules
+│   │   │   ├── Billing/               Plan limits and entitlement checks
+│   │   │   ├── EventHandlers/        Reactions to domain events (emails, file cleanup)
+│   │   │   └── Common/                Interfaces, DTOs, error messages
 │   │   ├── KaiNoteBook.Infrastructure/
-│   │   │   ├── Persistence/           DbContext, Configurations/,
-│   │   │   │                          Repositories/, Migrations/
-│   │   │   ├── Identity/              Entra External ID, Microsoft Graph
-│   │   │   ├── Storage/               Blob Storage
-│   │   │   ├── Ai/                    Azure OpenAI
-│   │   │   ├── Voice/                 Azure AI Speech
-│   │   │   ├── Browser/               Playwright Workspaces
-│   │   │   ├── Messaging/             Service Bus
-│   │   │   ├── Billing/               Stripe
-│   │   │   └── DependencyInjection.cs
-│   │   └── KaiNoteBook.Api/
-│   │       ├── Controllers/           Notebooks, Tasks, Agent, Assets,
-│   │       │                          Jobs, Voice, Billing, StripeWebhook
-│   │       ├── Controllers/Admin/     Revenue, Users, Plans
-│   │       ├── BackgroundServices/    JobWorker
-│   │       ├── Middleware/            Error handling
-│   │       ├── appsettings.json
-│   │       └── Program.cs
-│   └── tests/
-│       ├── KaiNoteBook.Domain.UnitTests/
-│       └── KaiNoteBook.Application.UnitTests/
+│   │   │   ├── Persistence/           DbContext, mappings, migrations
+│   │   │   ├── ExternalServices/      Ai, Search, Speech, Emailing, Storage
+│   │   │   ├── Identity/              JWT and voice-session tokens
+│   │   │   └── Scheduling/            Background service that starts tasks
+│   │   └── KaiNoteBook.Api/           Controllers, authentication, Program.cs
+│   ├── tests/
+│   │   ├── KaiNoteBook.Application.UnitTests/
+│   │   └── KaiNoteBook.Domain.UnitTests/
+│   └── drawing-engine/               TypeScript source of the drawing code
 │
-├── infra/                             Bicep: Container Apps, PostgreSQL,
-│                                      Blob, Service Bus, Key Vault, App Insights
-├── .github/workflows/                 Build, unit test, deploy
-└── docker-compose.yml                 Local development
+└── frontend/
+    ├── app/
+    │   ├── page.tsx                   Landing page
+    │   ├── (auth)/                    Sign-in, shared-notebook sign-in
+    │   ├── (user)/dashboard/          Notebooks, tasks, history, pricing, settings
+    │   ├── (user)/notebooks/[id]/     The notebook workspace
+    │   ├── (admin)/admin/             Admin pages (placeholders)
+    │   ├── auth/callback/             Receives the sign-in token
+    │   └── api/                       Thin routes: agent, voice, assets, session
+    ├── components/                    ui/, workspace/, scheduler/, billing/, settings/ ...
+    ├── lib/                           Clients for the backend (notebooks, scheduler, billing, auth)
+    └── proxy.ts                       Sends signed-out visitors to sign-in
 ```
 
-## How an AI request works
+## Documentation
 
-1. The browser sends your message and the current page to the server.
-2. The server checks your sign-in and plan limit.
-3. It builds the prompt and sends it to the AI model.
-4. The model answers, or calls tools such as "add element" or "draw diagram".
-5. The server checks each tool call and streams the result to your page.
+All the docs are in [docs/](docs/index.md).
 
-See [prompt.md](prompt.md) for the prompts used in step 3.
+| Page | Read it to |
+| --- | --- |
+| [docs/setup.md](docs/setup.md) | Install, configure, run and test |
+| [docs/architecture.md](docs/architecture.md) | Understand how the code is organised |
+| [docs/business-logic.md](docs/business-logic.md) | Learn the product's rules: accounts, plans, sharing, AI, tasks, email |
+| [docs/external-services.md](docs/external-services.md) | Set up every outside service |
+| [docs/api-reference.md](docs/api-reference.md) | Find an endpoint |
+| [docs/database.md](docs/database.md) | See the tables and migrations |
+| [docs/ai-agent.md](docs/ai-agent.md) | Understand the AI's prompt, tools and loop |
+| [docs/frontend.md](docs/frontend.md) | Find your way around the Next.js app |
+| [docs/drawing-engine.md](docs/drawing-engine.md) | Work on the AI's drawings |
+| [docs/testing.md](docs/testing.md) | Run and write tests |
+| [docs/security.md](docs/security.md) | See how the app is protected |
+| [docs/deployment.md](docs/deployment.md) | Put the app on a server |
+| [docs/roadmap.md](docs/roadmap.md) | See what is built, what is not, and why |
+| [docs/glossary.md](docs/glossary.md) | Look up a word |
+
+## Commands
+
+| Where | Command | What it does |
+| --- | --- | --- |
+| `backend/` | `dotnet test` | Run the unit tests |
+| `frontend/` | `npm run dev` | Start the development server |
+| `frontend/` | `npm run build` | Build for production |
+| `frontend/` | `npm run lint` | Check code style |
+| `frontend/` | `npm run typecheck` | Check TypeScript types |
+| `frontend/` | `npm run build:drawing` | Rebuild the drawing script the backend embeds |
 
 ## Security
 
-Never commit `.env`. Only variables that start with `NEXT_PUBLIC_` are safe for the browser; keep every other key on the server.
+Never commit a key. Backend secrets live in user secrets (development) or environment variables (production). The frontend only holds public addresses; only variables that start with `NEXT_PUBLIC_` reach the browser. See [Handling secrets](docs/external-services.md#handling-secrets).
