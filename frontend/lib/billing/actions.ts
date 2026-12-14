@@ -19,10 +19,14 @@ async function redirectTo(path: string, fallback: string): Promise<Result> {
 }
 
 /** Starts paying for Pro: the backend makes the Stripe checkout and returns the page to send the user to. */
-export const startCheckout = () => redirectTo("/api/billing/checkout", "Couldn't start the payment. Please try again.");
+export async function startCheckout(): Promise<Result> {
+  return redirectTo("/api/billing/checkout", "Couldn't start the payment. Please try again.");
+}
 
 /** Where the user manages their subscription (card, invoices, cancelling) at Stripe. */
-export const openBillingPortal = () => redirectTo("/api/billing/portal", "Couldn't open billing. Please try again.");
+export async function openBillingPortal(): Promise<Result> {
+  return redirectTo("/api/billing/portal", "Couldn't open billing. Please try again.");
+}
 
 /** The user is back from Stripe: the backend reads the checkout so Pro is on straight away. */
 export async function confirmCheckout(checkoutId: string): Promise<{ ok: true } | { ok: false; error: string }> {
