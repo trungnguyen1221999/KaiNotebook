@@ -48,7 +48,6 @@ public sealed class Payment : AuditableEntity
     internal static Payment Create(Guid subscriptionId, string invoiceId, Money amount, bool paid, DateTimeOffset at)
     {
         if (string.IsNullOrWhiteSpace(invoiceId)) throw new DomainException("A payment needs an invoice.");
-        if (amount.Amount < 0) throw new DomainException("A payment can't be negative.");
         var now = DateTimeOffset.UtcNow;
         return new Payment
         {

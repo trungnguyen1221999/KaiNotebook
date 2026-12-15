@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import type { AccountType, AdminRun, Role, SubscriptionStatus } from "@/lib/admin/types";
+import type { AccountType, AdminPayment, AdminRun, Role, SubscriptionStatus } from "@/lib/admin/types";
 import { cn } from "@/lib/utils";
 
 export function PlanBadge({ plan, complimentary }: { plan: "Free" | "Pro"; complimentary?: boolean }) {
@@ -17,6 +17,14 @@ const SUBSCRIPTION: Record<SubscriptionStatus, { label: string; className: strin
 export function SubscriptionBadge({ status, ending }: { status: SubscriptionStatus; ending?: boolean }) {
   const { label, className } = SUBSCRIPTION[status];
   return <Badge className={cn(className)}>{ending && status === "Active" ? "Ending" : label}</Badge>;
+}
+
+/** An invoice that was collected, was given back (in part or in full), or that Stripe failed to collect. */
+export function PaymentBadge({ payment }: { payment: Pick<AdminPayment, "status" | "amount" | "refunded"> }) {
+  if (payment.status === "Failed") return <Badge className="bg-destructive/10 text-destructive">Failed</Badge>;
+  if (payment.refunded >= payment.amount) return <Badge className="bg-muted text-muted-foreground">Refunded</Badge>;
+  if (payment.refunded > 0) return <Badge className="bg-amber-500/10 text-amber-700 dark:text-amber-400">Part refunded</Badge>;
+  return <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">Paid</Badge>;
 }
 
 export function AccountBadge({ type, role }: { type: AccountType; role: Role }) {

@@ -42,7 +42,7 @@ KaiNoteBook.Domain          Entities, value objects, rules. Depends on nothing
 
 | Layer | Holds | Must not |
 | --- | --- | --- |
-| **Domain** | `User`, `Notebook`, `Page`, `Element`, `NotebookShare`, `ScheduledTask`, `TaskRun`, `Subscription`; value objects (`Email`, `Cover`, `Template`, `TemplateSlot`); the domain events; `Result`, `DomainException` | Reference any package or other project |
+| **Domain** | `User`, `Notebook`, `Page`, `Element`, `NotebookShare`, `ScheduledTask`, `TaskRun`, `Subscription`, `Payment`; value objects (`Email`, `Money`, `SubscriptionPrice`, `Cover`, `Template`, `TemplateSlot`, `RunStep`); the domain service `RevenueCalculator`; the domain events; `Result`, `DomainException` | Reference any package or other project |
 | **Application** | Commands and queries with their handlers, `IRepository<T>` and the interfaces for outside things, specifications, DTOs, the agent loop and tools, `EntitlementService`, `ScheduledTaskRunner`, `FlowLayout`, `CronSchedule` | Know about EF Core, HTTP or a provider's SDK |
 | **Infrastructure** | `ApplicationDbContext`, entity mappings, migrations, `EfRepository<T>`, `UnitOfWork`, `AiUsageStore`, the admin and visitor stores, every `ExternalServices/*` client, the saved-settings machinery (`Settings/`), `JwtTokenGenerator`, `ScheduledTaskService` | Hold business rules |
 | **Api** | One controller per area, request records, the JWT and Google setup, status-code mapping | Hold business rules; controllers only translate HTTP to a MediatR request and a `Result` back to a status |
@@ -161,6 +161,7 @@ See [frontend.md](frontend.md) for details.
 ## Conventions
 
 - **Classic constructors in the backend.** A class with injected dependencies declares `private readonly _field` and assigns it in a constructor. Do not use C# primary constructors for these.
+- **Domain objects are made through `Create`, never `new`.** A value object (`Email`, `Money`, `SubscriptionPrice`, `Cover`, `RunStep`) has a private constructor and a static `Create` that validates, so an invalid one can't exist. An entity has a private constructor too; a root is made by its own factory (`User.CreateFromGoogle`, `Subscription.Start`) and a dependent entity (`Page`, `NotebookShare`, `TaskRun`, `Payment`) has an internal one reached only through its root (`notebook.AddPage`, `subscription.RecordPayment`). Plain data carriers (commands, DTOs, domain events, the provider's notices) are ordinary records.
 - **User-safe messages.** Anything in a `Result` error or a `DomainException` is shown to the user. Keep it short and never include internals.
 - **Error messages are constants** in `Application/Common/*Errors.cs` (and `Domain/*/Errors`), so a controller can map them to a status and a test can assert on them.
 - **Configuration keys are constants** in `Infrastructure/AppSettings.cs`.

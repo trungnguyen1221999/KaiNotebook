@@ -120,12 +120,12 @@ public sealed record AdminPaymentDto(string InvoiceId, string? Email, PaymentSta
 public sealed record RevenueTotalsDto(decimal Gross, decimal Refunded, decimal Net, int Payments, int FailedPayments)
 {
     public static RevenueTotalsDto From(RevenueTotals totals) =>
-        new(totals.Gross.Amount, totals.Refunded.Amount, totals.Net.Amount, totals.Payments, totals.FailedPayments);
+        new(totals.Gross.Amount, totals.Refunded.Amount, totals.Net, totals.Payments, totals.FailedPayments);
 }
 
 public sealed record RevenueDayDto(DateOnly Day, decimal Gross, decimal Refunded, decimal Net)
 {
-    public static RevenueDayDto From(RevenueDay day) => new(day.Day, day.Gross.Amount, day.Refunded.Amount, day.Net.Amount);
+    public static RevenueDayDto From(RevenueDay day) => new(day.Day, day.Gross.Amount, day.Refunded.Amount, day.Net);
 }
 
 /// <summary>

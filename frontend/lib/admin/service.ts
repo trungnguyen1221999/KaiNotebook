@@ -71,8 +71,14 @@ export async function getAdminUser(id: string): Promise<AdminUser | null> {
   return res ? res.json() : null;
 }
 
-export async function getAdminRevenue(): Promise<AdminRevenue> {
-  return (await backendApi("/api/admin/revenue")).json();
+/** What was really collected (from the payment ledger) over a range of days, and what the running subscriptions bring in per month. */
+export async function getAdminRevenue(range: { from?: string; to?: string; compare?: string } = {}): Promise<AdminRevenue> {
+  const params = new URLSearchParams();
+  if (range.from) params.set("from", range.from);
+  if (range.to) params.set("to", range.to);
+  if (range.compare) params.set("compare", range.compare);
+  const query = params.toString();
+  return (await backendApi(`/api/admin/revenue${query ? `?${query}` : ""}`)).json();
 }
 
 export async function getAdminSettings(): Promise<AdminSettings> {

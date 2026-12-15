@@ -34,10 +34,12 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Link access** | A notebook's setting for anyone signed in with the link: `Restricted`, `View` or `Edit` |
 | **Live View** | The admin page that shows who is on the site right now: visitors, a map, page views per minute and what they are doing, updated live over SignalR |
 | **Master key** | `Integrations:MasterKey`: the key, kept outside the database, that encrypts the API keys an admin saves in the dashboard |
-| **MRR** | Monthly recurring revenue. Today an estimate: paid-up subscriptions times the plan price from settings |
+| **Money** | A value object: an amount in whole units and its currency, made only through `Money.Create`, which refuses a negative amount or a bad currency code. See [database.md](database.md#payments) |
+| **MRR** | Monthly recurring revenue: each paid-up subscription's price (as Stripe reports it) spread over a month, added up by `RevenueCalculator` |
 | **Notebook** | A set of pages with a title, emoji and cover, owned by one user |
 | **Op** | A change the backend asks the browser to apply to a page, such as `add`, `update`, `delete`, `create_page` or `drawing`. The browser previews it for the user to keep or discard |
 | **Page** | One 816 × 1056 px sheet with a template and elements |
+| **Payment ledger** | The `payments` table: one line per Stripe invoice of a subscription (collected or failed, and how much was refunded). Real revenue is added up from it. See [admin-dashboard.md](admin-dashboard.md#revenue-from-the-payment-ledger) |
 | **Period** | The month over which AI uses and task runs are counted, starting on the account's monthly anniversary |
 | **Pro** | See *Free / Pro* |
 | **Result** | The outcome of a use case that can fail in an expected way, carrying a value or a user-safe message |

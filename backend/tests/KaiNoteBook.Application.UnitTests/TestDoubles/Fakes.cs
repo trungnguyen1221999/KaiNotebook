@@ -219,8 +219,8 @@ internal sealed class FakePaymentGateway : IPaymentGateway
     public List<string> CanceledSubscriptions { get; } = [];
     public Dictionary<string, CheckoutOutcome> Checkouts { get; } = [];
 
-    /// <summary>What <see cref="ReadWebhook"/> returns for a payload; a payload that isn't here fails verification.</summary>
-    public Dictionary<string, PaymentSubscriptionState?> Webhooks { get; } = [];
+    /// <summary>What <see cref="ReadWebhookAsync"/> returns for a payload; a payload that isn't here fails verification.</summary>
+    public Dictionary<string, PaymentNotice?> Webhooks { get; } = [];
 
     public Task<string> CreateCustomerAsync(Guid userId, string email, string? name, CancellationToken cancellationToken = default)
     {
@@ -238,8 +238,8 @@ internal sealed class FakePaymentGateway : IPaymentGateway
     public Task<CheckoutOutcome?> GetCheckoutAsync(string checkoutId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Checkouts.TryGetValue(checkoutId, out var outcome) ? outcome : null);
 
-    public PaymentSubscriptionState? ReadWebhook(string payload, string signature) =>
-        signature == "valid" && Webhooks.TryGetValue(payload, out var state) ? state : throw new PaymentWebhookException("bad signature");
+    public Task<PaymentNotice?> ReadWebhookAsync(string payload, string signature, CancellationToken cancellationToken = default) =>
+        signature == "valid" && Webhooks.TryGetValue(payload, out var notice) ? Task.FromResult(notice) : throw new PaymentWebhookException("bad signature");
 
     public Task CancelSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default)
     {

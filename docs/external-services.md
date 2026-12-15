@@ -164,7 +164,7 @@ The backend owns all of it. The browser only goes where the backend sends it.
 | --- | --- |
 | Pay | `POST /api/billing/checkout` makes the user a Stripe **customer** (once) and a hosted **Checkout** session for the Pro price. The browser goes to Stripe's page and pays there. Card details never touch this app |
 | Come back | Stripe returns to Settings → Billing with `?checkout=success&checkout_id=cs_...`. The page calls `POST /api/billing/confirm`, which reads that checkout from Stripe and records the subscription, so Pro is on at once |
-| Afterwards | Stripe sends **webhooks** to `POST /api/billing/webhook` (renewals, cancellations, failed payments). The backend verifies the signature and updates the subscription |
+| Afterwards | Stripe sends **webhooks** to `POST /api/billing/webhook` (renewals, cancellations, failed payments, refunds). The backend verifies the signature, updates the subscription and its price, and writes each invoice and refund to the **payment ledger** that the admin's revenue is worked out from ([admin-dashboard.md](admin-dashboard.md#revenue-from-the-payment-ledger)) |
 | Manage | `POST /api/billing/portal` opens Stripe's **customer portal**: change card, see invoices, cancel at the end of the period |
 | Delete account | The subscription is cancelled at Stripe first; if that fails the account is not deleted |
 
@@ -178,7 +178,7 @@ The app treats a user as Pro while the subscription is `active` (or `trialing`),
 | `Stripe:PriceId` | per environment | The id of the recurring Price for Pro (`price_...`). Without it payments are off |
 | `Stripe:WebhookSecret` | secret | `whsec_...`, the signing secret of the webhook endpoint. Without it webhooks are refused |
 
-Set them in user-secrets (development) or `Stripe__SecretKey`, `Stripe__PriceId`, `Stripe__WebhookSecret` (production). There is no publishable key because the app uses Stripe's hosted Checkout page, not Stripe.js. The price shown on the pages (`Plans:PaidPrice`, `Plans:Currency`) is only for display: **what is charged is the Stripe Price**, so keep them equal.
+Set them in user-secrets (development) or `Stripe__SecretKey`, `Stripe__PriceId`, `Stripe__WebhookSecret` (production). There is no publishable key because the app uses Stripe's hosted Checkout page, not Stripe.js. The price shown on the pages (`Plans:PaidPrice`, `Plans:Currency`) is only for display: **what is charged is the Stripe Price**, so keep them equal. The admin's revenue does not use `Plans:PaidPrice`; it uses the price and payments Stripe reports (only `Plans:Currency` picks which currency the report is in).
 
 ### Setting up the sandbox (test mode, no real money)
 
@@ -189,7 +189,8 @@ Set them in user-secrets (development) or `Stripe__SecretKey`, `Stripe__PriceId`
 5. **Settings → Billing → Customer portal:** save the default configuration once (allow cancelling at the end of the period, updating the card, invoice history), or Manage billing fails with "no configuration".
 6. **Webhooks on your computer:** install the Stripe CLI and run  
    `stripe listen --forward-to https://localhost:7238/api/billing/webhook --skip-verify`  
-   It prints a `whsec_...` secret: put it in `Stripe:WebhookSecret` and restart the API. (Buying Pro works without the CLI because of the confirm step; renewals, cancellations and failed payments need it.)
+   It prints a `whsec_...` secret: put it in `Stripe:WebhookSecret` and restart the API. (Buying Pro works without the CLI because of the confirm step, which also records the first payment; renewals, cancellations, failed payments and refunds need it.)
+7. **Webhooks from the dashboard (a deployed backend):** add an endpoint `https://<backend-host>/api/billing/webhook` with the events `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed` and `charge.refunded`, and put its signing secret in `Stripe:WebhookSecret`. Without the last three the subscriptions still work but the revenue pages have no payments.
 
 ### Trying it
 
@@ -197,7 +198,7 @@ Sign in with a Google account that is **not** in `Admin:Emails` (admins already 
 
 ### Going live later
 
-Stripe supports Finland. Activate the account, create the product and price again in live mode, set the `sk_live_` key, the live price id and a live webhook endpoint (`https://<backend-host>/api/billing/webhook`, events `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`), and the same code runs. Check tax settings first.
+Stripe supports Finland. Activate the account, create the product and price again in live mode, set the `sk_live_` key, the live price id and a live webhook endpoint (`https://<backend-host>/api/billing/webhook`, events `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`), and the same code runs. Check tax settings first.
 
 - **If not configured:** the API still starts; `GET /api/plans` says `paymentsEnabled: false` and the upgrade buttons say "coming soon".
 

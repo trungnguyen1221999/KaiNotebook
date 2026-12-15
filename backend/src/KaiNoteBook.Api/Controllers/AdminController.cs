@@ -45,9 +45,13 @@ public sealed class AdminController : ControllerBase
         return user is null ? NotFound("User not found.") : Ok(user);
     }
 
+    /// <summary>
+    /// What was really collected (from the payment ledger) over a range of days, and what the running subscriptions bring in per month. Same
+    /// <c>from</c>, <c>to</c> and <c>compare</c> as the overview.
+    /// </summary>
     [HttpGet("revenue")]
-    public async Task<ActionResult<AdminRevenueDto>> Revenue(CancellationToken cancellationToken) =>
-        Ok(await _sender.Send(new GetAdminRevenueQuery(), cancellationToken));
+    public async Task<ActionResult<AdminRevenueDto>> Revenue(DateOnly? from, DateOnly? to, string? compare, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new GetAdminRevenueQuery(from, to, compare), cancellationToken));
 
     /// <summary>Who is on the site right now, the last 30 minutes of page views, what visitors are doing and where they are.</summary>
     [HttpGet("live")]

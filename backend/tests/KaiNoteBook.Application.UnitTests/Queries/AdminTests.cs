@@ -58,7 +58,31 @@ public class AdminTests
         public Task<AdminUserData?> GetUserAsync(Guid userId, int recentRuns, CancellationToken cancellationToken = default) => Task.FromResult(UserData);
 
         public Task<IReadOnlyList<AdminSubscriptionDto>> ListSubscriptionsAsync(int take, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<AdminSubscriptionDto>>([]);
+
+        public IReadOnlyList<Subscription> PaidUp { get; init; } = [];
+        public IReadOnlyList<Payment> Ledger { get; init; } = [];
+        public List<(DateTimeOffset From, DateTimeOffset To)> LedgerRangesAsked { get; } = [];
+
+        public Task<IReadOnlyList<Subscription>> ListPaidUpSubscriptionsAsync(DateTimeOffset graceCutoff, CancellationToken cancellationToken = default) => Task.FromResult(PaidUp);
+
+        public Task<IReadOnlyList<Payment>> ListPaymentsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default)
+        {
+            LedgerRangesAsked.Add((from, to));
+            return Task.FromResult<IReadOnlyList<Payment>>([.. Ledger.Where(p => (p.OccurredAt >= from && p.OccurredAt < to) || (p.RefundedAt >= from && p.RefundedAt < to))]);
+        }
+
+        public Task<IReadOnlyList<AdminPaymentDto>> ListRecentPaymentsAsync(int take, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<AdminPaymentDto>>([]);
     }
+
+    private static Subscription Priced(decimal amount, BillingInterval interval = BillingInterval.Month, bool endsAtPeriodEnd = false, string currency = "EUR")
+    {
+        var subscription = Subscription.Start(Guid.NewGuid(), $"cus_{Guid.NewGuid():N}");
+        subscription.Apply($"sub_{Guid.NewGuid():N}", SubscriptionStatus.Active, Now.AddDays(10), endsAtPeriodEnd, Now, SubscriptionPrice.Create(Money.Create(amount, currency), interval));
+        return subscription;
+    }
+
+    private static GetAdminOverviewQueryHandler OverviewHandler(FakeAdminReadStore store, FakePaymentGateway? payments = null, FakeAiClient? ai = null, FakeSearch? web = null, FakeSearch? videos = null, FakeSpeechToText? speech = null) =>
+        new(store, Plans, new SchedulerOptions(), payments ?? new FakePaymentGateway(), ai ?? new FakeAiClient(), web ?? new FakeSearch(), videos ?? new FakeSearch(), speech ?? new FakeSpeechToText(), new RevenueCalculator(), new FixedClock());
 
     private sealed class FakeAdminEmails(params string[] emails) : IAdminEmailPolicy
     {
@@ -155,9 +179,7 @@ public class AdminTests
     public async Task Comparing_can_be_switched_off_and_then_nothing_is_read_for_it()
     {
         var store = new FakeAdminReadStore();
-        var handler = new GetAdminOverviewQueryHandler(
-            store, Plans, new SchedulerOptions(), new FakePaymentGateway(), new FakeAiClient(),
-            new FakeSearch(), new FakeSearch(), new FakeSpeechToText(), new FixedClock());
+        var handler = OverviewHandler(store);
 
         var overview = await handler.Handle(new(new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 14), "none"), CancellationToken.None);
 
@@ -170,10 +192,11 @@ public class AdminTests
     [Fact]
     public async Task The_overview_reports_this_range_the_stretch_before_it_and_which_services_are_set_up()
     {
-        var store = new FakeAdminReadStore();
-        var handler = new GetAdminOverviewQueryHandler(
-            store, Plans, new SchedulerOptions(), new FakePaymentGateway { IsTestMode = true }, new FakeAiClient { IsConfigured = true },
-            new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = true }, new FakeSpeechToText { IsConfigured = false }, new FixedClock());
+        // Two monthly subscriptions and a yearly one, from the prices Stripe reported: 20 + 30 + 120 / 12.
+        var store = new FakeAdminReadStore { PaidUp = [Priced(20m), Priced(30m), Priced(120m, BillingInterval.Year)] };
+        var handler = OverviewHandler(
+            store, new FakePaymentGateway { IsTestMode = true }, new FakeAiClient { IsConfigured = true },
+            new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = true }, new FakeSpeechToText { IsConfigured = false });
 
         var overview = await handler.Handle(new(new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 14)), CancellationToken.None);
 
@@ -191,8 +214,7 @@ public class AdminTests
         Assert.Equal(10, overview.Users);
         Assert.Equal(2, overview.Guests);
         Assert.Equal(5, overview.ActiveSubscribers);
-        // Five paid-up subscriptions at the plan price.
-        Assert.Equal(5 * 29.99m, overview.MonthlyRecurringRevenue);
+        Assert.Equal(60m, overview.MonthlyRecurringRevenue);
         Assert.Equal("EUR", overview.Currency);
         Assert.Equal(new SystemStatusDto(Ai: true, WebSearch: false, VideoSearch: true, Voice: false, Payments: true, PaymentsTestMode: true), overview.System);
     }
@@ -200,14 +222,43 @@ public class AdminTests
     [Fact]
     public async Task The_revenue_page_counts_what_keeps_coming_in_without_the_subscriptions_that_are_ending()
     {
-        var handler = new GetAdminRevenueQueryHandler(new FakeAdminReadStore(), Plans, new FakePaymentGateway(), new FixedClock());
+        var store = new FakeAdminReadStore { PaidUp = [Priced(30m), Priced(30m, endsAtPeriodEnd: true), Priced(10m, endsAtPeriodEnd: true)] };
+        var handler = new GetAdminRevenueQueryHandler(store, Plans, new FakePaymentGateway(), new RevenueCalculator(), new FixedClock());
 
         var revenue = await handler.Handle(new(), CancellationToken.None);
 
-        Assert.Equal(5 * 29.99m, revenue.MonthlyRecurringRevenue);
-        Assert.Equal(3 * 29.99m, revenue.MrrAfterEndings);
+        Assert.Equal(70m, revenue.MonthlyRecurringRevenue);
+        Assert.Equal(30m, revenue.MrrAfterEndings);
         Assert.Equal(2, revenue.EndingAtPeriodEnd);
         Assert.Equal(1, revenue.PastDue);
+        Assert.Equal(0, revenue.SubscriptionsNotCounted);
+    }
+
+    [Fact]
+    public async Task The_revenue_page_reports_what_was_collected_in_the_range_against_the_stretch_before_and_counts_what_it_left_out()
+    {
+        var subscription = Priced(30m);
+        // 8 to 14 December is the range; 1 to 7 December is the stretch before it.
+        subscription.RecordPayment("in_now", Money.Create(30m, "EUR"), true, new DateTimeOffset(2026, 12, 10, 8, 0, 0, TimeSpan.Zero));
+        subscription.RecordPayment("in_before", Money.Create(25m, "EUR"), true, new DateTimeOffset(2026, 12, 3, 8, 0, 0, TimeSpan.Zero));
+        subscription.RecordPayment("in_usd", Money.Create(40m, "USD"), true, new DateTimeOffset(2026, 12, 11, 8, 0, 0, TimeSpan.Zero));
+        subscription.RecordRefund("in_before", Money.Create(5m, "EUR"), new DateTimeOffset(2026, 12, 12, 8, 0, 0, TimeSpan.Zero));
+        var unpriced = Subscription.Start(Guid.NewGuid(), "cus_unpriced");
+        unpriced.Apply("sub_x", SubscriptionStatus.Active, Now.AddDays(5), false, Now);
+        var store = new FakeAdminReadStore { PaidUp = [subscription, unpriced], Ledger = [.. subscription.Payments] };
+        var handler = new GetAdminRevenueQueryHandler(store, Plans, new FakePaymentGateway(), new RevenueCalculator(), new FixedClock());
+
+        var revenue = await handler.Handle(new(new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 14)), CancellationToken.None);
+
+        Assert.Equal("EUR", revenue.Currency);
+        Assert.Equal((30m, 5m, 25m, 1), (revenue.Current.Gross, revenue.Current.Refunded, revenue.Current.Net, revenue.Current.Payments));
+        Assert.Equal((25m, 0m, 25m, 1), (revenue.Previous!.Gross, revenue.Previous.Refunded, revenue.Previous.Net, revenue.Previous.Payments));
+        Assert.Equal(7, revenue.Days.Count);
+        Assert.Equal(7, revenue.PreviousDays!.Count);
+        Assert.Equal(30m, revenue.Days.Single(d => d.Day == new DateOnly(2026, 12, 10)).Gross);
+        Assert.Equal(1, revenue.PaymentsInOtherCurrency);
+        Assert.Equal(1, revenue.SubscriptionsNotCounted);
+        Assert.Equal(30m, revenue.MonthlyRecurringRevenue);
     }
 
     [Fact]

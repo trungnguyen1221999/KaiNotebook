@@ -129,7 +129,26 @@ A user's paid subscription, kept in step with Stripe by what Stripe reports. At 
 | `current_period_end` | When the period already paid for ends and the next payment is due |
 | `cancel_at_period_end` | The user cancelled; it stays active until `current_period_end` |
 | `last_event_at` | When the newest Stripe event that changed the row was created, so an older one arriving late is ignored |
+| `price_amount`, `price_currency`, `price_interval`, `price_interval_count`, `price_quantity` | What Stripe charges for it: the unit price in whole units (`numeric(19,4)`), its three-letter currency, `Day`, `Week`, `Month` or `Year`, every how many of them, and how many units. Filled from each subscription event Stripe sends (and at checkout); empty on a row from before they were kept, until its next event. `Subscription.Price` puts them back together |
 | `created_at`, `updated_at` | |
+
+### `payments`
+
+The **payment ledger**: one row per Stripe invoice of a subscription, what revenue is worked out from. A dependent entity of `Subscription` (`Domain/Billing/Payment.cs`), created only through `subscription.RecordPayment(...)`; `subscription_id` is a foreign key with **cascade delete**. The unique `invoice_id` is what makes a notification delivered twice, or late, count only once.
+
+| Column | Notes |
+| --- | --- |
+| `id` | |
+| `subscription_id` | |
+| `invoice_id` | Stripe's invoice id (`in_...`), unique |
+| `status` | `Paid` (the money was collected) or `Failed` (Stripe tried and could not; the same invoice becomes `Paid` if a retry works) |
+| `amount`, `currency` | `numeric(19,4)` in whole units (29.99), and the three-letter code. The amount collected, or the amount that could not be collected |
+| `refunded_amount` | How much of it has been given back so far, in total (never more than `amount`) |
+| `occurred_at` | When it was collected, or when the attempt failed |
+| `refunded_at` | When the latest refund was made |
+| `created_at`, `updated_at` | |
+
+Money is stored as an amount plus its currency, never as one number: `Money` (`Domain/Common/Money.cs`) is the value object that carries both, and refuses a negative amount or a currency that is not a three-letter code.
 
 ### `usage_events`
 
@@ -194,6 +213,7 @@ What admins did: who, what and to what, **never the values**. Today it records c
 users ──< scheduled_tasks ──< task_runs          (cascade)
 users ──< ai_usage                                (cascade)
 users ──< subscriptions                           (cascade, one per user)
+subscriptions ──< payments                        (cascade)
 users ──< usage_events                            (cascade)
 notebooks ──< pages ──< page_elements             (cascade)
 visitor_sessions ──< page_views                   (cascade; neither refers to a user)
@@ -204,7 +224,7 @@ notebooks.user_id  ·····  users.id                 (no foreign key)
 ```
 
 - Deleting a **notebook** removes its pages, elements and shares in the database. Its uploaded files are removed from storage afterwards by a domain-event handler (best effort).
-- Deleting a **user** cascades to their tasks, runs, AI usage, usage log and subscription row. Before that, the delete-account use case cancels a running subscription at Stripe (and stops if it can't). Their **notebooks are not removed by the database**, because `notebooks.user_id` has no foreign key; the delete-account use case (`DeleteAccountCommandHandler`) removes them, and the person's invitations on other people's notebooks, itself, then deletes their files.
+- Deleting a **user** cascades to their tasks, runs, AI usage, usage log, subscription row and its payment ledger. Before that, the delete-account use case cancels a running subscription at Stripe (and stops if it can't). Their **notebooks are not removed by the database**, because `notebooks.user_id` has no foreign key; the delete-account use case (`DeleteAccountCommandHandler`) removes them, and the person's invitations on other people's notebooks, itself, then deletes their files.
 - Sharing is by **email**, not by user id, so someone can be invited before they have an account, and an invite survives them changing their sign-in.
 
 ## Migrations
@@ -225,6 +245,7 @@ notebooks.user_id  ·····  users.id                 (no foreign key)
 | `AddUsageEvents` | `usage_events` |
 | `AddVisitorAnalytics` | `visitor_sessions`, `page_views` |
 | `AddServiceSettings` | `service_settings`, `admin_audit_log` |
+| `AddPaymentLedger` | `payments`, and the `price_*` columns on `subscriptions` |
 
 Apply and create migrations as described in [setup.md](setup.md#4-create-the-database-tables). Rules:
 

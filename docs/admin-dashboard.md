@@ -8,6 +8,7 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 - [Realtime with SignalR](#realtime-with-signalr)
 - [Visitor analytics](#visitor-analytics)
 - [Integrations: keys and models](#integrations-keys-and-models)
+- [Revenue from the payment ledger](#revenue-from-the-payment-ledger)
 - [Where the numbers come from](#where-the-numbers-come-from)
 - [Not built yet](#not-built-yet)
 - [Trying it](#trying-it)
@@ -26,7 +27,7 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 | **Overview** `/admin` | For a date range: sign-ups, notebooks created, AI uses, task runs, scheduled runs and failed runs, each against another period, and a per-day chart. "Right now": users (Google, guests, admins), notebooks, paying subscribers, monthly revenue and which outside services are set up | `GET /api/admin/overview` |
 | **Live View** `/admin/live` | Visitors right now, visits, page views and sign-ups today; a map of where visitors are; page views per minute for the last 30 minutes; what visitors are doing; a list of places; and a feed of what just happened (new visitor, new sign-up, new Pro subscriber) | `GET /api/admin/live`, then SignalR `/hubs/live` |
 | **Traffic** `/admin/traffic` | For a date range: visits and page views (against another period), pages per visit, sign-up rate, a per-day chart, the sign-up funnel, top pages, referring sites, countries and cities | `GET /api/admin/traffic` |
-| **Revenue** `/admin/revenue` | Price, active, past-due and ending subscriptions, cancellations in the last 30 days, monthly recurring revenue, and the subscriptions | `GET /api/admin/revenue` |
+| **Revenue** `/admin/revenue` | For a date range: net revenue, money collected, refunded and failed payments (each against another period), and a per-day chart of the money; and as things stand: monthly recurring revenue (also after cancellations), active, ending, failed and cancelled subscriptions, the latest payments and the subscriptions with their prices. See [Revenue](#revenue-from-the-payment-ledger) | `GET /api/admin/revenue` |
 | **Users** `/admin/users` | Search by email or name, filter by account type, role and plan, sort, page through. A user's page (`/admin/users/[id]`) shows plan, subscription, usage this period and recent runs | `GET /api/admin/users`, `/users/{id}` |
 | **Plans** `/admin/plans` | The plan limits, price and scheduler settings from `appsettings.json`, read-only | `GET /api/admin/settings` |
 | **Integrations** `/admin/integrations` | Every outside service with its keys and models, where each value comes from, and forms to change them | `GET/PUT /api/admin/integrations`, `POST .../{id}/test` |
@@ -35,7 +36,7 @@ The full request and answer shapes are in [api-reference.md](api-reference.md#ad
 
 ## Date range, comparison and refreshing
 
-Overview and Traffic share one control, modelled on Shopify's analytics:
+Overview, Traffic and Revenue share one control, modelled on Shopify's analytics:
 
 - **Range:** presets (Today, Yesterday, Last 7 / 30 / 90 days, Week to date, Month to date, Last month, Year to date), From and To fields, or a two-month calendar. Nothing changes until **Apply**. The default is the last 30 days; at most 366; days are UTC and the future is not allowed (a backwards range is turned round).
 - **Compare to dates:** against the **previous period** (the same number of days right before), the **same period last year**, or nothing. Each number shows its change (up or down, a percentage), and the chart draws the compared period as a dashed line, day by day (the two periods are always as long as each other).
@@ -80,6 +81,18 @@ The Integrations page changes the **keys and models of the outside services from
 - **Audit log.** Every change is written to `admin_audit_log`: who, which setting and whether it was set or reset, never the value. The page lists the latest ones.
 - **Checks.** A value is trimmed and refused if it is too long, has spaces or line breaks (a sender name may have spaces), a model with odd characters, a sender that is not an email address, or a Stripe key, price or webhook secret with the wrong start (`sk_`, `price_`, `whsec_`). A request with a bad value changes nothing.
 
+## Revenue from the payment ledger
+
+The Revenue page works out revenue from **money Stripe actually collected**, not from a price in a setting. Code: `Domain/Billing` (`Subscription`, `Payment`, `SubscriptionPrice`, `RevenueCalculator`) and `Domain/Common/Money.cs`; the table is described in [database.md](database.md#payments).
+
+- **Where the ledger comes from.** Stripe's webhooks `invoice.paid`, `invoice.payment_failed` and `charge.refunded` (next to the three `customer.subscription.*` events), and the first invoice, which is written when the user comes back from checkout, so it is there even without the webhook. There is one ledger line per Stripe invoice (`payments.invoice_id` is unique), so a notification delivered twice or late counts once; a failed invoice that a retry then collects becomes one paid line; a paid one is never turned back into failed.
+- **Refunds.** A refund names a *charge*, and a charge no longer says which invoice it paid, so the backend asks Stripe which invoice the charge's payment belongs to and then records the running total refunded for that invoice (never more than was paid, and only a larger total counts, so repeats change nothing). A refund of something that is not a subscription invoice is ignored. If Stripe can't be reached the webhook answers with an error and Stripe sends it again later.
+- **What a subscription brings in per month** (`RevenueCalculator`, used by the Overview card and the Revenue page): its price spread over a month, so a yearly price is divided by 12, a three-monthly one by 3, and a quantity multiplies. It uses the price Stripe reported for the subscription (`subscriptions.price_*`), not `Plans:PaidPrice`, and is the list price (a coupon is not taken off). "After cancellations" leaves out the subscriptions set to end at the period's end.
+- **Money collected in a range.** *Collected* is the invoices paid in the range; *refunded* is the money given back in the range, on the day the refund was made whichever day the invoice was paid; *net* is collected minus refunded and **can be below zero** (a refund of an earlier month's invoice). *Payments* counts paid invoices and the card notes how many failed. Days are UTC, like everywhere else.
+- **One currency.** Everything is shown in `Plans:Currency`. A payment in another currency is left out of the totals and a note says how many, and a paid-up subscription with no price yet (or in another currency) is left out of the monthly figure and a note says how many: amounts in different currencies can't be added without an exchange rate.
+- **One rule for "paid up".** `Subscription.PaidUpAt(cutoff)` is the only definition: active, or past due with its period ended no earlier than the grace cutoff. The code (`GrantsPro`, `IsPaidUp`) and the database queries (the counts, the Users plan filter, the subscriptions the revenue is worked out from) all use it, so the dashboard and a user's plan can't disagree.
+- **Setting Stripe up.** Add `invoice.paid`, `invoice.payment_failed` and `charge.refunded` to the webhook endpoint's events ([external-services.md](external-services.md#stripe-payments)). With `stripe listen` every event is forwarded already.
+
 ## Where the numbers come from
 
 | Number | From | Note |
@@ -88,13 +101,15 @@ The Integrations page changes the **keys and models of the outside services from
 | AI uses and task runs per day | `usage_events`, a log written in the same statement that takes a use | Only from when the log began. Limits are enforced from `ai_usage`, never from this log |
 | Visits, page views, places, funnel's first step | `visitor_sessions`, `page_views` | Only from when tracking began |
 | Subscribers | `subscriptions` | The state Stripe last reported |
-| **Monthly revenue** | Paid-up subscriptions times `Plans:PaidPrice` | **An estimate, not money received**: the price is a setting, not what Stripe charged. Nothing about payments received, refunds or failed payments is stored yet (see below) |
+| **Monthly recurring revenue** | `subscriptions.price_*` of every paid-up subscription, each spread over a month (a yearly price ÷ 12), added up by `RevenueCalculator` | The price Stripe reported, **not** `Plans:PaidPrice`. It is the list price: a coupon is not taken off. A paid-up subscription with no known price yet (one from before prices were kept) is not in it, and the page says how many |
+| **Collected, refunded, net, failed payments, revenue per day** | `payments` (the ledger), added up by `RevenueCalculator` | Real money as Stripe reported it. Collected counts on the day an invoice was paid, a refund on the day it was made, so **net can be below zero** for a range. Only from when the ledger began; money in a currency other than `Plans:Currency` is left out and counted in a note |
 
 ## Not built yet
 
 See [roadmap.md](roadmap.md#not-built-yet) for the reasons and order.
 
-- **Real revenue accounting:** a `Money` type, a payment ledger filled from Stripe's `invoice.paid`, `invoice.payment_failed` and `charge.refunded` events, the real price on each subscription, a `RevenueCalculator` domain service and revenue per day.
+- **Importing what happened before the ledger.** The ledger starts when it is deployed, and a subscription from before gets its price at its next Stripe update. A "sync from Stripe" action (reading a customer's invoices and subscription) would fill both in at once and repair a missed notification.
+- **Discounts and other currencies.** Monthly revenue is the list price (a coupon is not taken off), and money in a currency other than `Plans:Currency` is left out and reported, not converted.
 - **Actions with an audit log:** grant Pro, change a role, delete an account. Today every page is read-only apart from Integrations.
 - **Notebook templates made by admins** and stored in the backend (basic elements only), replacing the 15 built-in ones.
 
@@ -116,6 +131,7 @@ How to check each part by hand is in [testing.md](testing.md#checking-things-by-
 | Admin queries | `Application/Queries/Admin` (overview, users, revenue, settings, live, traffic, integrations) |
 | Visitor rules and tracking | `Application/Visitors/VisitorRules.cs`, `Application/Commands/Visitors` |
 | Integrations rules | `Application/Integrations/IntegrationCatalog.cs`, `Application/Commands/Integrations` |
+| Revenue | `Domain/Common/Money.cs`, `Domain/Billing` (`Subscription`, `Payment`, `SubscriptionPrice`, `RevenueCalculator`); the webhook handling in `Application/Commands/Billing`; the Stripe reading in `Infrastructure/ExternalServices/Payments/StripePaymentGateway.cs` |
 | Reading the data | `Infrastructure/Persistence/AdminReadStore.cs`, `VisitorStore.cs`, `AdminAuditLog.cs` |
 | Keys and live settings | `Infrastructure/Settings` (`ServiceSettings`, `AesGcmSecretProtector`, `ReloadableProxy`, `ExternalServiceFactories`, `ServiceProbe`), wired in `InfrastructureServiceCollectionExtensions.cs` |
 | Places | `Infrastructure/ExternalServices/Geo/IpInfoGeoLocator.cs` |

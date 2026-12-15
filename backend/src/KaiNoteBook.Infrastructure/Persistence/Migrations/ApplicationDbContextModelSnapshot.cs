@@ -22,6 +22,74 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("KaiNoteBook.Domain.Billing.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("AmountValue")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("InvoiceId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<decimal>("RefundedAmountValue")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("refunded_amount");
+
+                    b.Property<DateTimeOffset?>("RefundedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refunded_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SubscriptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subscription_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId")
+                        .IsUnique();
+
+                    b.HasIndex("OccurredAt");
+
+                    b.HasIndex("RefundedAt");
+
+                    b.HasIndex("SubscriptionId");
+
+                    b.ToTable("payments", (string)null);
+                });
+
             modelBuilder.Entity("KaiNoteBook.Domain.Billing.Subscription", b =>
                 {
                     b.Property<Guid>("Id")
@@ -49,6 +117,29 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastEventAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_event_at");
+
+                    b.Property<decimal?>("PriceAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("price_amount");
+
+                    b.Property<string>("PriceCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("price_currency");
+
+                    b.Property<string>("PriceInterval")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("price_interval");
+
+                    b.Property<int?>("PriceIntervalCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("price_interval_count");
+
+                    b.Property<int?>("PriceQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("price_quantity");
 
                     b.Property<string>("ProviderSubscriptionId")
                         .HasMaxLength(100)
@@ -746,6 +837,15 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                     b.ToTable("visitor_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("KaiNoteBook.Domain.Billing.Payment", b =>
+                {
+                    b.HasOne("KaiNoteBook.Domain.Billing.Subscription", null)
+                        .WithMany("Payments")
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("KaiNoteBook.Domain.Billing.Subscription", b =>
                 {
                     b.HasOne("KaiNoteBook.Domain.Users.Entities.User", null)
@@ -870,6 +970,11 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("KaiNoteBook.Domain.Billing.Subscription", b =>
+                {
+                    b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.Notebook", b =>

@@ -15,7 +15,8 @@ public sealed record RevenueTotals
     /// <summary>How many invoices failed to be collected in the period.</summary>
     public int FailedPayments { get; }
 
-    public Money Net => Gross - Refunded;
+    /// <summary>Gross minus refunded as a plain number: it is below zero when more was given back than was collected in the period (refunds of earlier payments).</summary>
+    public decimal Net => Gross.Difference(Refunded);
 
     private RevenueTotals(Money gross, Money refunded, int payments, int failedPayments)
     {
@@ -35,7 +36,7 @@ public sealed record RevenueDay
     public Money Gross { get; }
     public Money Refunded { get; }
 
-    public Money Net => Gross - Refunded;
+    public decimal Net => Gross.Difference(Refunded);
 
     private RevenueDay(DateOnly day, Money gross, Money refunded)
     {

@@ -55,6 +55,16 @@ export type AdminUserRow = {
 
 export type Paged<T> = { items: T[]; page: number; pageSize: number; total: number };
 
+export type AdminPrice = {
+  amount: number;
+  currency: string;
+  interval: "Day" | "Week" | "Month" | "Year";
+  intervalCount: number;
+  quantity: number;
+  /** The price spread over a month. */
+  monthlyAmount: number;
+};
+
 export type AdminSubscription = {
   userId: string;
   email: string | null;
@@ -62,6 +72,8 @@ export type AdminSubscription = {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   updatedAt: string;
+  /** What Stripe charges for it; null while not known yet. */
+  price: AdminPrice | null;
 };
 
 export type AdminRun = {
@@ -94,18 +106,47 @@ export type AdminUser = {
   recentRuns: AdminRun[];
 };
 
-export type AdminRevenue = {
-  price: number;
+/** One line of the payment ledger: an invoice, whether it was collected, and how much of it has been given back. */
+export type AdminPayment = {
+  invoiceId: string;
+  email: string | null;
+  status: "Failed" | "Paid";
+  amount: number;
+  refunded: number;
   currency: string;
+  at: string;
+};
+
+/** What was collected over a range. `net` is below zero when more was given back than was collected in it. */
+export type RevenueTotals = { gross: number; refunded: number; net: number; payments: number; failedPayments: number };
+
+export type RevenueDay = { day: string; gross: number; refunded: number; net: number };
+
+export type AdminRevenue = {
+  from: string;
+  to: string;
+  compareFrom: string | null;
+  compareTo: string | null;
+  /** Everything here is in this currency. */
+  currency: string;
+  current: RevenueTotals;
+  previous: RevenueTotals | null;
+  days: RevenueDay[];
+  previousDays: RevenueDay[] | null;
+  monthlyRecurringRevenue: number;
+  mrrAfterEndings: number;
+  /** Paid-up subscriptions with no known price (or one in another currency), so not in the monthly figures. */
+  subscriptionsNotCounted: number;
+  /** Ledger lines in the range in another currency, so not in the totals. */
+  paymentsInOtherCurrency: number;
   active: number;
   pastDue: number;
   endingAtPeriodEnd: number;
   canceledLast30Days: number;
-  monthlyRecurringRevenue: number;
-  mrrAfterEndings: number;
   paymentsEnabled: boolean;
   paymentsTestMode: boolean;
   subscriptions: AdminSubscription[];
+  recentPayments: AdminPayment[];
 };
 
 export type AdminSettings = {

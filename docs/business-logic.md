@@ -58,7 +58,7 @@ The admin dashboard has its own page: [admin-dashboard.md](admin-dashboard.md) (
 
 - **Who:** only users whose role is Admin **in the database**. The check does not trust the token's role claim, which can be up to 7 days old. A non-admin is sent to `/dashboard`; the API answers `403`.
 - **What it shows:** counts and account details, never anyone's notebook content. The admin can see every user's email.
-- **Read-only for now,** except changing the outside services' keys and models, which is recorded in an audit log. Granting Pro, changing a role, deleting accounts, real revenue accounting and admin-made notebook templates are planned ([roadmap.md](roadmap.md#not-built-yet)).
+- **Read-only for now,** except changing the outside services' keys and models, which is recorded in an audit log. Granting Pro, changing a role, deleting accounts and admin-made notebook templates are planned ([roadmap.md](roadmap.md#not-built-yet)). Revenue is worked out from the payment ledger ([admin-dashboard.md](admin-dashboard.md#revenue-from-the-payment-ledger)).
 - **Visitors are counted anonymously:** no cookie, no address stored, robots and the admin area left out ([security.md](security.md#privacy-and-deletion)).
 ### Deleting an account
 
@@ -102,7 +102,8 @@ Code: `Domain/Billing/Subscription.cs`, `Application/Commands/Billing`, `Entitle
 | `PastDue` | The last payment failed and Stripe is retrying | Yes, for `Plans:PastDueGraceDays` (default 3) after the period ended, then No |
 | `Canceled` | Ended | No |
 
-- **Cancelling** is done by the user in Stripe's customer portal (Settings → Billing → Manage billing). It takes effect at the end of the period already paid for: the status stays `Active` with "ends on <date>" until then. There is no refund by the app.
+- **Cancelling** is done by the user in Stripe's customer portal (Settings → Billing → Manage billing). It takes effect at the end of the period already paid for: the status stays `Active` with "ends on <date>" until then. There is no refund by the app (a refund is made in Stripe's dashboard; the backend sees it through Stripe's notification and writes it to the payment ledger).
+- **Money is recorded.** Every invoice Stripe reports (collected or failed) and every refund goes into the subscription's payment ledger, one line per invoice, and the price Stripe charges is kept on the subscription. The admin's revenue is worked out from those (`RevenueCalculator`), never from `Plans:PaidPrice`. See [admin-dashboard.md](admin-dashboard.md#revenue-from-the-payment-ledger).
 - **A failed payment** keeps Pro for the grace period while Stripe retries the card, and Settings → Billing asks the user to update it. If it still fails, the user goes back to Free. Nothing is deleted.
 - **Going back to Free** never deletes anything: notebooks over the limit stay readable and editable (see below), and tasks simply run only while there are runs left.
 - **Subscribing again** after the subscription ended is allowed. An old subscription's late "ended" news cannot cancel a new one, and news older than what is already known is ignored, so Stripe's duplicate or out-of-order notifications are safe.
@@ -350,4 +351,4 @@ The backend returns a plain JSON string as the error body for expected failures,
 ## 11. Not built yet
 
 - **Payments in production.** Paying for Pro works in Stripe's test mode (a sandbox with no real money). Going live means activating a Stripe account and switching to live keys; see [external-services.md](external-services.md#going-live-later). There is no yearly plan and no refund flow in the app (refunds are made in Stripe's dashboard).
-- **Admin actions.** The admin dashboard is read-only apart from changing the outside services' keys and models ([admin-dashboard.md](admin-dashboard.md)). Still to come: real revenue accounting (today's monthly revenue is an estimate), actions (grant Pro, change a role, delete an account) with an audit log, and notebook templates made by an admin ([roadmap.md](roadmap.md#not-built-yet)).
+- **Admin actions.** The admin dashboard is read-only apart from changing the outside services' keys and models ([admin-dashboard.md](admin-dashboard.md)). Still to come: actions (grant Pro, change a role, delete an account) with an audit log, and notebook templates made by an admin ([roadmap.md](roadmap.md#not-built-yet)).
