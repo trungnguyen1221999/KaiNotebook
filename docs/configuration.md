@@ -12,6 +12,7 @@ Any setting can also be overridden by an environment variable with `__` between 
 - [Scheduler](#scheduler)
 - [Rate limiting](#rate-limiting)
 - [Other settings](#other-settings)
+- [Integrations (master key)](#integrations-master-key)
 - [What stays in code](#what-stays-in-code)
 
 ---
@@ -89,12 +90,38 @@ Things to know:
 |---|---|---|
 | `Jwt:ExpiryMinutes` | `10080` (7 days) | How long a sign-in lasts |
 | `Admin:Emails` | two addresses | Google accounts that become admins (and get Pro). Replace with your own |
-| `Gemini:Model` | `gemini-3.5-flash-lite` | The AI model |
+| `Gemini:BaseUrl` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Gemini's OpenAI-compatible endpoint. Must be present; an admin can't clear it |
+| `Gemini:Model` | `gemini-3.5-flash-lite` | The AI model. Must be present; an admin may override it from the Integrations page |
 | `Analytics:RetentionDays` | `400` | How long visits (`visitor_sessions`, `page_views`) are kept before a daily clean-up deletes them. At least 30 |
-| `FishAudio:Model` | `transcribe-2-pro` | The speech-to-text model |
+| `FishAudio:Model` | `transcribe-2-pro` | The speech-to-text model. Must be present; an admin may override it |
 | `SendGrid:FromName` | `Kai NoteBook` | The sender name on emails |
 
-The keys and addresses (`ConnectionStrings:DefaultConnection`, `Jwt:Secret`, `Gemini:ApiKey`, `FishAudio:ApiKey`, `SendGrid:ApiKey`, `SendGrid:FromEmail`, `Tavily:ApiKey`, `YouTube:ApiKey`, `Analytics:IpInfoToken`, `Stripe:SecretKey`, `Stripe:PriceId`, `Stripe:WebhookSecret`, Google sign-in and storage settings) are secrets or per-environment values; see [setup.md](setup.md) and [external-services.md](external-services.md).
+The keys and addresses (`ConnectionStrings:DefaultConnection`, `Jwt:Secret`, `Integrations:MasterKey`, `Gemini:ApiKey`, `FishAudio:ApiKey`, `SendGrid:ApiKey`, `SendGrid:FromEmail`, `Tavily:ApiKey`, `YouTube:ApiKey`, `Analytics:IpInfoToken`, `Stripe:SecretKey`, `Stripe:PriceId`, `Stripe:WebhookSecret`, Google sign-in and storage settings) are secrets or per-environment values; see [setup.md](setup.md) and [external-services.md](external-services.md).
+
+The API **refuses to start** if `Gemini:BaseUrl`, `Gemini:Model` or `FishAudio:Model` is missing from the configuration: they are the defaults the admin site can override but never remove.
+
+---
+
+## Integrations (master key)
+
+The keys and models of the outside services can also be changed from the admin dashboard ([admin-dashboard.md](admin-dashboard.md#integrations-keys-and-models)). A value saved there is stored in the database and **wins over the same setting in the configuration**; the configuration is what applies when nothing is saved. Keys saved there are **encrypted** with a master key that must stay outside the database.
+
+| Setting | Meaning |
+|---|---|
+| `Integrations:MasterKey` | 32 random bytes written as base64 (a secret; user secrets or an environment variable, never a file in git). Without it, keys can't be saved from the admin site (models and sender names still can) and keys already saved can't be read |
+
+Make one and store it (PowerShell; the same works with any tool that makes 32 random bytes):
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+dotnet user-secrets set "Integrations:MasterKey" ([Convert]::ToBase64String($bytes)) --project backend/src/KaiNoteBook.Api
+```
+
+- **A key of the wrong size or not base64 stops the API at start** with a message that names the setting.
+- **Back it up** where only the operators can read it. If it is lost or replaced, the keys saved in the database can't be decrypted: the log says so, the configuration's values apply instead, and an admin saves the keys again.
+- **Use a different key in each environment.** Never share the development key with production.
+- Settings are read from the database when the API starts and then every 30 seconds, so with several instances a change made on one reaches the others within half a minute.
 
 ---
 
@@ -108,6 +135,7 @@ Some numbers are deliberately **not** settings, because changing one alone would
 | Upload sizes and the image/file types allowed | Part of the upload contract with the browser and with storage |
 | Document upload size (5 MB) and text kept (400,000 characters) | The chat box checks the same size; the AI's input bound matches the text |
 | Voice recording size (2 MB) | Matches the length the recorder produces |
+| Outside providers' addresses (`api.tavily.com`, `api.fish.audio`, `www.googleapis.com`...) and their timeouts | They belong to each service's adapter and its protocol; a different provider needs different code, not a different setting |
 | Invite counts per notebook (20 people, 500 links) | Security bounds, not product choices |
 | Text lengths (title 80, instructions 4,000...) | Shared with the forms and the database |
 

@@ -36,6 +36,8 @@ All keys live in the **backend** (`backend/src/KaiNoteBook.Api`), never in the f
 
 "Not configured" services are replaced by a `NotConfigured...` or `NoOp...` implementation (in `Infrastructure/ExternalServices`), so a developer can run the API with only a database and Google credentials.
 
+Every service except S3 is built from the **current settings** (the admin's saved values over the configuration), and built again when an admin changes one in the dashboard, so keys and models can be changed with no restart ([admin-dashboard.md](admin-dashboard.md#integrations-keys-and-models)). The keys listed in each section below are the configuration keys; the same ones are what the Integrations page edits.
+
 Every outgoing HTTP call has a timeout, and a failure is turned into a short message the user can read; raw provider errors never reach the browser.
 
 ## PostgreSQL
@@ -218,14 +220,16 @@ Stripe supports Finland. Activate the account, create the product and price agai
   ```
 
 - **Production:** environment variables, with `__` instead of `:` (for example `Gemini__ApiKey`, `S3__SecretAccessKey`).
-- **In git:** `appsettings.json` holds only placeholders and non-secret defaults (model names, the admin email list, empty key fields). **Never commit a key.** If a key is pasted into a chat, an issue or a commit, rotate it.
+- **From the admin dashboard:** an admin can change the keys and models of the services listed in the Integrations page without a restart. They are saved in the database, encrypted with `Integrations:MasterKey`, and win over the configuration; "Use configuration" goes back to it ([admin-dashboard.md](admin-dashboard.md#integrations-keys-and-models)). The S3 keys, the database connection, `Jwt:Secret` and Google sign-in are not editable there.
+- **In git:** `appsettings.json` holds only placeholders and non-secret defaults (model names, the Gemini base address, the admin email list, empty key fields). **Never commit a key.** If a key is pasted into a chat, an issue or a commit, rotate it.
 - The frontend's `.env` holds no service keys; it only has the app's and the backend's public URLs.
 
 ## Adding a new service
 
 1. Define an interface in `backend/src/KaiNoteBook.Application/Common/Interfaces`, with an `IsConfigured` flag if the service is optional.
 2. Implement it in `Infrastructure/ExternalServices/<Area>` and add a `NotConfigured...` (or `NoOp...`) implementation for when its key is missing.
-3. Add the setting names to `Infrastructure/AppSettings.cs`, and register the service in `InfrastructureServiceCollectionExtensions.cs` (an `HttpClient` with a base address, key and timeout).
-4. Put placeholders in `appsettings.json` and the real values in user secrets.
-5. Make a fake in `backend/tests/KaiNoteBook.Application.UnitTests/TestDoubles` and test the code that uses it.
-6. Add the service to the table at the top of this page.
+3. Add the setting names to `Infrastructure/AppSettings.cs`, and give the service a factory in `Infrastructure/Settings/ExternalServiceFactories.cs` that builds it from `IServiceSettings` (not straight from `IConfiguration`), registered in `InfrastructureServiceCollectionExtensions.cs` with `AddReloadable`. That is what lets an admin change its key without a restart.
+4. Put placeholders in `appsettings.json` and the real values in user secrets. Defaults the service always needs (a model name, a base address) go in `appsettings.json` too, not in code.
+5. To make its key editable from the admin dashboard, add it to `Application/Integrations/IntegrationCatalog.cs` (and a request for it in `Infrastructure/Settings/ServiceProbe.cs` for the "Test connection" button). A test checks the catalog's keys match `AppSettings`.
+6. Make a fake in `backend/tests/KaiNoteBook.Application.UnitTests/TestDoubles` and test the code that uses it.
+7. Add the service to the table at the top of this page.

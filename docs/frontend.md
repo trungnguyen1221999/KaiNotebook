@@ -33,7 +33,7 @@ Server code runs in Node and calls the backend over HTTPS, which is why local de
 | `/dashboard/pricing` | Plans and the FAQ |
 | `/dashboard/settings/...` | Profile, Appearance, Notifications, Plan and billing |
 | `/notebooks/[id]` | The workspace |
-| `/admin`, `/admin/live`, `/admin/traffic`, `/admin/users`, `/admin/users/[id]`, `/admin/revenue`, `/admin/plans` | Admin area (read-only): overview with a date range and previous-period comparison, the Live View of visitors (map, page views per minute, behaviour), traffic (visits, funnel, top pages, referrers, places), users, revenue, plan settings. The layout calls `requireAdmin()`, which asks the backend whether the user is an admin and redirects everyone else |
+| `/admin`, `/admin/live`, `/admin/traffic`, `/admin/users`, `/admin/users/[id]`, `/admin/revenue`, `/admin/plans`, `/admin/integrations` | The admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range and comparison, the Live View of visitors (map, page views per minute, behaviour), traffic (visits, funnel, top pages, referrers, places), users, revenue, plan settings, and the editor for the outside services' keys and models. The layout calls `requireAdmin()`, which asks the backend whether the user is an admin and redirects everyone else |
 
 **Route handlers** (`app/api`) exist only for what a server component or action cannot do well (streams and binary data):
 
@@ -64,7 +64,8 @@ Per area:
 | Notebooks | `lib/notebooks` | `queries.ts` | `actions.ts`, `content-actions.ts`, `share-actions.ts` |
 | Scheduled tasks | `lib/scheduler` | `service.ts` | `actions.ts` |
 | Settings | `lib/settings` | `service.ts` | `actions.ts` |
-| Plans and usage | `lib/billing` | `service.ts` | none yet |
+| Plans and usage | `lib/billing` | `service.ts` | `actions.ts` (start checkout, billing portal, confirm) |
+| Admin dashboard | `lib/admin` | `service.ts` | `actions.ts` (integrations only); `range.ts` and `format.ts` hold the date-range and number helpers |
 
 ## Sessions and auth
 
@@ -87,6 +88,8 @@ components/
   scheduler/             task form, run list, run-now dialog
   settings/              settings sections, plan card, usage meter, account controls
   billing/               plan cards, upgrade dialog, AI-limit notice, the FAQ
+  admin/                 the admin dashboard's parts: stat cards, date-range picker, charts, funnel, Live View map, integration cards
+  analytics/             VisitTracker, mounted in the root layout
   landing/               landing page sections
   notebooks/             create-notebook dialog, template previews, covers
   auth/                  Google button, guest button, sign-in form

@@ -44,7 +44,7 @@ KaiNoteBook.Domain          Entities, value objects, rules. Depends on nothing
 | --- | --- | --- |
 | **Domain** | `User`, `Notebook`, `Page`, `Element`, `NotebookShare`, `ScheduledTask`, `TaskRun`, `Subscription`; value objects (`Email`, `Cover`, `Template`, `TemplateSlot`); the domain events; `Result`, `DomainException` | Reference any package or other project |
 | **Application** | Commands and queries with their handlers, `IRepository<T>` and the interfaces for outside things, specifications, DTOs, the agent loop and tools, `EntitlementService`, `ScheduledTaskRunner`, `FlowLayout`, `CronSchedule` | Know about EF Core, HTTP or a provider's SDK |
-| **Infrastructure** | `ApplicationDbContext`, entity mappings, migrations, `EfRepository<T>`, `UnitOfWork`, `AiUsageStore`, every `ExternalServices/*` client, `JwtTokenGenerator`, `ScheduledTaskService` | Hold business rules |
+| **Infrastructure** | `ApplicationDbContext`, entity mappings, migrations, `EfRepository<T>`, `UnitOfWork`, `AiUsageStore`, the admin and visitor stores, every `ExternalServices/*` client, the saved-settings machinery (`Settings/`), `JwtTokenGenerator`, `ScheduledTaskService` | Hold business rules |
 | **Api** | One controller per area, request records, the JWT and Google setup, status-code mapping | Hold business rules; controllers only translate HTTP to a MediatR request and a `Result` back to a status |
 
 Folder map of the interesting parts:
@@ -58,12 +58,17 @@ Application/
   Drawing/           DrawingEngine (runs the TypeScript drawing script with Jint)
   Scheduling/        ScheduledTaskRunner, FlowLayout, CronSchedule, TaskDtoFactory
   Billing/           PlanCatalog, EntitlementService
+  Billing/           PlanCatalog, EntitlementService
+  Integrations/      IntegrationCatalog: the services whose keys and models an admin may change
+  Visitors/          VisitorRules: which visits count, how a page and a referrer are recorded
   EventHandlers/     reactions to domain events
   Common/            interfaces, DTOs (Models/), error-message constants
 Infrastructure/
-  Persistence/       DbContext, Configurations/ (one mapping per entity), Migrations/
-  ExternalServices/  Ai, Search, Speech, Emailing, Storage
-  Identity/          JWT and voice-session tokens, admin-email policy
+  Persistence/       DbContext, Configurations/ (one mapping per entity), Migrations/, the admin, visitor and audit stores
+  ExternalServices/  Ai, Search, Speech, Emailing, Payments, Geo, Storage
+  Settings/          ServiceSettings (saved values over the configuration), AesGcmSecretProtector, ReloadableProxy, ExternalServiceFactories, ServiceProbe
+  Analytics/         the daily clean-up of old visits
+  Identity/          JWT and voice-session tokens, admin-email policy, anonymous visitor ids
   Scheduling/        ScheduledTaskService (background service)
 ```
 
@@ -79,7 +84,7 @@ Infrastructure/
 
 **Domain events.** An entity records an event (`NotebookShareCreatedEvent`, `NotebookDeletedEvent`) when something happens that other parts should react to. `UnitOfWork` saves, and **then** dispatches the events to MediatR notification handlers (`EventHandlers/`). So handlers run after the change is committed; they are best effort (send the invite email, delete uploaded files) and a failure is logged, never rolled back.
 
-**Optional services are replaced, not branched.** Every optional outside service has a `NotConfigured...` or `NoOp...` implementation chosen at startup, so code never asks "is Gemini set up?" except through `IsConfigured` flags where the message matters. See [external-services.md](external-services.md#adding-a-new-service).
+**Optional services are replaced, not branched.** Every optional outside service has a `NotConfigured...` or `NoOp...` implementation chosen when it is built, so code never asks "is Gemini set up?" except through `IsConfigured` flags where the message matters. **Services follow the settings.** The AI, search, voice, payments and location services are singletons made by `ExternalServiceFactories` from `IServiceSettings` (the admin's saved values over the configuration) and wrapped in a `ReloadableProxy`, which builds a new instance when a setting changes: that is how an admin changes a key with no restart, and why long-lived classes like `SearchTools` can hold them. See [external-services.md](external-services.md#adding-a-new-service) and [admin-dashboard.md](admin-dashboard.md#integrations-keys-and-models).
 
 **Aggregates.** `Notebook` is the root of the notebook aggregate: its `Page`s and `NotebookShare`s exist only through it, and a `Page`'s `Element`s only through the page. `ScheduledTask` is the root of the task aggregate: its `TaskRun`s exist only through it. `User` and `Subscription` are separate roots; a subscription points at the user by id. The rule, enforced by the code: **a dependent entity cannot be created directly.** Its factory is `internal` to the Domain project and only the root's method calls it (`notebook.AddPage`, `notebook.InviteByEmail`, `page.AddElement`, `task.QueueRun`, `task.StartRun`), so nothing outside the Domain can make one that breaks the root's rules. Pages and runs are still loaded and saved through their own repository, and are related to their parent by a foreign key so deleting the parent cascades in the database.
 

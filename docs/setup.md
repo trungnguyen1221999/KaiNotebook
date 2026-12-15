@@ -59,7 +59,12 @@ dotnet user-secrets set "S3:SecretAccessKey" "<secret>" --project backend/src/Ka
 dotnet user-secrets set "Stripe:SecretKey" "<sk_test_... from Stripe's test mode>" --project backend/src/KaiNoteBook.Api
 dotnet user-secrets set "Stripe:PriceId" "<price_... of the Pro price>" --project backend/src/KaiNoteBook.Api
 dotnet user-secrets set "Stripe:WebhookSecret" "<whsec_... printed by stripe listen>" --project backend/src/KaiNoteBook.Api
+
+# Only to save keys from the admin dashboard (32 random bytes as base64; see configuration.md)
+dotnet user-secrets set "Integrations:MasterKey" "<32 random bytes as base64>" --project backend/src/KaiNoteBook.Api
 ```
+
+The keys above can also be entered later in the admin dashboard (**Integrations**), without a restart. That needs `Integrations:MasterKey`, which encrypts what is saved in the database; how to make one is in [configuration.md](configuration.md#integrations-master-key). Keys in user secrets keep working, and a key saved in the dashboard wins over the same key here.
 
 Stripe takes a few more steps in the Stripe dashboard (a product with a tax code, the customer portal, the CLI for webhooks); they are in [external-services.md](external-services.md#setting-up-the-sandbox-test-mode-no-real-money). It costs nothing and moves no real money in test mode.
 

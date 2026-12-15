@@ -15,6 +15,7 @@ Start with the [README](../README.md) for what the product is and how the code i
 | Page | Read it to |
 | --- | --- |
 | [business-logic.md](business-logic.md) | Learn the rules: accounts, plans and limits, sharing, the AI assistant, scheduled tasks, email |
+| [admin-dashboard.md](admin-dashboard.md) | Learn the admin area: who can use it, each page, visitor analytics, changing keys and models without a restart, and what is not built yet |
 | [roadmap.md](roadmap.md) | See what is built, what is not, the open questions and why each decision was made |
 
 ## Reference
@@ -24,7 +25,7 @@ Start with the [README](../README.md) for what the product is and how the code i
 | [configuration.md](configuration.md) | Change a number: plan limits, task timing, rate limits, with every default |
 | [api-reference.md](api-reference.md) | Find an endpoint: its route, body, result and errors |
 | [database.md](database.md) | See the tables, relationships, deletion rules and migrations |
-| [external-services.md](external-services.md) | Set up and understand every outside service: Google, Gemini, Tavily, YouTube, Fish Audio, SendGrid, storage, Stripe |
+| [external-services.md](external-services.md) | Set up and understand every outside service: Google, Gemini, Tavily, YouTube, Fish Audio, SendGrid, storage, Stripe, IPinfo |
 | [ai-agent.md](ai-agent.md) | Understand the AI's prompt, tools and loop, and how to extend them |
 | [drawing-engine.md](drawing-engine.md) | Work on the hand-drawn diagrams and illustrations the AI makes |
 | [frontend.md](frontend.md) | Find your way around the Next.js app |

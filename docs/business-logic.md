@@ -54,26 +54,12 @@ The JWT is stateless. It cannot be revoked server-side; it simply expires (`Jwt:
 
 ### Admin area
 
-Code: `Api/Controllers/AdminController.cs`, `Application/Queries/Admin`, `Infrastructure/Persistence/AdminReadStore.cs`; pages in `frontend/app/(admin)`.
+The admin dashboard has its own page: [admin-dashboard.md](admin-dashboard.md) (pages, date range and comparison, visitor analytics, changing keys and models without a restart, what is not built). The rules that belong here:
 
 - **Who:** only users whose role is Admin **in the database**. The check does not trust the token's role claim, which can be up to 7 days old. A non-admin is sent to `/dashboard`; the API answers `403`.
 - **What it shows:** counts and account details, never anyone's notebook content. The admin can see every user's email.
-- **Overview:** pick a date range with presets (Today to Year to date), From/To fields or a calendar, then Apply. "Compare to dates" compares it with the previous period or the same period last year, or can be switched off; each number shows the change, and the per-day chart draws the compared period dashed. Auto-refresh reloads the numbers every 30 seconds. The choices live in the address (`?from=&to=&compare=&refresh=1`). Default is the last 30 days, at most 366. Below the chart: sign-ups, notebooks created, AI uses, task runs, scheduled runs and failed runs. "Right now" shows users, notebooks, paying subscribers, monthly recurring revenue and which outside services are set up. Days are UTC. AI uses and task runs come from the `usage_events` log and count only from when it began.
-- **Users:** search, filter by account type, role and plan, sort, page through; one user's page shows plan, subscription, usage and recent runs.
-- **Revenue and Plans:** subscriptions and monthly recurring revenue (paid-up subscriptions times the price); the plan and scheduler settings, read-only (they change in `appsettings.json`).
-- **Read-only for now.** Granting Pro, changing a role, deleting accounts, and admin-made notebook templates are planned ([roadmap.md](roadmap.md#not-built-yet)).
-
-### Visitor analytics
-
-Code: `Api/Controllers/TrackController.cs`, `Application/Commands/Visitors`, `Application/Visitors/VisitorRules.cs`, `Infrastructure/Persistence/VisitorStore.cs`. Built after Shopify's analytics: a Live View and traffic reports.
-
-- **What is counted.** The site's tracker (`VisitTracker`) sends each page and a heartbeat every 30 seconds while the tab is visible. A **visit** is one anonymous visitor until they have been gone 30 minutes. Robots and scripts, the admin area, the API and browsers sending *Do Not Track* are not counted, and the caller is never told whether a visit counted.
-- **Anonymous by design.** No cookie. The visitor is a hash of address and browser with a key that changes daily; the address is not stored, only the country and city (from IPinfo). A page is stored without its query and without ids. See [security.md](security.md#privacy-and-deletion).
-- **Live View (`/api/admin/live`).** Visitors right now (seen in the last 5 minutes), visits and page views today, sign-ups today, page views for each of the last 30 minutes, what visitors of the last 10 minutes are doing (browsing, in a notebook, on pricing or billing, plus signed-in users using the AI), and where they are for the map.
-- **Traffic (`/api/admin/traffic`).** Visits and page views per day over a range, compared like the overview; top pages, referring sites, countries and cities; and the **sign-up funnel**: visits, then the accounts created in the range (admins left out) and how many of them made a notebook, used the AI and subscribed. It follows accounts, not individual visitors, because a visitor can't be followed from one day to the next. Visits are kept 400 days (`Analytics:RetentionDays`).
-- **Live View page** (`/admin/live`) shows the Live View: visitors right now, visits, page views and sign-ups today, a map (Leaflet with OpenStreetMap tiles; one dot per place, bigger for more visitors), page views per minute, what visitors are doing, and a list of places. It reloads itself every 10 seconds while the tab is visible. Places known by country only (when IPinfo's free Lite fallback was used) are in the list but not on the map.
-- **Traffic page** (`/admin/traffic`) uses the same date picker, comparison and auto-refresh as the overview: visits, page views, pages per visit and sign-up rate (each against the compared period), a per-day chart with the compared period dashed, the sign-up funnel, and the top pages, referring sites, countries and cities. Direct visits are not listed among the referrers, only the sites that sent visitors.
-
+- **Read-only for now,** except changing the outside services' keys and models, which is recorded in an audit log. Granting Pro, changing a role, deleting accounts, real revenue accounting and admin-made notebook templates are planned ([roadmap.md](roadmap.md#not-built-yet)).
+- **Visitors are counted anonymously:** no cookie, no address stored, robots and the admin area left out ([security.md](security.md#privacy-and-deletion)).
 ### Deleting an account
 
 `DELETE /api/users/me` (Settings → Profile → Delete account, which asks the user to type `delete`). It permanently removes:
@@ -354,4 +340,4 @@ The backend returns a plain JSON string as the error body for expected failures,
 ## 11. Not built yet
 
 - **Payments in production.** Paying for Pro works in Stripe's test mode (a sandbox with no real money). Going live means activating a Stripe account and switching to live keys; see [external-services.md](external-services.md#going-live-later). There is no yearly plan and no refund flow in the app (refunds are made in Stripe's dashboard).
-- **Admin area.** The `/admin` pages are read-only. Still to come: actions (grant Pro, change a role, delete an account) with an audit log, visitor and location analytics, and notebook templates made by an admin ([roadmap.md](roadmap.md#not-built-yet)).
+- **Admin actions.** The admin dashboard is read-only apart from changing the outside services' keys and models ([admin-dashboard.md](admin-dashboard.md)). Still to come: real revenue accounting (today's monthly revenue is an estimate), actions (grant Pro, change a role, delete an account) with an audit log, and notebook templates made by an admin ([roadmap.md](roadmap.md#not-built-yet)).

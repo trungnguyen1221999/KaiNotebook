@@ -5,7 +5,9 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | Term | Meaning |
 | --- | --- |
 | **Account type** | `Guest` or `Google`: how a user signed in. Independent of the *role* |
-| **Admin** | A user with the Admin role, given automatically when their Google email is in `Admin:Emails` (and removed when it no longer is). Gets the Pro plan for free and may open the read-only admin area |
+| **Admin** | A user with the Admin role, given automatically when their Google email is in `Admin:Emails` (and removed when it no longer is). Gets the Pro plan for free and may open the admin dashboard |
+| **Admin dashboard** | The owner's area (`/admin`): overview, Live View, traffic, revenue, users, plans and integrations. Shows counts and account details, never notebooks. See [admin-dashboard.md](admin-dashboard.md) |
+| **Audit log** | `admin_audit_log`: who changed which setting (or did which admin action), never the values |
 | **Agent** | The AI assistant that works inside a notebook: it answers, writes on pages, draws and searches |
 | **AI cursor** | The tool that lets a user select part of a page and ask the AI about it or Explain it |
 | **AI use** | The unit of the AI allowance: one chat message, one Explain, or one voice-note session. Scheduled tasks use task runs instead |
@@ -22,12 +24,17 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Entitlements** | What a user's plan allows and how much they have used. Read from `GET /api/users/me/entitlements` |
 | **Explain** | The AI cursor's action that writes a short note about a selection |
 | **Flow layout** | How a scheduled task's output is placed: stacked top to bottom in one column, long text and lists split across pages, drawings placed whole |
+| **Funnel** | In the admin's traffic report: visits, then the accounts created in the range and how many made a notebook, used the AI and subscribed |
 | **Free / Pro** | The two plans. Pro is `Paid` in the code |
 | **Guest** | A visitor with an account but no sign-in. Can create notebooks within the Free plan; cannot use AI, tasks or voice until signing in with Google |
 | **Guest token** | The secret that lets a guest's browser reclaim its account, kept in `localStorage` |
 | **Invite** | A share of a notebook with an email address, as View or Edit |
+| **Integration** | One of the outside services whose key and model an admin can change from the dashboard without a restart (Gemini, Tavily, YouTube, Fish Audio, SendGrid, Stripe, IPinfo) |
 | **JWT** | The signed token the backend issues at sign-in; the frontend keeps it in the `an_session` cookie |
 | **Link access** | A notebook's setting for anyone signed in with the link: `Restricted`, `View` or `Edit` |
+| **Live View** | The admin page that shows who is on the site right now: visitors, a map, page views per minute and what they are doing |
+| **Master key** | `Integrations:MasterKey`: the key, kept outside the database, that encrypts the API keys an admin saves in the dashboard |
+| **MRR** | Monthly recurring revenue. Today an estimate: paid-up subscriptions times the plan price from settings |
 | **Notebook** | A set of pages with a title, emoji and cover, owned by one user |
 | **Op** | A change the backend asks the browser to apply to a page, such as `add`, `update`, `delete`, `create_page` or `drawing`. The browser previews it for the user to keep or discard |
 | **Page** | One 816 × 1056 px sheet with a template and elements |
@@ -42,6 +49,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Share** | Giving someone access to a notebook, by email invite or by link |
 | **Stripe** | The payment provider. Pro is paid on Stripe's hosted pages; the app keeps a copy of the subscription. Used in test mode (a sandbox with fake money) for now |
 | **Subscription** | A user's paid Pro plan: its status (`Active`, `PastDue`, `Canceled`, `None`), when the paid period ends and whether it is set to end. Kept in step with Stripe |
+| **Visit / page view** | A visit is one anonymous visitor from their first page until 30 minutes without a sign of life; a page view is a page opened in it. Counted without cookies, with no address stored |
 | **Signed URL** | A short-lived address that lets the browser upload or download one file directly from storage |
 | **Skill** | A playbook added to the AI's prompt when a request calls for it (for example how to write a sketchnote) |
 | **Slot** | A named, editable printed area of a page template; a user can rename, hide or move it |

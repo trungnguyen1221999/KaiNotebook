@@ -13,7 +13,7 @@ What is tested, how, and how to run it.
 
 | Where | Kind | Notes |
 | --- | --- | --- |
-| `backend/tests/KaiNoteBook.Application.UnitTests` | xUnit unit tests of the Application layer | About 205 tests. Use fakes for the database and every outside service |
+| `backend/tests/KaiNoteBook.Application.UnitTests` | xUnit unit tests of the Application layer, and of the parts of Infrastructure with no database or network (encryption, the reloading wrapper, the settings keys) | About 235 tests. Use fakes for the database and every outside service |
 | `backend/tests/KaiNoteBook.Domain.UnitTests` | xUnit | Empty so far; `dotnet test` reports "No test is available" for it, which is expected |
 | `frontend/` | none | No test runner is set up. `npm run typecheck` and `npm run lint` are the automatic checks |
 
@@ -24,12 +24,13 @@ What the unit tests cover, by folder (`tests/KaiNoteBook.Application.UnitTests`)
 | Folder | Covers |
 | --- | --- |
 | `Billing/` | Plan limits, the free period's monthly anniversary, notebook limits, task runs (reserve, give back, limit, task cap), runs failing over the limit |
-| `Commands/` | Uploads and covers (types, sizes, ownership of keys), creating notebooks, template slots, voice sessions and transcription, deleting an account |
+| `Commands/` | Uploads and covers (types, sizes, ownership of keys), creating notebooks, template slots, voice sessions and transcription, deleting an account, changing integrations (checks, masking, resetting, the audit log, no master key) |
 | `Common/` | `NotebookAccess`: owner, invite and link access, the strongest wins |
 | `Queries/` | The AI chat (stream, access, input limits, tools, drawing, search, AI-use accounting), Explain, the invite preview, the admin queries (overview ranges, users filters, revenue, settings), visitor tracking rules (pages, referrers, robots) and the live and traffic reports, and the sign-in admin role sync |
 | `EventHandlers/` | The invite email (including a recipient who turned them off) and file cleanup after a notebook is deleted |
 | `Scheduling/` | Creating and editing tasks, cron rules, run now, a run's whole path (writing, failing, cleaning up), emails, layout |
 | `Drawing/` | The drawing engine running in Jint |
+| `Infrastructure/` | AES-GCM encryption of saved keys (round trip, a value moved to another setting or read with another key is refused), the reloading wrapper (follows the settings, passes on exceptions, builds once under concurrency), and that the integrations catalog's keys are the keys the services read |
 
 ## Running the tests
 
@@ -104,6 +105,7 @@ Some behaviour only shows up against the real thing. Checks that have been usefu
 - **Payments (Stripe test mode).** With the Stripe settings in place and a non-admin Google account: press *Get Pro* on the Pricing page, pay with the test card `4242 4242 4242 4242` (any future date, any CVC), and check you land on Settings → Billing with "Welcome to Pro", the plan card says Pro and "Renews on…", and the usage meters show no limit. Then *Manage billing*, cancel, and check the card says "Your subscription ends on…" (this one needs `stripe listen`). Delete the test account afterwards and check in Stripe's dashboard that the subscription is cancelled.
 - **The admin area.** Sign in with a Google email listed in `Admin:Emails` and open `/admin`. Check the date picker and its presets change the numbers and chart, the cards show the change against the previous period, Users filters and searches, and a user's page opens. As a non-admin, `/admin` must send you to `/dashboard` and `GET /api/admin/overview` must answer `403` (`401` with no token). The pages need a current browser (Chrome, Edge, Firefox or Safari from the last few years); an old Edge shows them without styles.
 - **Visitor tracking.** Run the API with `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (so a test can pretend to be a public address) and post visits: `POST /api/track` with `{"path":"/","referrer":"https://www.google.com/"}`, a normal browser `User-Agent` and `X-Forwarded-For: 1.1.1.1`. A robot's `User-Agent` and a `/admin/...` path must be ignored, every answer is `204`, and the 121st call in a minute is `429`. Then read `GET /api/admin/live` and `/api/admin/traffic` with an admin token: The visit appears with its place (Brisbane for `1.1.1.1`) and on the admin's **Live View** page (`/admin/live`: map dot, page views bar, behaviour), and several requests sent at once from one visitor make one visit. Delete the test rows afterwards (`delete from page_views; delete from visitor_sessions;`).
+- **Integrations (keys without a restart).** Needs `Integrations:MasterKey` and an admin token. `GET /api/admin/integrations` lists every service with its keys masked (only the last four characters). `POST /api/admin/integrations/{id}/test` should say each configured key is accepted. Then `PUT /api/admin/integrations/stripe` with `{"values":{"Stripe:SecretKey":"sk_live_FAKEFAKEFAKE1234567890"}}`: `GET /api/admin/overview` shows `system.paymentsTestMode` become `false` at once, with no restart, the test for `stripe` says the key is rejected, and in the database `service_settings.value` is unreadable text (not the key). Reset it with `""`; everything goes back. A wrong start (`pk_...` for the Stripe key), an unknown service (`404`) and an unknown setting (`400`) must be refused. Clean up with `delete from service_settings; delete from admin_audit_log;`. In the browser, open `/admin/integrations`, change a model, Save, press *Use configuration*.
 - **The webhook by hand.** Post an event body to `/api/billing/webhook` signed with your `Stripe:WebhookSecret` (`Stripe-Signature: t=<unix time>,v1=<HMAC-SHA256 of "<t>.<body>" with the secret>`): a valid signature answers `200`, a wrong or missing one `400`.
 - **Rate limits.** Send `POST /api/auth/guest` with the body `null` six times: the sixth answers `429` with a `Retry-After` header (default `GuestSignupPerClient`: 5 an hour per address). Restarting the API clears the counters. Delete the throwaway guests afterwards.
 - **The AI-use counter under load.** The counter is one SQL statement. Run the same statement 25 times at once against a test user in the real database: exactly 20 should succeed, and deleting the user removes the counter row.
@@ -115,6 +117,7 @@ In PowerShell on Windows, use `Invoke-RestMethod`; `curl.exe` mangles JSON quoti
 ## Gaps
 
 - No tests for controllers (status-code mapping) or for EF mappings and migrations.
+- No tests for the SQL behind the admin and visitor reports, nor for `ServiceSettings` (the saved-settings store): they are checked by hand against the real database ([above](#checking-things-by-hand)).
 - No tests in the Domain project.
 - No frontend tests: the editor, autosave and `apply-ops` are checked by hand in the browser.
 - Real provider behaviour (Gemini, SendGrid, Fish Audio, S3) is not tested automatically.

@@ -18,12 +18,13 @@ The app is two parts: a **.NET 10 backend** that owns all the logic and data, an
 - **Sharing and export:** invite people by email or share a link as view or edit, and export pages as PDF or PNG.
 - **Plans:** Free (5 notebooks, 20 AI uses and 10 scheduled task runs a month) and Pro at €29.99 a month (unlimited notebooks and AI, 250 task runs a month). The numbers are settings. You can pay for Pro through Stripe in test mode (no real money).
 - **Guests and Google:** start as a guest with no sign-up; AI, tasks and voice notes need a Google account, and everything a guest made carries over when they sign in.
+- **Admin dashboard:** for the owner only. A Shopify-style overview with a date range and comparison to the previous period or last year, a **Live View** of visitors with a map, a traffic report with a sign-up funnel, users, revenue and plan settings, and an **Integrations** page to change the API keys and models of the outside services without restarting. Visitors are counted without cookies and without storing anyone's address. See [docs/admin-dashboard.md](docs/admin-dashboard.md).
 
 The rules behind these are in [docs/business-logic.md](docs/business-logic.md).
 
 ## Quick start
 
-You need the .NET 10 SDK, Node.js 20.9 or newer, a PostgreSQL database and a Google OAuth client. Everything else (AI, search, voice, email, file storage) is optional.
+You need the .NET 10 SDK, Node.js 20.9 or newer, a PostgreSQL database and a Google OAuth client. Everything else (AI, search, voice, email, payments, visitor locations, file storage) is optional.
 
 1. Put your settings in the backend's user secrets and create the tables.
 2. Run the backend: `dotnet run --launch-profile https --project backend/src/KaiNoteBook.Api`
@@ -44,10 +45,12 @@ The full steps, with every setting, are in [docs/setup.md](docs/setup.md).
 | Web and video search | Tavily, YouTube Data API |
 | Speech to text | Fish Audio |
 | Email | SendGrid |
+| Payments | Stripe (Checkout, customer portal and webhooks; test mode until you go live) |
+| Visitor locations | IPinfo |
 | File storage | Any S3-compatible bucket (signed URLs) |
 | Drawing | TypeScript drawing code run inside the backend with Jint |
-| Background work | A hosted service in the backend |
-| Payments | Stripe (planned) |
+| Background work | Hosted services in the backend |
+| Charts and map | Recharts, Leaflet with OpenStreetMap tiles (admin dashboard) |
 
 Details on each outside service: [docs/external-services.md](docs/external-services.md).
 
@@ -57,10 +60,11 @@ Details on each outside service: [docs/external-services.md](docs/external-servi
 Browser ──► Next.js frontend ──► .NET backend ──► PostgreSQL
               (UI only)             (all logic)  ├─► Gemini · Tavily · YouTube
                                                  ├─► Fish Audio · SendGrid
+                                                 ├─► Stripe (payments) · IPinfo (visitor places)
                                                  └─► S3 storage (browser uploads directly, with signed URLs)
 ```
 
-- **The backend owns every rule and every edit.** Plan limits, permissions, AI, scheduling and email are enforced there. The frontend never decides them; it displays results and calls the API.
+- **The backend owns every rule and every edit.** Plan limits, permissions, AI, scheduling, payments and email are enforced there. The frontend never decides them; it displays results and calls the API.
 - **The frontend keeps only what is visual:** the look of page templates, the editor, animations and the pages' layout. User edits to a template are saved through the API.
 - **Sessions:** the backend issues a JWT after Google or guest sign-in; the frontend keeps it in an HTTP-only cookie and sends it with each call. Server components and route handlers call the backend on the user's behalf.
 - **Backend layers** (Clean Architecture): `Domain` has the entities and rules and depends on nothing; `Application` has the use cases (commands and queries sent through MediatR) and the interfaces for outside things; `Infrastructure` implements those interfaces (EF Core, Gemini, SendGrid, S3...); `Api` is the thin HTTP layer.
@@ -90,21 +94,25 @@ KaiNotebook/
 │   │   │   ├── Users/                 User, roles, account type
 │   │   │   ├── Notebooks/             Notebook, Page, Element, templates, sharing
 │   │   │   ├── Scheduling/            ScheduledTask, TaskRun
-│   │   │   └── Billing/               Plan
+│   │   │   └── Billing/               Plan, Subscription
 │   │   ├── KaiNoteBook.Application/   Use cases and interfaces
-│   │   │   ├── Commands/  Queries/    MediatR handlers, by area
+│   │   │   ├── Commands/  Queries/    MediatR handlers, by area (including Admin, Visitors, Integrations)
 │   │   │   ├── Ai/                    Agent loop, tools, prompts, search tools
 │   │   │   ├── Drawing/               Runs the drawing engine (Jint)
 │   │   │   ├── Scheduling/            Task runner, layout, cron rules
 │   │   │   ├── Billing/               Plan limits and entitlement checks
+│   │   │   ├── Integrations/          The list of services whose keys and models an admin may change
+│   │   │   ├── Visitors/              Rules for which visits count and how a page is recorded
 │   │   │   ├── EventHandlers/        Reactions to domain events (emails, file cleanup)
 │   │   │   └── Common/                Interfaces, DTOs, error messages
 │   │   ├── KaiNoteBook.Infrastructure/
-│   │   │   ├── Persistence/           DbContext, mappings, migrations
-│   │   │   ├── ExternalServices/      Ai, Search, Speech, Emailing, Storage
-│   │   │   ├── Identity/              JWT and voice-session tokens
+│   │   │   ├── Persistence/           DbContext, mappings, migrations, admin and visitor stores
+│   │   │   ├── ExternalServices/      Ai, Search, Speech, Emailing, Payments, Geo, Storage
+│   │   │   ├── Settings/              Keys and models an admin saved: encryption, live reloading, connection tests
+│   │   │   ├── Analytics/             Daily clean-up of old visits
+│   │   │   ├── Identity/              JWT, voice-session tokens, anonymous visitor ids
 │   │   │   └── Scheduling/            Background service that starts tasks
-│   │   └── KaiNoteBook.Api/           Controllers, authentication, Program.cs
+│   │   └── KaiNoteBook.Api/           Controllers, authentication, rate limits, Program.cs
 │   ├── tests/
 │   │   ├── KaiNoteBook.Application.UnitTests/
 │   │   └── KaiNoteBook.Domain.UnitTests/
@@ -116,11 +124,11 @@ KaiNotebook/
     │   ├── (auth)/                    Sign-in, shared-notebook sign-in
     │   ├── (user)/dashboard/          Notebooks, tasks, history, pricing, settings
     │   ├── (user)/notebooks/[id]/     The notebook workspace
-    │   ├── (admin)/admin/             Admin area (read-only): overview, users, revenue, plans
+    │   ├── (admin)/admin/             Admin dashboard: overview, live view, traffic, revenue, users, plans, integrations
     │   ├── auth/callback/             Receives the sign-in token
     │   └── api/                       Thin routes: agent, voice, assets, session
-    ├── components/                    ui/, workspace/, scheduler/, billing/, settings/ ...
-    ├── lib/                           Clients for the backend (notebooks, scheduler, billing, auth)
+    ├── components/                    ui/, workspace/, scheduler/, billing/, settings/, admin/, analytics/ ...
+    ├── lib/                           Clients for the backend (notebooks, scheduler, billing, admin, auth)
     └── proxy.ts                       Sends signed-out visitors to sign-in
 ```
 
@@ -133,6 +141,7 @@ All the docs are in [docs/](docs/index.md).
 | [docs/setup.md](docs/setup.md) | Install, configure, run and test |
 | [docs/architecture.md](docs/architecture.md) | Understand how the code is organised |
 | [docs/business-logic.md](docs/business-logic.md) | Learn the product's rules: accounts, plans, sharing, AI, tasks, email |
+| [docs/admin-dashboard.md](docs/admin-dashboard.md) | Learn the admin area: pages, visitor analytics, changing keys and models, what is not built |
 | [docs/configuration.md](docs/configuration.md) | Change plan limits, task timing and rate limits (all in `appsettings.json`) |
 | [docs/external-services.md](docs/external-services.md) | Set up every outside service |
 | [docs/api-reference.md](docs/api-reference.md) | Find an endpoint |
@@ -159,4 +168,4 @@ All the docs are in [docs/](docs/index.md).
 
 ## Security
 
-Never commit a key. Backend secrets live in user secrets (development) or environment variables (production). The frontend only holds public addresses; only variables that start with `NEXT_PUBLIC_` reach the browser. See [Handling secrets](docs/external-services.md#handling-secrets).
+Never commit a key. Backend secrets live in user secrets (development) or environment variables (production). The frontend only holds public addresses; only variables that start with `NEXT_PUBLIC_` reach the browser. An admin can also change the outside services' keys from the admin dashboard; they are then stored encrypted in the database, under a master key that stays outside it (`Integrations:MasterKey`). See [Handling secrets](docs/external-services.md#handling-secrets) and [docs/admin-dashboard.md](docs/admin-dashboard.md#integrations-keys-and-models).

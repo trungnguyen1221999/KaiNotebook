@@ -33,6 +33,7 @@ They are deployed separately and can be on different hosts. The frontend's Verce
 | `ConnectionStrings__DefaultConnection` | The production database |
 | `Authentication__Google__ClientId`, `Authentication__Google__ClientSecret` | The OAuth client, with `https://<backend-host>/signin-google` as a redirect URI |
 | `Jwt__Secret`, `Jwt__Issuer`, `Jwt__Audience` | A fresh random secret of at least 32 characters, the same on every instance |
+| `Integrations__MasterKey` | 32 random bytes as base64, **different from development and backed up**, the same on every instance. It encrypts the keys admins save in the dashboard; lose it and those saved keys can't be read ([configuration.md](configuration.md#integrations-master-key)) |
 | `Frontend__Origin` | The frontend's origin, for example `https://app.example.com` (CORS and email links) |
 | `Frontend__CallbackUrl` | `https://app.example.com/auth/callback` |
 | `Admin__Emails__0`, `Admin__Emails__1`... | Admin Google emails (replaces the list in `appsettings.json`) |

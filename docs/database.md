@@ -167,6 +167,27 @@ One page opened during a visit. `session_id` is a foreign key to `visitor_sessio
 
 Both tables are cleaned once a day: anything older than `Analytics:RetentionDays` (400) is deleted.
 
+### `service_settings`
+
+The settings an admin saved from the dashboard's Integrations page: keys and models of the outside services. A saved value **wins over the same key in the configuration**; a row is deleted when the admin goes back to the configuration.
+
+| Column | Notes |
+| --- | --- |
+| `key` | Primary key: the configuration key, such as `Gemini:Model` or `Stripe:SecretKey` |
+| `value` | A secret is **encrypted** (AES-256-GCM: the base64 of nonce, tag and ciphertext, bound to its key) under `Integrations:MasterKey`, which is not in the database; anything else is stored as it is. At most 1,000 characters |
+| `is_secret` | Whether `value` is encrypted |
+| `updated_at` | |
+
+### `admin_audit_log`
+
+What admins did: who, what and to what, **never the values**. Today it records changes to integrations (`action` is `integration.changed`, `target` the key, `detail` `set` or `reset`); admin actions still to come will use it too. `actor_id` is **not** a foreign key, so the history outlives the account.
+
+| Column | Notes |
+| --- | --- |
+| `id`, `actor_id` | |
+| `action`, `target`, `detail` | Up to 60, 200 and 200 characters |
+| `occurred_at` | Indexed with `action` |
+
 ## Relationships and deletion
 
 ```text
@@ -203,6 +224,7 @@ notebooks.user_id  ·····  users.id                 (no foreign key)
 | `AddSubscriptions` | `subscriptions` |
 | `AddUsageEvents` | `usage_events` |
 | `AddVisitorAnalytics` | `visitor_sessions`, `page_views` |
+| `AddServiceSettings` | `service_settings`, `admin_audit_log` |
 
 Apply and create migrations as described in [setup.md](setup.md#4-create-the-database-tables). Rules:
 

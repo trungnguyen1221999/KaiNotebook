@@ -1,0 +1,111 @@
+# Admin dashboard
+
+The admin area (`/admin`) is where the owner watches the business and changes how the app is wired. It is **for admins only**, it shows **counts and account details but never anyone's notebooks**, and everything it shows comes from the backend (`/api/admin/*`).
+
+- [Who can use it](#who-can-use-it)
+- [The pages](#the-pages)
+- [Date range, comparison and refreshing](#date-range-comparison-and-refreshing)
+- [Visitor analytics](#visitor-analytics)
+- [Integrations: keys and models](#integrations-keys-and-models)
+- [Where the numbers come from](#where-the-numbers-come-from)
+- [Not built yet](#not-built-yet)
+- [Trying it](#trying-it)
+- [Where the code is](#where-the-code-is)
+
+## Who can use it
+
+- **An admin is a user whose role is `Admin` in the database.** The role is given when a Google user signs in with an email listed in `Admin:Emails` (`appsettings.json`), and taken away at the next sign-in if the email is no longer listed. A guest is never an admin. Admins also get Pro for free.
+- **The check reads the database on every request**, not the role inside the sign-in token (which can be up to 7 days old), so a demoted admin loses access at once. A non-admin gets `403` from the API and is sent to `/dashboard` by the page. Without a token the API answers `401`.
+- The pages call the backend with the signed-in user's token; the frontend decides nothing about who may look. See [security.md](security.md#authorization).
+
+## The pages
+
+| Page | Shows | API |
+| --- | --- | --- |
+| **Overview** `/admin` | For a date range: sign-ups, notebooks created, AI uses, task runs, scheduled runs and failed runs, each against another period, and a per-day chart. "Right now": users (Google, guests, admins), notebooks, paying subscribers, monthly revenue and which outside services are set up | `GET /api/admin/overview` |
+| **Live View** `/admin/live` | Visitors right now, visits, page views and sign-ups today; a map of where visitors are; page views per minute for the last 30 minutes; what visitors are doing; a list of places | `GET /api/admin/live` |
+| **Traffic** `/admin/traffic` | For a date range: visits and page views (against another period), pages per visit, sign-up rate, a per-day chart, the sign-up funnel, top pages, referring sites, countries and cities | `GET /api/admin/traffic` |
+| **Revenue** `/admin/revenue` | Price, active, past-due and ending subscriptions, cancellations in the last 30 days, monthly recurring revenue, and the subscriptions | `GET /api/admin/revenue` |
+| **Users** `/admin/users` | Search by email or name, filter by account type, role and plan, sort, page through. A user's page (`/admin/users/[id]`) shows plan, subscription, usage this period and recent runs | `GET /api/admin/users`, `/users/{id}` |
+| **Plans** `/admin/plans` | The plan limits, price and scheduler settings from `appsettings.json`, read-only | `GET /api/admin/settings` |
+| **Integrations** `/admin/integrations` | Every outside service with its keys and models, where each value comes from, and forms to change them | `GET/PUT /api/admin/integrations`, `POST .../{id}/test` |
+
+The full request and answer shapes are in [api-reference.md](api-reference.md#admin).
+
+## Date range, comparison and refreshing
+
+Overview and Traffic share one control, modelled on Shopify's analytics:
+
+- **Range:** presets (Today, Yesterday, Last 7 / 30 / 90 days, Week to date, Month to date, Last month, Year to date), From and To fields, or a two-month calendar. Nothing changes until **Apply**. The default is the last 30 days; at most 366; days are UTC and the future is not allowed (a backwards range is turned round).
+- **Compare to dates:** against the **previous period** (the same number of days right before), the **same period last year**, or nothing. Each number shows its change (up or down, a percentage), and the chart draws the compared period as a dashed line, day by day (the two periods are always as long as each other).
+- **Auto-refresh:** a switch that reloads the numbers every 30 seconds while the tab is visible.
+- The choices live in the address (`?from=&to=&compare=&refresh=1`), so a view can be bookmarked, shared and reloaded.
+
+The Live View refreshes itself every 10 seconds and has no date range, since it is about right now.
+
+## Visitor analytics
+
+Behind the Live View and Traffic pages. Code: `TrackController`, `Application/Visitors`, `VisitorStore`.
+
+- **Counting.** The site's tracker (`VisitTracker`, in the root layout) sends each page view and a heartbeat every 30 seconds while the tab is visible to `POST /api/track`. A **visit** is one anonymous visitor from their first page until 30 minutes without a sign of life; a **page view** is a page opened in it. "Visitors right now" are those seen in the last 5 minutes.
+- **What is left out:** robots and scripts, the admin area, the API, browsers that send *Do Not Track*, and a move between two pages of the site as a referrer.
+- **Anonymous by design.** No cookie. The visitor is a hash of network address and browser with a key that changes daily, so nobody can be followed from one day to the next, and the address is **never stored**. Only the page (without its query string and with ids replaced, `/notebooks/:id`), the referring site and the country and city are kept. Visits are deleted after `Analytics:RetentionDays` (400). See [security.md](security.md#privacy-and-deletion).
+- **Places** come from IPinfo (see [external-services.md](external-services.md#ipinfo-visitor-locations)): one lookup per visit, remembered for a day. Without the token the visits are still counted, just without a place; if the token's quota runs out the free Lite service gives the country only, which the list shows but the map cannot plot.
+- **What the visitors are doing** (last 10 minutes): browsing the site, in a notebook, on the pricing or billing page, and (counted as signed-in users, not visitors) using the AI.
+- **The funnel** is Visits, then the accounts created in the range (admins left out) and how many of them made a notebook, used the AI and subscribed. It follows accounts and not visitors, because visitors cannot be followed across days. The first percentage is therefore sign-ups per visit.
+- **Behind a proxy** set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or every visit comes from the proxy's address ([deployment.md](deployment.md)).
+
+## Integrations: keys and models
+
+The Integrations page changes the **keys and models of the outside services from the admin site**, with **no restart**.
+
+- **A fixed list of services:** Gemini (key, model), Tavily (key), YouTube (key), Fish Audio (key, model), SendGrid (key, sender address and name), Stripe (secret key, price id, webhook secret) and IPinfo (token). The list is `IntegrationCatalog` in the Application layer. Adding a service that is not in it needs code (an adapter), so it is not something this page can do. **Not editable here:** the database connection, `Jwt:Secret`, Google sign-in, the S3 bucket and the master key.
+- **What wins.** A value saved on this page overrides the same setting in the configuration (`appsettings.json`, user secrets, environment variables). Each field says where its value comes from: *Saved here*, *From configuration* or *Not set*. **Use configuration** removes the saved value so the configuration applies again. The defaults that must always exist (`Gemini:BaseUrl`, `Gemini:Model`, `FishAudio:Model`) stay in `appsettings.json`; the page can override them but not remove them.
+- **Secrets are encrypted.** A key or token is encrypted with **AES-256-GCM** before it goes into the database (`service_settings`), under a **master key** that is kept outside the database (`Integrations:MasterKey`, 32 random bytes as base64; user secrets in development, an environment variable in production). Each value is bound to its setting, so a value copied to another setting does not decrypt. A copy of the database alone gives up no key. **If the master key is lost or changed, the saved secrets can't be read** (the configuration value applies instead, and an admin saves the keys again). Without a master key the page still works for models and sender names, and says secrets can't be saved. See [configuration.md](configuration.md#integrations-master-key).
+- **A secret is never sent back whole.** The API and the page show only its last four characters behind dots (`••••m7ms`). To change a key you type a new one; leaving the box empty keeps the old one.
+- **No restart.** The services (AI, search, voice, payments, locations) are singletons that look at the current settings and rebuild themselves when one changes (`ReloadableProxy`); email is made per request. Every instance reads the saved settings again every 30 seconds, so a change made on one reaches the others.
+- **Test connection** sends one small, harmless request to the provider with the saved settings and says whether the key is accepted (for Stripe also test or live mode and whether the price is active). Some providers count it (a YouTube call is one quota unit, a Tavily search one credit). It tests what is **saved**, so save first. No message ever contains a key.
+- **Audit log.** Every change is written to `admin_audit_log`: who, which setting and whether it was set or reset, never the value. The page lists the latest ones.
+- **Checks.** A value is trimmed and refused if it is too long, has spaces or line breaks (a sender name may have spaces), a model with odd characters, a sender that is not an email address, or a Stripe key, price or webhook secret with the wrong start (`sk_`, `price_`, `whsec_`). A request with a bad value changes nothing.
+
+## Where the numbers come from
+
+| Number | From | Note |
+| --- | --- | --- |
+| Sign-ups, notebooks, users, tasks, runs | The tables themselves | Exact |
+| AI uses and task runs per day | `usage_events`, a log written in the same statement that takes a use | Only from when the log began. Limits are enforced from `ai_usage`, never from this log |
+| Visits, page views, places, funnel's first step | `visitor_sessions`, `page_views` | Only from when tracking began |
+| Subscribers | `subscriptions` | The state Stripe last reported |
+| **Monthly revenue** | Paid-up subscriptions times `Plans:PaidPrice` | **An estimate, not money received**: the price is a setting, not what Stripe charged. Nothing about payments received, refunds or failed payments is stored yet (see below) |
+
+## Not built yet
+
+See [roadmap.md](roadmap.md#not-built-yet) for the reasons and order.
+
+- **Real revenue accounting:** a `Money` type, a payment ledger filled from Stripe's `invoice.paid`, `invoice.payment_failed` and `charge.refunded` events, the real price on each subscription, a `RevenueCalculator` domain service and revenue per day.
+- **Actions with an audit log:** grant Pro, change a role, delete an account. Today every page is read-only apart from Integrations.
+- **Notebook templates made by admins** and stored in the backend (basic elements only), replacing the 15 built-in ones.
+
+## Trying it
+
+1. Put your Google email in `Admin:Emails` in `backend/src/KaiNoteBook.Api/appsettings.json` and sign in with it; or set the role in the database.
+2. Open <http://localhost:3000/admin>. A non-admin is sent to `/dashboard`.
+3. For the master key, see [setup.md](setup.md#3-configure-the-backend).
+4. To test payments you need a **non-admin** account (admins already have Pro and are never sent to checkout).
+5. Use a current browser (Chrome, Edge, Firefox or Safari from the last few years): the pages use modern CSS, and an old Edge shows them without styles.
+
+How to check each part by hand is in [testing.md](testing.md#checking-things-by-hand).
+
+## Where the code is
+
+| Part | Where |
+| --- | --- |
+| Admin API | `backend/src/KaiNoteBook.Api/Controllers/AdminController.cs`, `IntegrationsController.cs`, `TrackController.cs`; the admin policy in `Authentication/AdminAuthorization.cs` |
+| Admin queries | `Application/Queries/Admin` (overview, users, revenue, settings, live, traffic, integrations) |
+| Visitor rules and tracking | `Application/Visitors/VisitorRules.cs`, `Application/Commands/Visitors` |
+| Integrations rules | `Application/Integrations/IntegrationCatalog.cs`, `Application/Commands/Integrations` |
+| Reading the data | `Infrastructure/Persistence/AdminReadStore.cs`, `VisitorStore.cs`, `AdminAuditLog.cs` |
+| Keys and live settings | `Infrastructure/Settings` (`ServiceSettings`, `AesGcmSecretProtector`, `ReloadableProxy`, `ExternalServiceFactories`, `ServiceProbe`), wired in `InfrastructureServiceCollectionExtensions.cs` |
+| Places | `Infrastructure/ExternalServices/Geo/IpInfoGeoLocator.cs` |
+| Pages | `frontend/app/(admin)` |
+| Building blocks | `frontend/components/admin`, `frontend/lib/admin` (`service.ts` reads, `actions.ts` changes) |

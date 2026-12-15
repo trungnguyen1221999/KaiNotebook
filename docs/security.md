@@ -81,9 +81,10 @@ Everything that goes to a provider is bounded first, so one request cannot run u
 
 ## Secrets and keys
 
-- Keys: `Jwt:Secret`, `Authentication:Google:ClientSecret`, the database connection string, `Gemini`, `Tavily`, `YouTube`, `FishAudio` and `SendGrid` API keys, the IPinfo token (`Analytics:IpInfoToken`), the S3 secret, and the Stripe secret key and webhook secret (`Stripe:SecretKey`, `Stripe:WebhookSecret`).
+- Keys: `Jwt:Secret`, `Authentication:Google:ClientSecret`, the database connection string, `Gemini`, `Tavily`, `YouTube`, `FishAudio` and `SendGrid` API keys, the IPinfo token (`Analytics:IpInfoToken`), the S3 secret, the Stripe secret key and webhook secret (`Stripe:SecretKey`, `Stripe:WebhookSecret`), and the master key that encrypts keys saved in the admin dashboard (`Integrations:MasterKey`).
 - Development: `dotnet user-secrets`. Production: environment variables. Never in `appsettings.json` or any file in git.
-- **Rotate a key** if it was ever pasted in a chat, an issue, a commit or a screenshot. To rotate: create the new key at the provider, set it in the backend, restart, then delete the old key at the provider. Rotating `Jwt:Secret` signs everyone out.
+- **Keys saved in the admin dashboard** (Integrations) are stored in `service_settings` **encrypted with AES-256-GCM** under `Integrations:MasterKey`, which is kept outside the database, so a copy of the database alone gives up no key. Each value is bound to its setting. The API and the page only ever show a key's last four characters, and the logs, the audit log and every error message leave keys out. Only an admin can read or change them (the `Admin` policy, checked in the database on every call), and every change is written to `admin_audit_log` (who, which setting, set or reset; never the value). Back the master key up and use a different one in each environment.
+- **Rotate a key** if it was ever pasted in a chat, an issue, a commit or a screenshot. To rotate: create the new key at the provider, set it in the backend (or in the admin dashboard, which needs no restart), then delete the old key at the provider. Rotating `Jwt:Secret` signs everyone out.
 - Use a `Jwt:Secret` of at least 32 random characters, different in each environment.
 - Give each provider key the least permission that works (SendGrid: *Mail Send* only; a YouTube key restricted to the YouTube Data API).
 
@@ -102,7 +103,7 @@ These are real risks that are not handled yet:
 - **JWTs cannot be revoked.** A stolen token works until it expires (up to 7 days). A deleted account's token stops working only because the account is gone.
 - **Invite email can be abused** by a signed-in Google user to send up to 20 emails a request, repeatedly, to anyone. Add a daily cap per user.
 - **The guest token is a bearer secret in `localStorage`**, readable by any script on the page, so an XSS bug would expose guests' accounts.
-- **No audit log** of who did what. The admin area is read-only today; add an audit log before it gets actions.
+- **The audit log covers only changes to integrations** (`admin_audit_log`). The rest of the admin area is read-only today; add the audit log to each admin action (grant Pro, change a role, delete an account) when it is built.
 - **The MediatR package reports a missing licence key** in the logs. It is allowed for development; a licensed version is required in production.
 - **Dependencies** are not scanned automatically.
 
