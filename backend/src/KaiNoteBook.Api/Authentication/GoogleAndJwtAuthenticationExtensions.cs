@@ -1,6 +1,7 @@
 using System.Text;
 using KaiNoteBook.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -58,7 +59,9 @@ public static class GoogleAndJwtAuthenticationExtensions
                 };
             });
 
-        services.AddAuthorization();
+        services.AddAuthorization(options =>
+            options.AddPolicy(AuthorizationPolicies.Admin, policy => policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement())));
+        services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
 
         return services;
     }

@@ -78,6 +78,7 @@ public static class RateLimitingExtensions
             AddPolicy(options, RateLimitPolicies.RunTask, limits.RunTask);
             AddPolicy(options, RateLimitPolicies.SignIn, limits.SignIn);
             AddPolicy(options, RateLimitPolicies.Invite, limits.Invite);
+            AddPolicy(options, RateLimitPolicies.Track, limits.Track);
         });
 
         return services;

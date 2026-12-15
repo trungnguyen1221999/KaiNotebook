@@ -12,6 +12,8 @@ export type Me = {
   createdAt: string;
   notifyOnShare: boolean;
   notifyOnTaskRun: boolean;
+  /** Read from the database by the backend, so it is right even when the session token is older than a role change. */
+  isAdmin: boolean;
 };
 
 export async function getMe(): Promise<Me> {

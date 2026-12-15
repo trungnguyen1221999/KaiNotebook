@@ -21,4 +21,20 @@ public interface IAiUsageStore
     Task ReleaseTaskRunAsync(Guid userId, DateTimeOffset periodStart, CancellationToken cancellationToken = default);
 
     Task<int> GetTaskRunsUsedAsync(Guid userId, DateTimeOffset periodStart, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Writes a use to the usage log without counting it, for a plan with no limit (the counted ones are logged as they are reserved).
+    /// The log is only for reporting, such as the admin's charts of AI use by day.
+    /// </summary>
+    Task LogUseAsync(Guid userId, UsageKind kind, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes the newest log entry of that kind for a use that was given back (for a plan with no limit).</summary>
+    Task ForgetUseAsync(Guid userId, UsageKind kind, CancellationToken cancellationToken = default);
+}
+
+/// <summary>What a use in the usage log was.</summary>
+public enum UsageKind
+{
+    AiUse,
+    TaskRun,
 }

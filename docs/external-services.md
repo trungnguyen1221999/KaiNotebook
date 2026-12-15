@@ -14,6 +14,7 @@ All keys live in the **backend** (`backend/src/KaiNoteBook.Api`), never in the f
 - [SendGrid (email)](#sendgrid-email)
 - [S3-compatible storage (files)](#s3-compatible-storage-files)
 - [Stripe (payments)](#stripe-payments)
+- [IPinfo (visitor locations)](#ipinfo-visitor-locations)
 - [Handling secrets](#handling-secrets)
 - [Adding a new service](#adding-a-new-service)
 
@@ -31,6 +32,7 @@ All keys live in the **backend** (`backend/src/KaiNoteBook.Api`), never in the f
 | SendGrid | invite and task emails | `IEmailSender` | No | emails are only written to the log |
 | S3 storage | covers, images, files | `IFileStorage` | No | anything that needs storage fails with a clear error |
 | Stripe | Pro subscriptions | `IPaymentGateway` | No | the upgrade buttons say "coming soon"; Pro can't be bought |
+| IPinfo | the country and city of a visit, for the admin's Live View | `IGeoLocator` | No | visits are counted without a place |
 
 "Not configured" services are replaced by a `NotConfigured...` or `NoOp...` implementation (in `Infrastructure/ExternalServices`), so a developer can run the API with only a database and Google credentials.
 
@@ -196,6 +198,15 @@ Sign in with a Google account that is **not** in `Admin:Emails` (admins already 
 Stripe supports Finland. Activate the account, create the product and price again in live mode, set the `sk_live_` key, the live price id and a live webhook endpoint (`https://<backend-host>/api/billing/webhook`, events `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`), and the same code runs. Check tax settings first.
 
 - **If not configured:** the API still starts; `GET /api/plans` says `paymentsEnabled: false` and the upgrade buttons say "coming soon".
+
+## IPinfo (visitor locations)
+
+- **Used by:** the visitor tracking behind the admin's Live View and traffic reports (see [business-logic.md](business-logic.md#admin-area)). Code: `ExternalServices/Geo/IpInfoGeoLocator.cs`.
+- **Settings:** `Analytics:IpInfoToken` from [ipinfo.io](https://ipinfo.io) (secret). Without it visits are still counted, just without a country or city, and the map stays empty.
+- **How:** when a visit starts, the visitor's network address is sent to `GET https://ipinfo.io/{ip}/json` (the token goes in an `Authorization: Bearer` header, not the address) and the answer's country, city and coordinates are kept. **Only the place is stored, never the address.** One lookup per visit, not per page; answers are remembered in memory for 24 hours (10 minutes when the address is unknown); private and loopback addresses are never sent. Timeout 3 seconds, and a failure is logged without the address and the visit is counted without a place.
+- **Plans:** this endpoint gives city-level data on a token that has it (the free plan's quota is small, around 50,000 requests a month on older tokens). If the quota is used up or the token is refused, the code falls back to the **Lite** service (`https://api.ipinfo.io/lite/{ip}`), which is free and unlimited but knows only the country, so the map then shows country-level data. The newer *Core* endpoint (`api.ipinfo.io/lookup`) is not used. Check IPinfo's pricing page for current plans.
+- **Privacy:** sending an address to IPinfo is a transfer to a third party. Say so in the privacy policy ([roadmap.md](roadmap.md)).
+- **Locally:** a development visit comes from `localhost`, which is private, so no place is found. To try it, run the API with `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` and send `X-Forwarded-For: 1.1.1.1` with your test request.
 
 ## Handling secrets
 

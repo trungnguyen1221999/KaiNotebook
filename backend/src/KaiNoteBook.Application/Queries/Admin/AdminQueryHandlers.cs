@@ -1,0 +1,266 @@
+using KaiNoteBook.Application.Billing;
+using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Application.Scheduling;
+using KaiNoteBook.Domain.Billing;
+using MediatR;
+
+namespace KaiNoteBook.Application.Queries.Admin;
+
+public sealed class GetAdminOverviewQueryHandler : IRequestHandler<GetAdminOverviewQuery, AdminOverviewDto>
+{
+    private readonly IAdminReadStore _store;
+    private readonly PlanCatalog _plans;
+    private readonly SchedulerOptions _scheduler;
+    private readonly IPaymentGateway _payments;
+    private readonly IAiClient _ai;
+    private readonly IWebSearchService _web;
+    private readonly IVideoSearchService _videos;
+    private readonly ISpeechToTextService _speech;
+    private readonly TimeProvider _clock;
+
+    public GetAdminOverviewQueryHandler(
+        IAdminReadStore store,
+        PlanCatalog plans,
+        SchedulerOptions scheduler,
+        IPaymentGateway payments,
+        IAiClient ai,
+        IWebSearchService web,
+        IVideoSearchService videos,
+        ISpeechToTextService speech,
+        TimeProvider clock)
+    {
+        _store = store;
+        _plans = plans;
+        _scheduler = scheduler;
+        _payments = payments;
+        _ai = ai;
+        _web = web;
+        _videos = videos;
+        _speech = speech;
+        _clock = clock;
+    }
+
+    public async Task<AdminOverviewDto> Handle(GetAdminOverviewQuery request, CancellationToken cancellationToken)
+    {
+        var now = _clock.GetUtcNow();
+        var (from, to) = ResolveRange(request.From, request.To, DateOnly.FromDateTime(now.UtcDateTime));
+        var compare = ResolveCompare(request.Compare, from, to);
+
+        var counts = await _store.GetCountsAsync(now - _scheduler.StaleAfter, cancellationToken);
+        var subscriptions = await _store.GetSubscriptionCountsAsync(now, now - _plans.PastDueGrace, cancellationToken);
+        var current = await _store.GetRangeStatsAsync(StartOf(from), StartOf(to.AddDays(1)), cancellationToken);
+        var daily = await _store.GetDailyAsync(StartOf(from), StartOf(to.AddDays(1)), cancellationToken);
+
+        RangeStatsDto? previous = null;
+        IReadOnlyList<DayStatsDto>? previousDays = null;
+        if (compare is var (compareFrom, compareTo))
+        {
+            previous = await _store.GetRangeStatsAsync(StartOf(compareFrom), StartOf(compareTo.AddDays(1)), cancellationToken);
+            previousDays = FillDays(await _store.GetDailyAsync(StartOf(compareFrom), StartOf(compareTo.AddDays(1)), cancellationToken), compareFrom, compareTo);
+        }
+
+        return new AdminOverviewDto(
+            from, to, current, compare?.From, compare?.To, previous, previousDays, FillDays(daily, from, to),
+            counts.Users, counts.GoogleUsers, counts.Guests, counts.Admins,
+            counts.Notebooks, counts.ScheduledTasks, counts.EnabledScheduledTasks, counts.StuckRuns,
+            subscriptions.Active, subscriptions.PastDue, subscriptions.PaidUp * _plans.PaidPrice, _plans.Currency,
+            new SystemStatusDto(_ai.IsConfigured, _web.IsConfigured, _videos.IsConfigured, _speech.IsConfigured, _payments.IsConfigured, _payments.IsTestMode));
+    }
+
+    private static DateTimeOffset StartOf(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+
+    /// <summary>
+    /// The days to look at: what was asked for, or the last <see cref="GetAdminOverviewQuery.DefaultDays"/> days ending today. A range given backwards
+    /// is turned round, one in the future stops today, and one longer than <see cref="GetAdminOverviewQuery.MaxDays"/> keeps its last days.
+    /// </summary>
+    public static (DateOnly From, DateOnly To) ResolveRange(DateOnly? from, DateOnly? to, DateOnly today)
+    {
+        var end = to ?? today;
+        var start = from ?? end.AddDays(-(GetAdminOverviewQuery.DefaultDays - 1));
+        if (start > end) (start, end) = (end, start);
+        // Nothing has happened after today, so a range stops there (a range wholly in the future is just today).
+        if (end > today) end = today;
+        if (start > end) start = end;
+        if (end.DayNumber - start.DayNumber + 1 > GetAdminOverviewQuery.MaxDays) start = end.AddDays(-(GetAdminOverviewQuery.MaxDays - 1));
+        return (start, end);
+    }
+
+    /// <summary>
+    /// The days to compare <paramref name="from"/> to <paramref name="to"/> with, always as many as the range itself so the two line up: the days
+    /// right before it (the default, also for anything unknown), the same dates a year earlier, or none.
+    /// </summary>
+    public static (DateOnly From, DateOnly To)? ResolveCompare(string? compare, DateOnly from, DateOnly to)
+    {
+        var days = to.DayNumber - from.DayNumber + 1;
+        switch (compare?.Trim().ToLowerInvariant())
+        {
+            case GetAdminOverviewQuery.CompareNone:
+                return null;
+            case GetAdminOverviewQuery.CompareYear:
+                var yearFrom = from.AddYears(-1);
+                return (yearFrom, yearFrom.AddDays(days - 1));
+            default:
+                var previousTo = from.AddDays(-1);
+                return (previousTo.AddDays(-(days - 1)), previousTo);
+        }
+    }
+
+    /// <summary>One entry for every day from <paramref name="from"/> to <paramref name="to"/>, with zeros for days nothing happened, so a chart has no gaps.</summary>
+    public static IReadOnlyList<DayStatsDto> FillDays(IReadOnlyList<DayStatsDto> found, DateOnly from, DateOnly to)
+    {
+        var byDay = found.ToDictionary(d => d.Day);
+        return [.. Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(i => from.AddDays(i)).Select(day => byDay.TryGetValue(day, out var d) ? d : new DayStatsDto(day, 0, 0, 0, 0))];
+    }
+}
+
+public sealed class ListAdminUsersQueryHandler : IRequestHandler<ListAdminUsersQuery, PagedDto<AdminUserRowDto>>
+{
+    private readonly IAdminReadStore _store;
+    private readonly PlanCatalog _plans;
+    private readonly TimeProvider _clock;
+
+    public ListAdminUsersQueryHandler(IAdminReadStore store, PlanCatalog plans, TimeProvider clock)
+    {
+        _store = store;
+        _plans = plans;
+        _clock = clock;
+    }
+
+    public Task<PagedDto<AdminUserRowDto>> Handle(ListAdminUsersQuery request, CancellationToken cancellationToken)
+    {
+        var pageSize = request.PageSize <= 0 ? ListAdminUsersQuery.DefaultPageSize : Math.Min(request.PageSize, ListAdminUsersQuery.MaxPageSize);
+        var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        if (search is { Length: > 100 }) search = search[..100];
+
+        var plan = request.Plan?.Trim().ToLowerInvariant() switch
+        {
+            "free" => "Free",
+            "pro" or "paid" => "Pro",
+            _ => null,
+        };
+        var sort = request.Sort?.Trim().ToLowerInvariant() switch
+        {
+            "oldest" => "oldest",
+            "email" => "email",
+            _ => "newest",
+        };
+
+        var filter = new AdminUserFilter(search, request.AccountType, request.Role, plan, sort);
+        return _store.ListUsersAsync(filter, _clock.GetUtcNow() - _plans.PastDueGrace, Math.Max(request.Page, 1), pageSize, cancellationToken);
+    }
+}
+
+public sealed class GetAdminUserQueryHandler : IRequestHandler<GetAdminUserQuery, AdminUserDto?>
+{
+    private const int RecentRuns = 10;
+
+    private readonly IAdminReadStore _store;
+    private readonly IAiUsageStore _usage;
+    private readonly PlanCatalog _plans;
+    private readonly TimeProvider _clock;
+
+    public GetAdminUserQueryHandler(IAdminReadStore store, IAiUsageStore usage, PlanCatalog plans, TimeProvider clock)
+    {
+        _store = store;
+        _usage = usage;
+        _plans = plans;
+        _clock = clock;
+    }
+
+    public async Task<AdminUserDto?> Handle(GetAdminUserQuery request, CancellationToken cancellationToken)
+    {
+        var data = await _store.GetUserAsync(request.UserId, RecentRuns, cancellationToken);
+        if (data is null) return null;
+
+        var user = data.User;
+        var now = _clock.GetUtcNow();
+        var plan = EntitlementService.PlanFor(user, data.Subscription, now, _plans.PastDueGrace);
+        var limits = _plans.For(plan);
+        var (start, end) = EntitlementService.FreePeriod(user.CreatedAt, now);
+        var aiUsed = await _usage.GetUsedAsync(user.Id, start, cancellationToken);
+        var runsUsed = await _usage.GetTaskRunsUsedAsync(user.Id, start, cancellationToken);
+
+        return new AdminUserDto(
+            user.Id,
+            user.Email?.Value,
+            user.Name,
+            user.AvatarUrl,
+            user.AccountType,
+            user.Role,
+            plan == Plan.Paid ? "Pro" : "Free",
+            Complimentary: user.Role == Domain.Users.ValueObjects.Role.Admin,
+            user.CreatedAt,
+            data.Notebooks,
+            data.Tasks,
+            data.EnabledTasks,
+            new AiUsageDto(aiUsed, limits.AiUsesPerMonth, end),
+            new AiUsageDto(runsUsed, limits.TaskRunsPerMonth, end),
+            data.Subscription is null
+                ? null
+                : new AdminSubscriptionDto(user.Id, user.Email?.Value, data.Subscription.Status, data.Subscription.CurrentPeriodEnd, data.Subscription.CancelAtPeriodEnd, data.Subscription.UpdatedAt),
+            data.RecentRuns);
+    }
+}
+
+public sealed class GetAdminRevenueQueryHandler : IRequestHandler<GetAdminRevenueQuery, AdminRevenueDto>
+{
+    private const int ListedSubscriptions = 100;
+
+    private readonly IAdminReadStore _store;
+    private readonly PlanCatalog _plans;
+    private readonly IPaymentGateway _payments;
+    private readonly TimeProvider _clock;
+
+    public GetAdminRevenueQueryHandler(IAdminReadStore store, PlanCatalog plans, IPaymentGateway payments, TimeProvider clock)
+    {
+        _store = store;
+        _plans = plans;
+        _payments = payments;
+        _clock = clock;
+    }
+
+    public async Task<AdminRevenueDto> Handle(GetAdminRevenueQuery request, CancellationToken cancellationToken)
+    {
+        var now = _clock.GetUtcNow();
+        var counts = await _store.GetSubscriptionCountsAsync(now, now - _plans.PastDueGrace, cancellationToken);
+        var subscriptions = await _store.ListSubscriptionsAsync(ListedSubscriptions, cancellationToken);
+
+        return new AdminRevenueDto(
+            _plans.PaidPrice,
+            _plans.Currency,
+            counts.Active,
+            counts.PastDue,
+            counts.PaidUpEnding,
+            counts.CanceledLast30Days,
+            counts.PaidUp * _plans.PaidPrice,
+            (counts.PaidUp - counts.PaidUpEnding) * _plans.PaidPrice,
+            _payments.IsConfigured,
+            _payments.IsTestMode,
+            subscriptions);
+    }
+}
+
+public sealed class GetAdminSettingsQueryHandler : IRequestHandler<GetAdminSettingsQuery, AdminSettingsDto>
+{
+    private readonly PlanCatalog _plans;
+    private readonly SchedulerOptions _scheduler;
+    private readonly IPaymentGateway _payments;
+
+    public GetAdminSettingsQueryHandler(PlanCatalog plans, SchedulerOptions scheduler, IPaymentGateway payments)
+    {
+        _plans = plans;
+        _scheduler = scheduler;
+        _payments = payments;
+    }
+
+    public Task<AdminSettingsDto> Handle(GetAdminSettingsQuery request, CancellationToken cancellationToken) =>
+        Task.FromResult(new AdminSettingsDto(
+            PlansDto.From(_plans, _payments.IsConfigured),
+            (int)_plans.PastDueGrace.TotalDays,
+            _scheduler.MinIntervalMinutes,
+            _scheduler.RunBudgetMinutes,
+            _scheduler.TickSeconds,
+            _scheduler.MaxParallelRuns,
+            _scheduler.MaxTasksPerUser));
+}

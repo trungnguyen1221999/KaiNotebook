@@ -5,7 +5,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | Term | Meaning |
 | --- | --- |
 | **Account type** | `Guest` or `Google`: how a user signed in. Independent of the *role* |
-| **Admin** | A user with the Admin role, given automatically when their Google email is in `Admin:Emails`. Gets the Pro plan for free |
+| **Admin** | A user with the Admin role, given automatically when their Google email is in `Admin:Emails` (and removed when it no longer is). Gets the Pro plan for free and may open the read-only admin area |
 | **Agent** | The AI assistant that works inside a notebook: it answers, writes on pages, draws and searches |
 | **AI cursor** | The tool that lets a user select part of a page and ask the AI about it or Explain it |
 | **AI use** | The unit of the AI allowance: one chat message, one Explain, or one voice-note session. Scheduled tasks use task runs instead |

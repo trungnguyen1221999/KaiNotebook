@@ -1,0 +1,225 @@
+using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Domain.Billing;
+using KaiNoteBook.Domain.Scheduling.ValueObjects;
+using KaiNoteBook.Domain.Users.Entities;
+using KaiNoteBook.Domain.Users.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+
+namespace KaiNoteBook.Infrastructure.Persistence;
+
+/// <summary>
+/// <see cref="IAdminReadStore"/> over the database: aggregate and paged queries for the admin dashboard. Everything is read-only
+/// (<c>AsNoTracking</c>) and returns counts and account facts, never notebook content.
+/// </summary>
+internal sealed class AdminReadStore : IAdminReadStore
+{
+    private readonly ApplicationDbContext _db;
+
+    public AdminReadStore(ApplicationDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<AdminCounts> GetCountsAsync(DateTimeOffset stuckBefore, CancellationToken cancellationToken = default)
+    {
+        var stuck = stuckBefore.ToUniversalTime();
+
+        // One after the other: a DbContext runs one query at a time.
+        var users = _db.Users.AsNoTracking();
+        var total = await users.CountAsync(cancellationToken);
+        var google = await users.CountAsync(u => u.AccountType == AccountType.Google, cancellationToken);
+        var admins = await users.CountAsync(u => u.Role == Role.Admin, cancellationToken);
+
+        var notebooks = await _db.Notebooks.AsNoTracking().CountAsync(cancellationToken);
+        var tasks = await _db.ScheduledTasks.AsNoTracking().CountAsync(cancellationToken);
+        var enabled = await _db.ScheduledTasks.AsNoTracking().CountAsync(t => t.Enabled, cancellationToken);
+        var stuckRuns = await _db.TaskRuns.AsNoTracking()
+            .CountAsync(r => (r.Status == RunStatus.Queued || r.Status == RunStatus.Running) && r.CreatedAt < stuck, cancellationToken);
+
+        return new AdminCounts(total, google, total - google, admins, notebooks, tasks, enabled, stuckRuns);
+    }
+
+    public async Task<RangeStatsDto> GetRangeStatsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default)
+    {
+        var start = from.ToUniversalTime();
+        var end = to.ToUniversalTime();
+
+        var signups = await _db.Users.AsNoTracking().CountAsync(u => u.CreatedAt >= start && u.CreatedAt < end, cancellationToken);
+        var notebooks = await _db.Notebooks.AsNoTracking().CountAsync(n => n.CreatedAt >= start && n.CreatedAt < end, cancellationToken);
+
+        var events = _db.Set<UsageEventRow>().AsNoTracking().Where(e => e.OccurredAt >= start && e.OccurredAt < end);
+        var aiUses = await events.CountAsync(e => e.Kind == UsageEventRow.AiUse, cancellationToken);
+        var taskRuns = await events.CountAsync(e => e.Kind == UsageEventRow.TaskRun, cancellationToken);
+
+        var runs = _db.TaskRuns.AsNoTracking().Where(r => r.CreatedAt >= start && r.CreatedAt < end);
+        var runCount = await runs.CountAsync(cancellationToken);
+        var failed = await runs.CountAsync(r => r.Status == RunStatus.Failed, cancellationToken);
+
+        return new RangeStatsDto(signups, notebooks, aiUses, taskRuns, runCount, failed);
+    }
+
+    public async Task<IReadOnlyList<DayStatsDto>> GetDailyAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default)
+    {
+        var start = from.ToUniversalTime();
+        var end = to.ToUniversalTime();
+
+        var signups = await _db.Users.AsNoTracking()
+            .Where(u => u.CreatedAt >= start && u.CreatedAt < end)
+            .GroupBy(u => new { u.CreatedAt.Year, u.CreatedAt.Month, u.CreatedAt.Day })
+            .Select(g => new { g.Key.Year, g.Key.Month, g.Key.Day, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var events = await _db.Set<UsageEventRow>().AsNoTracking()
+            .Where(e => e.OccurredAt >= start && e.OccurredAt < end)
+            .GroupBy(e => new { e.Kind, e.OccurredAt.Year, e.OccurredAt.Month, e.OccurredAt.Day })
+            .Select(g => new { g.Key.Kind, g.Key.Year, g.Key.Month, g.Key.Day, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var runs = await _db.TaskRuns.AsNoTracking()
+            .Where(r => r.CreatedAt >= start && r.CreatedAt < end)
+            .GroupBy(r => new { r.CreatedAt.Year, r.CreatedAt.Month, r.CreatedAt.Day })
+            .Select(g => new { g.Key.Year, g.Key.Month, g.Key.Day, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var days = new Dictionary<DateOnly, int[]>();
+        void Add(int year, int month, int day, int slot, int count)
+        {
+            var key = new DateOnly(year, month, day);
+            if (!days.TryGetValue(key, out var row)) days[key] = row = new int[4];
+            row[slot] += count;
+        }
+
+        foreach (var s in signups) Add(s.Year, s.Month, s.Day, 0, s.Count);
+        foreach (var e in events) Add(e.Year, e.Month, e.Day, e.Kind == UsageEventRow.TaskRun ? 2 : 1, e.Count);
+        foreach (var r in runs) Add(r.Year, r.Month, r.Day, 3, r.Count);
+
+        return [.. days.OrderBy(d => d.Key).Select(d => new DayStatsDto(d.Key, d.Value[0], d.Value[1], d.Value[2], d.Value[3]))];
+    }
+
+    public async Task<AdminSubscriptionCounts> GetSubscriptionCountsAsync(DateTimeOffset now, DateTimeOffset graceCutoff, CancellationToken cancellationToken = default)
+    {
+        var cutoff = graceCutoff.ToUniversalTime();
+        var recent = now.AddDays(-30).ToUniversalTime();
+        var subs = _db.Subscriptions.AsNoTracking();
+
+        var active = await subs.CountAsync(s => s.Status == SubscriptionStatus.Active, cancellationToken);
+        var pastDue = await subs.CountAsync(s => s.Status == SubscriptionStatus.PastDue, cancellationToken);
+        // The same rule as Subscription.GrantsPro: active, or past due with the period ending no earlier than the grace cutoff.
+        var paidUp = await subs.CountAsync(s => s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.PastDue && s.CurrentPeriodEnd >= cutoff), cancellationToken);
+        var ending = await subs.CountAsync(s => s.CancelAtPeriodEnd && (s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.PastDue && s.CurrentPeriodEnd >= cutoff)), cancellationToken);
+        var canceled = await subs.CountAsync(s => s.Status == SubscriptionStatus.Canceled && s.UpdatedAt >= recent, cancellationToken);
+
+        return new AdminSubscriptionCounts(active, pastDue, paidUp, ending, canceled);
+    }
+
+    public async Task<PagedDto<AdminUserRowDto>> ListUsersAsync(AdminUserFilter filter, DateTimeOffset graceCutoff, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var cutoff = graceCutoff.ToUniversalTime();
+
+        IQueryable<User> users;
+        if (filter.Search is { } search)
+        {
+            // The email is stored through a value converter, so a substring search is written in SQL; % and _ in what was typed are literal.
+            var pattern = "%" + search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            users = _db.Users.FromSqlInterpolated($"SELECT * FROM users WHERE email ILIKE {pattern} ESCAPE '\\' OR name ILIKE {pattern} ESCAPE '\\'").AsNoTracking();
+        }
+        else
+        {
+            users = _db.Users.AsNoTracking();
+        }
+
+        if (filter.AccountType is { } accountType) users = users.Where(u => u.AccountType == accountType);
+        if (filter.Role is { } role) users = users.Where(u => u.Role == role);
+
+        var joined = from u in users
+                     join s in _db.Subscriptions.AsNoTracking() on u.Id equals s.UserId into subs
+                     from s in subs.DefaultIfEmpty()
+                     select new { User = u, Subscription = s };
+
+        if (filter.Plan == "Pro")
+            joined = joined.Where(x => x.User.Role == Role.Admin || (x.Subscription != null && (x.Subscription.Status == SubscriptionStatus.Active || (x.Subscription.Status == SubscriptionStatus.PastDue && x.Subscription.CurrentPeriodEnd >= cutoff))));
+        else if (filter.Plan == "Free")
+            joined = joined.Where(x => x.User.Role != Role.Admin && (x.Subscription == null || !(x.Subscription.Status == SubscriptionStatus.Active || (x.Subscription.Status == SubscriptionStatus.PastDue && x.Subscription.CurrentPeriodEnd >= cutoff))));
+
+        var total = await joined.CountAsync(cancellationToken);
+
+        var ordered = filter.Sort switch
+        {
+            "oldest" => joined.OrderBy(x => x.User.CreatedAt).ThenBy(x => x.User.Id),
+            "email" => joined.OrderBy(x => x.User.Email).ThenBy(x => x.User.Id),
+            _ => joined.OrderByDescending(x => x.User.CreatedAt).ThenBy(x => x.User.Id),
+        };
+
+        var rows = await ordered
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new
+            {
+                x.User,
+                x.Subscription,
+                Notebooks = _db.Notebooks.Count(n => n.OwnerId == x.User.Id),
+                Tasks = _db.ScheduledTasks.Count(t => t.OwnerId == x.User.Id),
+            })
+            .ToListAsync(cancellationToken);
+
+        var items = rows.Select(r => new AdminUserRowDto(
+            r.User.Id,
+            r.User.Email?.Value,
+            r.User.Name,
+            r.User.AccountType,
+            r.User.Role,
+            IsPro(r.User, r.Subscription, cutoff) ? "Pro" : "Free",
+            r.Subscription?.Status.ToString(),
+            r.User.CreatedAt,
+            r.Notebooks,
+            r.Tasks)).ToList();
+
+        return new PagedDto<AdminUserRowDto>(items, page, pageSize, total);
+    }
+
+    private static bool IsPro(User user, Subscription? subscription, DateTimeOffset graceCutoff) =>
+        user.Role == Role.Admin
+        || subscription is { Status: SubscriptionStatus.Active }
+        || subscription is { Status: SubscriptionStatus.PastDue, CurrentPeriodEnd: { } end } && end >= graceCutoff;
+
+    public async Task<AdminUserData?> GetUserAsync(Guid userId, int recentRuns, CancellationToken cancellationToken = default)
+    {
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+        if (user is null) return null;
+
+        var subscription = await _db.Subscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+        var notebooks = await _db.Notebooks.AsNoTracking().CountAsync(n => n.OwnerId == userId, cancellationToken);
+        var tasks = await _db.ScheduledTasks.AsNoTracking().CountAsync(t => t.OwnerId == userId, cancellationToken);
+        var enabled = await _db.ScheduledTasks.AsNoTracking().CountAsync(t => t.OwnerId == userId && t.Enabled, cancellationToken);
+
+        var runs = await (from r in _db.TaskRuns.AsNoTracking()
+                          where r.OwnerId == userId
+                          join t in _db.ScheduledTasks.AsNoTracking() on r.TaskId equals t.Id
+                          orderby r.CreatedAt descending
+                          select new { r.Id, TaskName = t.Name, r.Status, r.Trigger, r.CreatedAt, r.FinishedAt, r.Error })
+            .Take(recentRuns)
+            .ToListAsync(cancellationToken);
+
+        return new AdminUserData(
+            user,
+            subscription,
+            notebooks,
+            tasks,
+            enabled,
+            [.. runs.Select(r => new AdminRunDto(r.Id, r.TaskName, r.Status, r.Trigger, r.CreatedAt, r.FinishedAt, r.Error))]);
+    }
+
+    public async Task<IReadOnlyList<AdminSubscriptionDto>> ListSubscriptionsAsync(int take, CancellationToken cancellationToken = default)
+    {
+        var rows = await (from s in _db.Subscriptions.AsNoTracking()
+                          where s.Status != SubscriptionStatus.None
+                          join u in _db.Users.AsNoTracking() on s.UserId equals u.Id
+                          orderby s.UpdatedAt descending
+                          select new { s.UserId, u.Email, s.Status, s.CurrentPeriodEnd, s.CancelAtPeriodEnd, s.UpdatedAt })
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+        return [.. rows.Select(r => new AdminSubscriptionDto(r.UserId, r.Email?.Value, r.Status, r.CurrentPeriodEnd, r.CancelAtPeriodEnd, r.UpdatedAt))];
+    }
+}

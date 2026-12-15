@@ -9,6 +9,8 @@ public sealed class NotConfiguredPaymentGateway : IPaymentGateway
 
     public bool IsConfigured => false;
 
+    public bool IsTestMode => false;
+
     public Task<string> CreateCustomerAsync(Guid userId, string email, string? name, CancellationToken cancellationToken = default) => throw NotConfigured();
     public Task<string> CreateCheckoutUrlAsync(string customerId, Guid userId, string successUrl, string cancelUrl, CancellationToken cancellationToken = default) => throw NotConfigured();
     public Task<string> CreatePortalUrlAsync(string customerId, string returnUrl, CancellationToken cancellationToken = default) => throw NotConfigured();

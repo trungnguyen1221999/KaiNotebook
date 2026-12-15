@@ -28,7 +28,7 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 - **The session cookie** (`an_session`) is `HttpOnly` (scripts cannot read it), `SameSite=Lax`, and `Secure` in production. The route that sets it only accepts same-origin requests. It decodes the token to read the user id but does **not** verify the signature; the backend does that on every use, so a forged cookie is useless.
 - **Open redirects:** the "return to" path passed through sign-in is checked by `safeRedirect`: it must be a relative path on this site.
 - **Guests:** a guest account is protected only by its guest token (a random 32-character value kept in the browser's `localStorage`). Anyone holding it can reclaim that guest account, so treat it like a password. It is deleted from the account when the guest upgrades to Google.
-- **Admins** are chosen by email (`Admin:Emails`) and only when that address signs in with Google; nothing promotes a guest.
+- **Admins** are chosen by email (`Admin:Emails`) and only when that address signs in with Google; nothing promotes a guest. Sign-in also demotes an admin whose email was removed from the list. The `/api/admin/*` routes use the `Admin` authorization policy, which reads the role from the database on each request, so a stale token cannot keep admin rights.
 
 ## Authorization
 
@@ -81,7 +81,7 @@ Everything that goes to a provider is bounded first, so one request cannot run u
 
 ## Secrets and keys
 
-- Keys: `Jwt:Secret`, `Authentication:Google:ClientSecret`, the database connection string, `Gemini`, `Tavily`, `YouTube`, `FishAudio` and `SendGrid` API keys, the S3 secret, and the Stripe secret key and webhook secret (`Stripe:SecretKey`, `Stripe:WebhookSecret`).
+- Keys: `Jwt:Secret`, `Authentication:Google:ClientSecret`, the database connection string, `Gemini`, `Tavily`, `YouTube`, `FishAudio` and `SendGrid` API keys, the IPinfo token (`Analytics:IpInfoToken`), the S3 secret, and the Stripe secret key and webhook secret (`Stripe:SecretKey`, `Stripe:WebhookSecret`).
 - Development: `dotnet user-secrets`. Production: environment variables. Never in `appsettings.json` or any file in git.
 - **Rotate a key** if it was ever pasted in a chat, an issue, a commit or a screenshot. To rotate: create the new key at the provider, set it in the backend, restart, then delete the old key at the provider. Rotating `Jwt:Secret` signs everyone out.
 - Use a `Jwt:Secret` of at least 32 random characters, different in each environment.
@@ -92,6 +92,7 @@ Everything that goes to a provider is bounded first, so one request cannot run u
 - A user can delete their account (Settings → Profile). It cancels their subscription first, then removes their notebooks, files, tasks, runs, usage counters, subscription record and their place on shared notebooks. If the subscription can't be cancelled the account is kept, so nobody keeps being charged. There is no export. Stripe keeps its own records of past payments, as the law requires.
 - Email addresses are used to sign in, to match invites, and to send the invite and task emails the user has not turned off.
 - Guests store no personal data at all: no name, no email.
+- **Visitor counting is anonymous and uses no cookie.** The site's tracker reports each page and a heartbeat to `POST /api/track`. The backend makes an id from a keyed hash of the network address and browser, with a key that changes every day (so nobody can be followed from one day to the next and the id cannot be turned back into an address), and keeps that id with the page, the referring site and the visitor's country and city. **The address itself is never stored** (it is sent once to IPinfo to find the place, see [external-services.md](external-services.md#ipinfo-visitor-locations)). A page is stored without its query string and without ids (`/notebooks/:id`), and robots, the admin area and browsers that send *Do Not Track* are not counted. Visits are deleted after `Analytics:RetentionDays` (400 days by default).
 
 ## Known gaps
 
@@ -101,7 +102,7 @@ These are real risks that are not handled yet:
 - **JWTs cannot be revoked.** A stolen token works until it expires (up to 7 days). A deleted account's token stops working only because the account is gone.
 - **Invite email can be abused** by a signed-in Google user to send up to 20 emails a request, repeatedly, to anyone. Add a daily cap per user.
 - **The guest token is a bearer secret in `localStorage`**, readable by any script on the page, so an XSS bug would expose guests' accounts.
-- **No audit log** of who did what, and no admin tooling yet.
+- **No audit log** of who did what. The admin area is read-only today; add an audit log before it gets actions.
 - **The MediatR package reports a missing licence key** in the logs. It is allowed for development; a licensed version is required in production.
 - **Dependencies** are not scanned automatically.
 

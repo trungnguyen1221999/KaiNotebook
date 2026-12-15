@@ -33,7 +33,7 @@ Server code runs in Node and calls the backend over HTTPS, which is why local de
 | `/dashboard/pricing` | Plans and the FAQ |
 | `/dashboard/settings/...` | Profile, Appearance, Notifications, Plan and billing |
 | `/notebooks/[id]` | The workspace |
-| `/admin/...` | Admin pages: placeholders for now |
+| `/admin`, `/admin/live`, `/admin/traffic`, `/admin/users`, `/admin/users/[id]`, `/admin/revenue`, `/admin/plans` | Admin area (read-only): overview with a date range and previous-period comparison, the Live View of visitors (map, page views per minute, behaviour), traffic (visits, funnel, top pages, referrers, places), users, revenue, plan settings. The layout calls `requireAdmin()`, which asks the backend whether the user is an admin and redirects everyone else |
 
 **Route handlers** (`app/api`) exist only for what a server component or action cannot do well (streams and binary data):
 

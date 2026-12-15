@@ -49,8 +49,10 @@ public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithG
             _users.Add(user);
         }
 
-        if (user.Role != Role.Admin && _adminEmailPolicy.IsAdminEmail(email))
-            user.PromoteToAdmin();
+        // The Admin:Emails list is the source of truth: an address on it is an admin, one that was taken off it is not.
+        var shouldBeAdmin = _adminEmailPolicy.IsAdminEmail(email);
+        if (shouldBeAdmin && user.Role != Role.Admin) user.PromoteToAdmin();
+        else if (!shouldBeAdmin && user.Role == Role.Admin) user.DemoteToMember();
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

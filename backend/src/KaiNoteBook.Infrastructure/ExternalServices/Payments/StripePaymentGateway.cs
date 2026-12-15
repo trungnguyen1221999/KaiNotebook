@@ -25,6 +25,8 @@ public sealed class StripePaymentGateway : IPaymentGateway
 
     public bool IsConfigured => true;
 
+    public bool IsTestMode => _options.SecretKey.StartsWith("sk_test_", StringComparison.Ordinal) || _options.SecretKey.StartsWith("rk_test_", StringComparison.Ordinal);
+
     public async Task<string> CreateCustomerAsync(Guid userId, string email, string? name, CancellationToken cancellationToken = default)
     {
         var customer = await _client.V1.Customers.CreateAsync(

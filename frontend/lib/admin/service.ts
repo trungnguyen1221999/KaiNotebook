@@ -1,0 +1,75 @@
+import "server-only";
+
+import { redirect } from "next/navigation";
+
+import type { AdminOverview, AdminRevenue, AdminSettings, AdminUser, AdminUserRow, LiveView, Paged, Traffic, UserListQuery } from "@/lib/admin/types";
+import { requireUser } from "@/lib/auth/session";
+import { BackendApiError, backendApi, backendApiOrNull } from "@/lib/notebooks/api";
+import { getMe } from "@/lib/settings/service";
+
+export const USERS_PAGE_SIZE = 25;
+
+/**
+ * Lets only an admin through. The answer comes from the backend (`isAdmin` read from the database), not from the session
+ * token, so someone taken off the admin list is out at once. The backend enforces it again on every `/api/admin` call; this
+ * only decides what the browser is shown.
+ */
+export async function requireAdmin(next = "/admin") {
+  await requireUser(next);
+  let isAdmin = false;
+  try {
+    isAdmin = (await getMe()).isAdmin;
+  } catch (err) {
+    if (err instanceof BackendApiError && (err.status === 401 || err.status === 404)) redirect(`/sign-in?next=${encodeURIComponent(next)}`);
+    throw err;
+  }
+  if (!isAdmin) redirect("/dashboard");
+}
+
+/** The days to look at, as `YYYY-MM-DD` (leave both out for the last 30 days), and what to compare them with. */
+export async function getAdminOverview(range: { from?: string; to?: string; compare?: string } = {}): Promise<AdminOverview> {
+  const params = new URLSearchParams();
+  if (range.from) params.set("from", range.from);
+  if (range.to) params.set("to", range.to);
+  if (range.compare) params.set("compare", range.compare);
+  const query = params.toString();
+  return (await backendApi(`/api/admin/overview${query ? `?${query}` : ""}`)).json();
+}
+
+/** Visits, page views, top pages, referrers and places over a range of days, and the sign-up funnel. */
+export async function getAdminTraffic(range: { from?: string; to?: string; compare?: string } = {}): Promise<Traffic> {
+  const params = new URLSearchParams();
+  if (range.from) params.set("from", range.from);
+  if (range.to) params.set("to", range.to);
+  if (range.compare) params.set("compare", range.compare);
+  const query = params.toString();
+  return (await backendApi(`/api/admin/traffic${query ? `?${query}` : ""}`)).json();
+}
+
+/** Who is on the site right now, for the Live View. */
+export async function getLiveView(): Promise<LiveView> {
+  return (await backendApi("/api/admin/live")).json();
+}
+
+export async function listAdminUsers(query: UserListQuery): Promise<Paged<AdminUserRow>> {
+  const params = new URLSearchParams({ pageSize: String(USERS_PAGE_SIZE), page: String(query.page ?? 1) });
+  for (const key of ["search", "accountType", "role", "plan", "sort"] as const) {
+    const value = query[key];
+    if (value) params.set(key, value);
+  }
+  return (await backendApi(`/api/admin/users?${params}`)).json();
+}
+
+/** One user for support, or null when there is no such user. */
+export async function getAdminUser(id: string): Promise<AdminUser | null> {
+  const res = await backendApiOrNull(`/api/admin/users/${encodeURIComponent(id)}`);
+  return res ? res.json() : null;
+}
+
+export async function getAdminRevenue(): Promise<AdminRevenue> {
+  return (await backendApi("/api/admin/revenue")).json();
+}
+
+export async function getAdminSettings(): Promise<AdminSettings> {
+  return (await backendApi("/api/admin/settings")).json();
+}

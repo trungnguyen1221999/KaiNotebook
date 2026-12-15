@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, LayoutDashboard, Receipt, Users } from "lucide-react";
+import { ChartNoAxesColumn, CreditCard, LayoutDashboard, Radio, Receipt, Users } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
 const SECTIONS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
+  { href: "/admin/live", label: "Live View", icon: Radio },
+  { href: "/admin/traffic", label: "Traffic", icon: ChartNoAxesColumn },
   { href: "/admin/revenue", label: "Revenue", icon: Receipt },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/plans", label: "Plans", icon: CreditCard },
 ] as const;
 
-/** Admin sections nav — scaffold only, not yet gated behind an admin role. */
+/** The admin area's sections. The layout has already checked the user is an admin. */
 export function AdminNav() {
   const pathname = usePathname();
   return (

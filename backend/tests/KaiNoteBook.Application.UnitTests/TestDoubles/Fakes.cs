@@ -165,11 +165,27 @@ internal sealed class FakeAiUsageStore : IAiUsageStore
     public int TotalUsed => _used.Values.Sum();
 
     public int TotalTaskRuns => _runs.Values.Sum();
+
+    /// <summary>What was written to the usage log without being counted (plans with no limit), minus what was forgotten.</summary>
+    public List<UsageKind> Logged { get; } = [];
+
+    public Task LogUseAsync(Guid userId, UsageKind kind, CancellationToken cancellationToken = default)
+    {
+        Logged.Add(kind);
+        return Task.CompletedTask;
+    }
+
+    public Task ForgetUseAsync(Guid userId, UsageKind kind, CancellationToken cancellationToken = default)
+    {
+        Logged.Remove(kind);
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class FakePaymentGateway : IPaymentGateway
 {
     public bool IsConfigured { get; init; } = true;
+    public bool IsTestMode { get; init; } = true;
     public bool Fails { get; init; }
     public List<Guid> CustomersCreatedFor { get; } = [];
     public List<string> CanceledSubscriptions { get; } = [];

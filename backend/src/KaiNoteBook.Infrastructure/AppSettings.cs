@@ -128,6 +128,16 @@ public static class AppSettings
         public const string WebhookSecret = "Stripe:WebhookSecret";
     }
 
+    /// <summary>Keys under the "Analytics" section: counting visitors for the admin's Live View and traffic reports.</summary>
+    public static class Analytics
+    {
+        /// <summary>The section holding <c>RetentionDays</c>.</summary>
+        public const string Section = "Analytics";
+
+        /// <summary>A real secret, never commit a value for this. An IPinfo token (ipinfo.io); it turns a visitor's address into a country and city. Without it, visits are counted without a place.</summary>
+        public const string IpInfoToken = "Analytics:IpInfoToken";
+    }
+
     /// <summary>Keys under the "Scheduler" section: the background service that runs scheduled tasks.</summary>
     public static class Scheduler
     {

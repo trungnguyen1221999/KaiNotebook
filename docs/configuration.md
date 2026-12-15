@@ -69,6 +69,7 @@ Section `RateLimiting`. Code: `Api/RateLimiting/`. Each rule allows `Permits` ca
 | `RunTask` | 10 per 60 s | "Run now" on a task |
 | `SignIn` | 30 per 60 s | Guest and Google sign-in |
 | `Invite` | 10 per 3600 s | Inviting people to a notebook |
+| `Track` | 120 per 60 s | The site's visitor tracker (`POST /api/track`: page views and a heartbeat every 30 s) |
 | `GuestSignupPerClient` | 5 per 3600 s | New guest accounts one address may create |
 | `GuestSignupInTotal` | 1000 per 3600 s | New guest accounts the whole server will create |
 
@@ -89,10 +90,11 @@ Things to know:
 | `Jwt:ExpiryMinutes` | `10080` (7 days) | How long a sign-in lasts |
 | `Admin:Emails` | two addresses | Google accounts that become admins (and get Pro). Replace with your own |
 | `Gemini:Model` | `gemini-3.5-flash-lite` | The AI model |
+| `Analytics:RetentionDays` | `400` | How long visits (`visitor_sessions`, `page_views`) are kept before a daily clean-up deletes them. At least 30 |
 | `FishAudio:Model` | `transcribe-2-pro` | The speech-to-text model |
 | `SendGrid:FromName` | `Kai NoteBook` | The sender name on emails |
 
-The keys and addresses (`ConnectionStrings:DefaultConnection`, `Jwt:Secret`, `Gemini:ApiKey`, `FishAudio:ApiKey`, `SendGrid:ApiKey`, `SendGrid:FromEmail`, `Tavily:ApiKey`, `YouTube:ApiKey`, `Stripe:SecretKey`, `Stripe:PriceId`, `Stripe:WebhookSecret`, Google sign-in and storage settings) are secrets or per-environment values; see [setup.md](setup.md) and [external-services.md](external-services.md).
+The keys and addresses (`ConnectionStrings:DefaultConnection`, `Jwt:Secret`, `Gemini:ApiKey`, `FishAudio:ApiKey`, `SendGrid:ApiKey`, `SendGrid:FromEmail`, `Tavily:ApiKey`, `YouTube:ApiKey`, `Analytics:IpInfoToken`, `Stripe:SecretKey`, `Stripe:PriceId`, `Stripe:WebhookSecret`, Google sign-in and storage settings) are secrets or per-environment values; see [setup.md](setup.md) and [external-services.md](external-services.md).
 
 ---
 

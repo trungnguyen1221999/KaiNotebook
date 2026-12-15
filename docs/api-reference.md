@@ -12,6 +12,8 @@ The backend's HTTP API (`backend/src/KaiNoteBook.Api/Controllers`). In developme
 - [AI](#ai)
 - [Documents](#documents)
 - [Billing](#billing)
+- [Tracking](#tracking)
+- [Admin](#admin)
 - [Scheduled tasks](#scheduled-tasks)
 - [Status codes](#status-codes)
 - [OpenAPI](#openapi)
@@ -43,7 +45,7 @@ The signed-in user's own account. One anonymous route sits next to it: `GET /api
 
 | Method and path | Body | Returns |
 | --- | --- | --- |
-| `GET /api/users/me` | | `{ id, accountType, name, email, avatarUrl, createdAt, notifyOnShare, notifyOnTaskRun }` |
+| `GET /api/users/me` | | `{ id, accountType, name, email, avatarUrl, createdAt, notifyOnShare, notifyOnTaskRun, isAdmin }`. `isAdmin` is read from the database, so it is right even when the sign-in token is older than a role change |
 | `GET /api/users/me/entitlements` | | `{ plan, complimentary, canUseAi, ai: { used, limit, resetsAt }, notebooks: { used, limit }, tasks: { used, limit }, taskRuns: { used, limit, resetsAt }, plans, subscription }`. `plan` is `Free` or `Paid`; a `limit` of `null` is unlimited; `tasks` is how many tasks exist against the most an account may have; `taskRuns` is the scheduled runs used this period; `plans` is the same as `GET /api/plans`; `subscription` is `{ status, currentPeriodEnd, cancelAtPeriodEnd, graceEndsAt }` (`status` is `Active`, `PastDue`, `Canceled` or `None`) or `null` when the user has never subscribed |
 | `PATCH /api/users/me/notifications` | `{ notifyOnShare?, notifyOnTaskRun? }` (a field left out is unchanged) | The updated account |
 | `DELETE /api/users/me` | | `204`. Permanently deletes the account and everything in it. A running subscription is cancelled first; if that fails the answer is `503` and nothing is deleted |
@@ -139,6 +141,30 @@ Paying for the Pro plan through Stripe (see [external-services.md](external-serv
 | `POST /api/billing/webhook` | anonymous, **signed** | Stripe's event, as sent | `200`. Applies `customer.subscription.created`, `.updated` and `.deleted` and ignores other events. `400` without a valid `Stripe-Signature` |
 
 The webhook has no sign-in: it is trusted only if its `Stripe-Signature` header verifies against `Stripe:WebhookSecret`. The same notification arriving twice, or an older one arriving late, changes nothing.
+
+## Tracking
+
+How the site counts visitors (see [security.md](security.md#privacy-and-deletion) for what is and is not kept).
+
+| Method and path | Auth | Body | Returns |
+| --- | --- | --- | --- |
+| `POST /api/track` | anonymous | `{ path, referrer?, heartbeat }` | `204` always, whether or not the visit was counted (a robot, the admin area or an odd path is quietly left out), so nothing can be probed through it. `path` is the page; `referrer` is where the visitor came from (sent with the first page of a visit); `heartbeat: true` only says the visitor is still there and is not a page view. A malformed body is `400`; rate limited (`RateLimiting:Track`) |
+
+A visit is one anonymous visitor from their first page until 30 minutes without a sign of life. The frontend's `VisitTracker` (in the root layout) sends a page view on every route change and a heartbeat every 30 seconds while the tab is visible.
+
+## Admin
+
+Read-only platform numbers for the admin area. Every route needs the **Admin** policy: no token is `401`, a signed-in user who is not an admin is `403`. The policy checks the user's role **in the database**, not the token's role claim, so a demotion takes effect at once. Responses hold counts and account details only, never notebook content.
+
+| Method and path | Returns |
+| --- | --- |
+| `GET /api/admin/overview?from=&to=&compare=` | `from` and `to` are days (`yyyy-MM-dd`, UTC, both included). Left out: the last 30 days. A backwards range is swapped, a future end is clamped to today and a range is at most 366 days; a bad date is `400`. `compare` is `previous` (default: the same number of days right before), `year` (the same dates a year earlier, same length) or `none`. Returns `{ from, to, current, compareFrom, compareTo, previous, previousDays, days, users, googleUsers, guests, admins, notebooks, scheduledTasks, enabledScheduledTasks, stuckRuns, activeSubscribers, pastDueSubscribers, monthlyRecurringRevenue, currency, system }`. `current` and `previous` are `{ signups, notebooksCreated, aiUses, taskRuns, runs, failedRuns }`; `days` and `previousDays` are one `{ day, signups, aiUses, taskRuns, runs }` per day, with empty days filled in, so the n-th day of one lines up with the n-th of the other. With `compare=none`, `compareFrom`, `compareTo`, `previous` and `previousDays` are `null`. The rest is how things stand now. `aiUses` and `taskRuns` come from the `usage_events` log, so they count only from when it began |
+| `GET /api/admin/users?search=&accountType=&role=&plan=&sort=&page=&pageSize=` | `{ items, page, pageSize, total }`. `search` is part of an email or name; `plan` is `free` or `pro`; `sort` is `newest`, `oldest` or `email`; a page is at most 100. Each item has `{ id, email, name, accountType, role, plan, subscriptionStatus, createdAt, notebooks, tasks }` |
+| `GET /api/admin/users/{id}` | One user for support: account, plan, subscription, usage this period and recent runs. `404` if unknown |
+| `GET /api/admin/revenue` | Price, active, past-due and ending subscriptions, cancellations in the last 30 days, monthly recurring revenue (and the amount after pending endings), whether Stripe is in test mode, and the list of subscriptions |
+| `GET /api/admin/settings` | The plan and scheduler settings from `appsettings.json`, read-only |
+| `GET /api/admin/live` | The Live View as of now: `{ at, visitorsNow, sessionsToday, pageViewsToday, signupsToday, pageViewsPerMinute, behavior, locations, geoConfigured }`. `visitorsNow` is distinct visitors seen in the last 5 minutes; `pageViewsPerMinute` has a `{ minute, views }` bar for each of the last 30 minutes (zeros filled in); `behavior` is `{ browsing, inNotebook, onPricing, usingAi }` for the last 10 minutes (the first three are visitors, by the page they are on; `usingAi` is signed-in users who used the AI); `locations` is `{ countryCode, country, city, latitude, longitude, visitors }` per place for the last 10 minutes, for the map. Days are UTC |
+| `GET /api/admin/traffic?from=&to=&compare=` | Same `from`, `to` and `compare` as the overview. Returns `{ from, to, current, compareFrom, compareTo, previous, previousDays, days, topPages, topReferrers, topCountries, topCities, funnel, geoConfigured }`. `current` and `previous` are `{ sessions, pageViews }`; `days` and `previousDays` are `{ day, sessions, pageViews }` per day; the top lists have 10 entries (`{ name, count }` for pages and referring sites, `{ countryCode, country, city, sessions }` for places). `funnel` is `{ visits, signups, createdNotebook, usedAi, subscribed }`: visits in the range, then the accounts created in the range (admins left out) and how many of them made a notebook, used the AI and subscribed |
 
 ## Scheduled tasks
 

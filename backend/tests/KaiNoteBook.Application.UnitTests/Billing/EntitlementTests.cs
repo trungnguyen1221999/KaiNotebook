@@ -3,6 +3,7 @@ using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Commands.Notebooks;
 using KaiNoteBook.Application.Commands.Scheduling;
 using KaiNoteBook.Application.Common;
+using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Scheduling;
 using KaiNoteBook.Application.UnitTests.TestDoubles;
@@ -104,6 +105,26 @@ public class EntitlementTests
         Assert.Equal(250, e.Plans.Paid.TaskRunsPerMonth);
         Assert.Throws<InvalidOperationException>(() => new PlanCatalog(new PlanOptions { Free = new PlanLimits { Notebooks = 0 } }));
         Assert.Throws<InvalidOperationException>(() => new SchedulerOptions { StaleAfterMinutes = 5, RunBudgetMinutes = 5 }.Validate());
+    }
+
+    [Fact]
+    public async Task A_plan_with_no_limit_still_logs_each_use_and_forgets_it_when_it_is_given_back()
+    {
+        var admin = Admin();
+        var usage = new FakeAiUsageStore();
+        var service = TestEntitlements.For(admin, usage: usage, plans: new PlanOptions { Paid = new PlanLimits { TaskRunsPerMonth = null } });
+
+        var ai = await service.ReserveAiUseAsync(admin.Id, CancellationToken.None);
+        var run = await service.ReserveTaskRunAsync(admin.Id, CancellationToken.None);
+
+        Assert.Equal([UsageKind.AiUse, UsageKind.TaskRun], usage.Logged);
+        // Nothing is counted against a plan with no limit.
+        Assert.Equal(0, usage.TotalUsed);
+        Assert.Equal(0, usage.TotalTaskRuns);
+
+        await ai.Value.ReleaseAsync();
+
+        Assert.Equal([UsageKind.TaskRun], usage.Logged);
     }
 
     [Fact]

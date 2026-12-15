@@ -17,9 +17,6 @@ namespace KaiNoteBook.Application.Billing;
 /// <summary>One use taken from a user's allowance (an AI use or a scheduled task run); give it back when it produced nothing.</summary>
 public sealed class AiReservation
 {
-    /// <summary>For plans without a limit, where nothing is counted.</summary>
-    public static readonly AiReservation None = new(null);
-
     private Func<Task>? _release;
 
     internal AiReservation(Func<Task>? release)
@@ -72,11 +69,13 @@ public sealed class EntitlementService
     /// The plan a user is on: the paid plan for admins (free of charge) and for anyone whose subscription is paid up, otherwise
     /// the free plan. A payment that failed keeps the paid plan for a short grace period while it is retried.
     /// </summary>
+    public static Plan PlanFor(User user, Subscription? subscription, DateTimeOffset now, TimeSpan grace) =>
+        user.Role == Role.Admin || subscription?.GrantsPro(now, grace) == true ? Plan.Paid : Plan.Free;
+
     private async Task<(Plan Plan, Subscription? Subscription)> PlanOfAsync(User user, CancellationToken cancellationToken)
     {
         var subscription = await _subscriptions.FirstOrDefaultAsync(new SubscriptionByUserSpecification(user.Id), cancellationToken);
-        var paid = user.Role == Role.Admin || subscription?.GrantsPro(_clock.GetUtcNow(), _plans.PastDueGrace) == true;
-        return (paid ? Plan.Paid : Plan.Free, subscription);
+        return (PlanFor(user, subscription, _clock.GetUtcNow(), _plans.PastDueGrace), subscription);
     }
 
     /// <summary>
@@ -132,7 +131,12 @@ public sealed class EntitlementService
         if (user.AccountType != AccountType.Google) return Result.Failure<AiReservation>(BillingApplicationErrors.GoogleRequired);
 
         var limit = _plans.For((await PlanOfAsync(user, cancellationToken)).Plan).AiUsesPerMonth;
-        if (limit is null) return Result.Success(AiReservation.None);
+        if (limit is null)
+        {
+            // No counter on this plan, but the use is still logged for the admin's reports.
+            await _usage.LogUseAsync(user.Id, UsageKind.AiUse, cancellationToken);
+            return Result.Success(new AiReservation(() => _usage.ForgetUseAsync(user.Id, UsageKind.AiUse, CancellationToken.None)));
+        }
 
         var (start, _) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
         if (!await _usage.TryReserveAsync(user.Id, start, limit.Value, cancellationToken))
@@ -186,7 +190,11 @@ public sealed class EntitlementService
         if (user.AccountType != AccountType.Google) return Result.Failure<AiReservation>(BillingApplicationErrors.GoogleRequired);
 
         var limit = _plans.For((await PlanOfAsync(user, cancellationToken)).Plan).TaskRunsPerMonth;
-        if (limit is null) return Result.Success(AiReservation.None);
+        if (limit is null)
+        {
+            await _usage.LogUseAsync(user.Id, UsageKind.TaskRun, cancellationToken);
+            return Result.Success(new AiReservation(() => _usage.ForgetUseAsync(user.Id, UsageKind.TaskRun, CancellationToken.None)));
+        }
 
         var (start, _) = FreePeriod(user.CreatedAt, _clock.GetUtcNow());
         if (!await _usage.TryReserveTaskRunAsync(user.Id, start, limit.Value, cancellationToken))

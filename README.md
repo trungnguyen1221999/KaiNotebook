@@ -116,7 +116,7 @@ KaiNotebook/
     │   ├── (auth)/                    Sign-in, shared-notebook sign-in
     │   ├── (user)/dashboard/          Notebooks, tasks, history, pricing, settings
     │   ├── (user)/notebooks/[id]/     The notebook workspace
-    │   ├── (admin)/admin/             Admin pages (placeholders)
+    │   ├── (admin)/admin/             Admin area (read-only): overview, users, revenue, plans
     │   ├── auth/callback/             Receives the sign-in token
     │   └── api/                       Thin routes: agent, voice, assets, session
     ├── components/                    ui/, workspace/, scheduler/, billing/, settings/ ...

@@ -53,6 +53,9 @@ public sealed class RateLimitingOptions
     /// <summary>Inviting people by email, which sends email to strangers (each call may invite many people).</summary>
     public RateLimitRule Invite { get; set; } = new(10, 3600);
 
+    /// <summary>The tracker's page views and heartbeats (one about every 30 seconds while a tab is open).</summary>
+    public RateLimitRule Track { get; set; } = new(120, 60);
+
     /// <summary>New guest accounts one network address may create.</summary>
     public RateLimitRule GuestSignupPerClient { get; set; } = new(5, 3600);
 
@@ -79,6 +82,7 @@ public sealed class RateLimitingOptions
         (nameof(RunTask), RunTask),
         (nameof(SignIn), SignIn),
         (nameof(Invite), Invite),
+        (nameof(Track), Track),
         (nameof(GuestSignupPerClient), GuestSignupPerClient),
         (nameof(GuestSignupInTotal), GuestSignupInTotal),
     ];

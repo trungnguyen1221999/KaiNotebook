@@ -34,6 +34,9 @@ public interface IPaymentGateway
     /// <summary>Whether payments are set up (a provider key and the price to charge). Without it the pages say upgrades are coming soon.</summary>
     bool IsConfigured { get; }
 
+    /// <summary>Whether the provider is in its test mode (no real money moves). Shown to admins so a test setup isn't mistaken for the real one.</summary>
+    bool IsTestMode { get; }
+
     /// <summary>Makes the user a customer at the provider and returns its id.</summary>
     Task<string> CreateCustomerAsync(Guid userId, string email, string? name, CancellationToken cancellationToken = default);
 

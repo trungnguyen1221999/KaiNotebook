@@ -26,4 +26,7 @@ public static class RateLimitPolicies
 
     /// <summary>Signing in, which anyone can call without an account.</summary>
     public const string SignIn = "sign-in";
+
+    /// <summary>The site's tracker reporting page views and heartbeats, which anyone can call without an account.</summary>
+    public const string Track = "track";
 }

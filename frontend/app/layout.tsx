@@ -1,4 +1,5 @@
 import "./globals.css";
+import { VisitTracker } from "@/components/analytics/visit-tracker";
 import { ThemeProvider } from "@/components/theme-provider";
 import type { Metadata } from "next";
 import { Caveat, Geist, Geist_Mono, Lora, Patrick_Hand } from "next/font/google";
@@ -27,6 +28,7 @@ export default function RootLayout({
       <body className="antialiased" suppressHydrationWarning>
         <ThemeProvider>
           {children}
+          <VisitTracker />
         </ThemeProvider>
       </body>
     </html>

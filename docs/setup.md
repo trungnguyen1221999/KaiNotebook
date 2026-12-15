@@ -47,6 +47,7 @@ dotnet user-secrets set "Jwt:Audience" "KaiNoteBook.Client" --project backend/sr
 dotnet user-secrets set "Gemini:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api
 dotnet user-secrets set "Tavily:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api
 dotnet user-secrets set "YouTube:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api
+dotnet user-secrets set "Analytics:IpInfoToken" "<token from ipinfo.io>" --project backend/src/KaiNoteBook.Api
 dotnet user-secrets set "FishAudio:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api
 dotnet user-secrets set "SendGrid:ApiKey" "<key>" --project backend/src/KaiNoteBook.Api
 dotnet user-secrets set "SendGrid:FromEmail" "<a sender verified in SendGrid>" --project backend/src/KaiNoteBook.Api

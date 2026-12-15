@@ -36,7 +36,7 @@ They are deployed separately and can be on different hosts. The frontend's Verce
 | `Frontend__Origin` | The frontend's origin, for example `https://app.example.com` (CORS and email links) |
 | `Frontend__CallbackUrl` | `https://app.example.com/auth/callback` |
 | `Admin__Emails__0`, `Admin__Emails__1`... | Admin Google emails (replaces the list in `appsettings.json`) |
-| `Gemini__ApiKey`, `Tavily__ApiKey`, `YouTube__ApiKey`, `FishAudio__ApiKey` | Provider keys (each switches one feature on) |
+| `Gemini__ApiKey`, `Tavily__ApiKey`, `YouTube__ApiKey`, `FishAudio__ApiKey`, `Analytics__IpInfoToken` | Provider keys (each switches one feature on) |
 | `SendGrid__ApiKey`, `SendGrid__FromEmail`, `SendGrid__FromName` | Email |
 | `Stripe__SecretKey`, `Stripe__PriceId`, `Stripe__WebhookSecret` | Payments (live keys in production). The webhook endpoint to register at Stripe is `https://<backend-host>/api/billing/webhook` |
 | `S3__Endpoint`, `S3__Region`, `S3__Bucket`, `S3__AccessKeyId`, `S3__SecretAccessKey` | Storage |
@@ -99,7 +99,7 @@ Set `NEXT_PUBLIC_API_URL` when you build, since it is compiled into the browser 
 
 ## Things that matter behind a proxy
 
-- **TLS termination and client addresses.** The API calls `UseHttpsRedirection`. Behind a proxy that terminates TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the app sees the original scheme and does not redirect forever. The same setting makes the API see the real client address, which the rate limits use for signed-out callers and for new guest accounts; without it everyone shares the proxy's address.
+- **TLS termination and client addresses.** The API calls `UseHttpsRedirection`. Behind a proxy that terminates TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the app sees the original scheme and does not redirect forever. The same setting makes the API see the real client address, which the rate limits use for signed-out callers and for new guest accounts, and which visitor tracking turns into a country and city; without it everyone shares the proxy's address (so every visit would look like it came from the proxy, and the map would show one place).
 - **Rate limit counters** are kept in memory per instance ([configuration.md](configuration.md#rate-limiting)).
 - **Streaming.** The AI chat is a long-lived streamed response. Do not let the proxy buffer it (the response already sends `X-Accel-Buffering: no`) and give it a read timeout above 120 seconds; a model call alone can take that long.
 - **Request size.** The chat accepts up to 16 MB, Explain up to 12 MB and a voice phrase 2 MB. Raise the proxy's body limit to at least 16 MB for the chat route.
