@@ -2,7 +2,7 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 
-import type { AdminOverview, AdminRevenue, AdminSettings, AdminUser, AdminUserRow, LiveView, Paged, Traffic, UserListQuery } from "@/lib/admin/types";
+import type { AdminOverview, AdminRevenue, AdminSettings, AdminUser, AdminUserRow, Integrations, LiveView, Paged, Traffic, UserListQuery } from "@/lib/admin/types";
 import { requireUser } from "@/lib/auth/session";
 import { BackendApiError, backendApi, backendApiOrNull } from "@/lib/notebooks/api";
 import { getMe } from "@/lib/settings/service";
@@ -44,6 +44,11 @@ export async function getAdminTraffic(range: { from?: string; to?: string; compa
   if (range.compare) params.set("compare", range.compare);
   const query = params.toString();
   return (await backendApi(`/api/admin/traffic${query ? `?${query}` : ""}`)).json();
+}
+
+/** Every outside service with its settings (secrets masked) and the latest changes to them. */
+export async function getIntegrations(): Promise<Integrations> {
+  return (await backendApi("/api/admin/integrations")).json();
 }
 
 /** Who is on the site right now, for the Live View. */

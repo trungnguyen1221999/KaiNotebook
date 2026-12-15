@@ -128,6 +128,16 @@ public static class AppSettings
         public const string WebhookSecret = "Stripe:WebhookSecret";
     }
 
+    /// <summary>Keys under the "Integrations" section: the admin site's editor for outside services' keys and models.</summary>
+    public static class Integrations
+    {
+        /// <summary>
+        /// A real secret, never commit a value for this. 32 random bytes written as base64; the key that encrypts the keys an admin saves
+        /// in the database. Without it, only the configuration's keys can be used and secrets can't be saved from the admin site.
+        /// </summary>
+        public const string MasterKey = "Integrations:MasterKey";
+    }
+
     /// <summary>Keys under the "Analytics" section: counting visitors for the admin's Live View and traffic reports.</summary>
     public static class Analytics
     {

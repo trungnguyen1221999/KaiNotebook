@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartNoAxesColumn, CreditCard, LayoutDashboard, Radio, Receipt, Users } from "lucide-react";
+import { ChartNoAxesColumn, CreditCard, KeyRound, LayoutDashboard, Radio, Receipt, Users } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ const SECTIONS = [
   { href: "/admin/revenue", label: "Revenue", icon: Receipt },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/plans", label: "Plans", icon: CreditCard },
+  { href: "/admin/integrations", label: "Integrations", icon: KeyRound },
 ] as const;
 
 /** The admin area's sections. The layout has already checked the user is an admin. */

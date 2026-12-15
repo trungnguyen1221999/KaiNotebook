@@ -187,3 +187,21 @@ export type Traffic = {
   funnel: Funnel;
   geoConfigured: boolean;
 };
+
+export type SettingSource = "Unset" | "Configuration" | "Database";
+
+/**
+ * One setting of an outside service. A secret's `value` is only its last four characters behind dots (never the whole key); a plain
+ * setting's `value` is shown as it is. `source` says where the current value comes from.
+ */
+export type IntegrationField = { key: string; label: string; secret: boolean; required: boolean; source: SettingSource; value: string | null; prefix: string | null };
+
+export type Integration = { id: string; name: string; description: string; configured: boolean; fields: IntegrationField[] };
+
+/** Who changed which setting and when; never the value. */
+export type AuditEntry = { at: string; actor: string | null; action: string; target: string; detail: string | null };
+
+/** `GET /api/admin/integrations`. `canStoreSecrets` is false while the backend has no master key. */
+export type Integrations = { canStoreSecrets: boolean; services: Integration[]; recentChanges: AuditEntry[] };
+
+export type IntegrationTest = { ok: boolean; message: string };

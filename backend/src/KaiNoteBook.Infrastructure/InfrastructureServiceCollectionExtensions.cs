@@ -4,22 +4,20 @@ using KaiNoteBook.Application.Scheduling;
 using KaiNoteBook.Infrastructure.Analytics;
 using KaiNoteBook.Infrastructure.ExternalServices.Ai;
 using KaiNoteBook.Infrastructure.ExternalServices.Documents;
-using KaiNoteBook.Infrastructure.ExternalServices.Emailing;
 using KaiNoteBook.Infrastructure.ExternalServices.Geo;
 using KaiNoteBook.Infrastructure.ExternalServices.Payments;
 using KaiNoteBook.Infrastructure.ExternalServices.Search;
 using KaiNoteBook.Infrastructure.Scheduling;
 using KaiNoteBook.Infrastructure.ExternalServices.Speech;
 using KaiNoteBook.Infrastructure.ExternalServices.Storage;
-using System.Net.Http.Headers;
 using Amazon.S3;
 using KaiNoteBook.Infrastructure.Events;
 using KaiNoteBook.Infrastructure.Identity;
 using KaiNoteBook.Infrastructure.Persistence;
+using KaiNoteBook.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using SendGrid;
 
 namespace KaiNoteBook.Infrastructure;
@@ -34,13 +32,10 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IDomainEventDispatcher, MediatRDomainEventDispatcher>();
-        services.AddEmailSender(configuration);
+        services.AddServiceSettings(configuration);
+        services.AddExternalServices(configuration);
         services.AddFileStorage(configuration);
-        services.AddPayments(configuration);
         services.AddSingleton<IDocumentTextReader, DocumentTextReader>();
-        services.AddSpeechToText(configuration);
-        services.AddAi(configuration);
-        services.AddSearch(configuration);
         services.AddSingleton(Bind<PlanOptions>(configuration, AppSettings.Plans.Section));
         var scheduler = Bind<SchedulerOptions>(configuration, AppSettings.Scheduler.Section);
         scheduler.Validate();
@@ -50,6 +45,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IAiUsageStore, AiUsageStore>();
         services.AddScoped<IAdminReadStore, AdminReadStore>();
+        services.AddScoped<IAdminAuditLog, AdminAuditLog>();
         services.AddVisitorAnalytics(configuration);
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddSingleton<IVoiceSessionTokenService, VoiceSessionTokenService>();
@@ -62,8 +58,80 @@ public static class InfrastructureServiceCollectionExtensions
         configuration.GetSection(section).Get<T>() ?? new T();
 
     /// <summary>
-    /// Visitor counting: the store, the anonymous id (made with the JWT secret, so no new secret is needed), a daily clean-up, and
-    /// IPinfo for places when a token is set (otherwise visits are counted without a place).
+    /// Where the outside services' keys and models come from: what an admin saved in the admin site, over the configuration. Saved
+    /// secrets are encrypted with the master key (<c>Integrations:MasterKey</c>); without one, secrets can't be saved there and the
+    /// keys in the configuration are used as before.
+    /// </summary>
+    private static IServiceCollection AddServiceSettings(this IServiceCollection services, IConfiguration configuration)
+    {
+        var masterKey = configuration[AppSettings.Integrations.MasterKey];
+        ISecretProtector? protector = string.IsNullOrWhiteSpace(masterKey) ? null : AesGcmSecretProtector.FromBase64(masterKey);
+
+        services.AddSingleton(provider => new ServiceSettings(
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            protector,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ServiceSettings>>()));
+        services.AddSingleton<IServiceSettings>(provider => provider.GetRequiredService<ServiceSettings>());
+        services.AddHostedService<ServiceSettingsHost>();
+        services.AddSingleton<IIntegrationProbe, ServiceProbe>();
+        return services;
+    }
+
+    /// <summary>
+    /// The outside services (AI, search, voice, email, payments, locations). Each is built from the current settings and built again
+    /// when an admin changes one, so none needs the API restarted. A service without its key is replaced by a "not configured" one that
+    /// says so, so the API runs with only a database and Google credentials.
+    /// </summary>
+    private static IServiceCollection AddExternalServices(this IServiceCollection services, IConfiguration configuration)
+    {
+        // Defaults an admin may override but not remove, so they must be in appsettings.json.
+        foreach (var key in ExternalServiceFactories.RequiredInConfiguration)
+        {
+            if (string.IsNullOrWhiteSpace(configuration[key])) throw new InvalidOperationException($"Missing configuration: {key}");
+        }
+
+        // Clients are made here for each rebuild; the factory pools the connections behind them.
+        foreach (var name in new[] { GeminiAiClient.HttpClientName, TavilyWebSearchService.HttpClientName, YouTubeVideoSearchService.HttpClientName, FishAudioSpeechToTextService.HttpClientName })
+        {
+            services.AddHttpClient(name);
+        }
+
+        services.AddHttpClient(IpInfoGeoLocator.ClientName, client => client.Timeout = TimeSpan.FromSeconds(3));
+        services.AddHttpClient(ServiceProbe.ClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+
+        services.AddReloadable(ExternalServiceFactories.Ai);
+        services.AddReloadable(ExternalServiceFactories.WebSearch);
+        services.AddReloadable(ExternalServiceFactories.VideoSearch);
+        services.AddReloadable(ExternalServiceFactories.Speech);
+        services.AddReloadable(ExternalServiceFactories.Payments);
+        services.AddReloadable(ExternalServiceFactories.Geo);
+
+        services.AddSingleton(provider =>
+        {
+            var settings = provider.GetRequiredService<IServiceSettings>();
+            return new ReloadableValue<ISendGridClient?>(() => ExternalServiceFactories.SendGridClient(settings), () => settings.Version);
+        });
+        services.AddScoped(provider => ExternalServiceFactories.Email(
+            provider,
+            provider.GetRequiredService<IServiceSettings>(),
+            configuration,
+            provider.GetRequiredService<ReloadableValue<ISendGridClient?>>()));
+        return services;
+    }
+
+    /// <summary>Registers <typeparamref name="T"/> as a singleton that follows the settings (see <see cref="ReloadableProxy{T}"/>).</summary>
+    private static IServiceCollection AddReloadable<T>(this IServiceCollection services, Func<IServiceProvider, IServiceSettings, T> create) where T : class =>
+        services.AddSingleton(provider =>
+        {
+            var settings = provider.GetRequiredService<IServiceSettings>();
+            return ReloadableProxy<T>.Wrap(() => create(provider, settings), () => settings.Version);
+        });
+
+    /// <summary>
+    /// Visitor counting: the store, the anonymous id (made with the JWT secret, so no new secret is needed) and a daily clean-up. The
+    /// places come from IPinfo when its token is set (see <see cref="AddExternalServices"/>).
     /// </summary>
     private static IServiceCollection AddVisitorAnalytics(this IServiceCollection services, IConfiguration configuration)
     {
@@ -75,34 +143,6 @@ public static class InfrastructureServiceCollectionExtensions
         var secret = configuration[AppSettings.Jwt.Secret] ?? throw new InvalidOperationException($"Missing configuration: {AppSettings.Jwt.Secret}");
         services.AddSingleton<IVisitorHasher>(new HmacVisitorHasher(secret));
         services.AddHostedService<VisitorRetentionService>();
-
-        var token = configuration[AppSettings.Analytics.IpInfoToken];
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            services.AddSingleton<IGeoLocator, NotConfiguredGeoLocator>();
-            return services;
-        }
-
-        services.AddHttpClient(IpInfoGeoLocator.ClientName, client => client.Timeout = TimeSpan.FromSeconds(3));
-        services.AddSingleton<IGeoLocator>(provider => new IpInfoGeoLocator(
-            provider.GetRequiredService<IHttpClientFactory>(), token.Trim(), provider.GetRequiredService<ILogger<IpInfoGeoLocator>>()));
-        return services;
-    }
-
-    /// <summary>Stripe when a secret key and a price are configured; otherwise a gateway that reports payments aren't set up, so the API still starts.</summary>
-    private static IServiceCollection AddPayments(this IServiceCollection services, IConfiguration configuration)
-    {
-        var secretKey = configuration[AppSettings.Stripe.SecretKey];
-        var priceId = configuration[AppSettings.Stripe.PriceId];
-        if (string.IsNullOrWhiteSpace(secretKey) || string.IsNullOrWhiteSpace(priceId))
-        {
-            services.AddSingleton<IPaymentGateway, NotConfiguredPaymentGateway>();
-            return services;
-        }
-
-        var webhookSecret = configuration[AppSettings.Stripe.WebhookSecret];
-        services.AddSingleton<IPaymentGateway>(new StripePaymentGateway(
-            new StripeOptions(secretKey.Trim(), priceId.Trim(), string.IsNullOrWhiteSpace(webhookSecret) ? null : webhookSecret.Trim())));
         return services;
     }
 
@@ -126,127 +166,6 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton(options);
         services.AddSingleton(_ => S3FileStorage.CreateClient(options));
         services.AddSingleton<IFileStorage, S3FileStorage>();
-        return services;
-    }
-
-    /// <summary>Gemini when an API key is configured; otherwise a client that reports AI isn't set up, so the API still starts.</summary>
-    private static IServiceCollection AddAi(this IServiceCollection services, IConfiguration configuration)
-    {
-        var apiKey = configuration[AppSettings.Gemini.ApiKey];
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            services.AddSingleton<IAiClient, NotConfiguredAiClient>();
-            return services;
-        }
-
-        string Setting(string key, string fallback) => configuration[key] is { } v && !string.IsNullOrWhiteSpace(v) ? v.Trim() : fallback;
-        var options = new GeminiOptions(
-            apiKey.Trim(),
-            Setting(AppSettings.Gemini.BaseUrl, "https://generativelanguage.googleapis.com/v1beta/openai/").TrimEnd('/') + "/",
-            Setting(AppSettings.Gemini.Model, "gemini-3.5-flash-lite"));
-
-        services.AddSingleton(options);
-        services.AddHttpClient(GeminiAiClient.HttpClientName, client =>
-        {
-            client.BaseAddress = new Uri(options.BaseUrl);
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.ApiKey);
-            client.Timeout = TimeSpan.FromSeconds(120);
-        });
-        services.AddSingleton<IAiClient>(provider => new GeminiAiClient(
-            provider.GetRequiredService<IHttpClientFactory>().CreateClient(GeminiAiClient.HttpClientName),
-            options,
-            provider.GetRequiredService<ILogger<GeminiAiClient>>()));
-        return services;
-    }
-
-    /// <summary>Tavily web search and YouTube video search, each only when its key is configured; without a key the AI just isn't offered that search.</summary>
-    private static IServiceCollection AddSearch(this IServiceCollection services, IConfiguration configuration)
-    {
-        var tavilyKey = configuration[AppSettings.Tavily.ApiKey];
-        if (string.IsNullOrWhiteSpace(tavilyKey))
-        {
-            services.AddSingleton<IWebSearchService, NotConfiguredSearchService>();
-        }
-        else
-        {
-            services.AddHttpClient(TavilyWebSearchService.HttpClientName, client =>
-            {
-                client.BaseAddress = new Uri("https://api.tavily.com/");
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tavilyKey.Trim());
-                client.Timeout = TimeSpan.FromSeconds(30);
-            });
-            services.AddSingleton<IWebSearchService>(provider => new TavilyWebSearchService(
-                provider.GetRequiredService<IHttpClientFactory>().CreateClient(TavilyWebSearchService.HttpClientName),
-                provider.GetRequiredService<ILogger<TavilyWebSearchService>>()));
-        }
-
-        var youTubeKey = configuration[AppSettings.YouTube.ApiKey];
-        if (string.IsNullOrWhiteSpace(youTubeKey))
-        {
-            services.AddSingleton<IVideoSearchService, NotConfiguredSearchService>();
-        }
-        else
-        {
-            services.AddHttpClient(YouTubeVideoSearchService.HttpClientName, client =>
-            {
-                client.BaseAddress = new Uri("https://www.googleapis.com/");
-                client.Timeout = TimeSpan.FromSeconds(30);
-            });
-            services.AddSingleton<IVideoSearchService>(provider => new YouTubeVideoSearchService(
-                provider.GetRequiredService<IHttpClientFactory>().CreateClient(YouTubeVideoSearchService.HttpClientName),
-                new YouTubeOptions(youTubeKey.Trim()),
-                provider.GetRequiredService<ILogger<YouTubeVideoSearchService>>()));
-        }
-
-        return services;
-    }
-
-    /// <summary>Fish Audio when an API key is configured; otherwise a service that reports voice notes aren't set up, so the API still starts.</summary>
-    private static IServiceCollection AddSpeechToText(this IServiceCollection services, IConfiguration configuration)
-    {
-        var apiKey = configuration[AppSettings.FishAudio.ApiKey];
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            services.AddSingleton<ISpeechToTextService, NotConfiguredSpeechToTextService>();
-            return services;
-        }
-
-        var model = configuration[AppSettings.FishAudio.Model];
-        services.AddSingleton(new FishAudioOptions(apiKey.Trim(), string.IsNullOrWhiteSpace(model) ? "transcribe-2-pro" : model.Trim()));
-        services.AddHttpClient(FishAudioSpeechToTextService.HttpClientName, (provider, client) =>
-        {
-            client.BaseAddress = new Uri("https://api.fish.audio/");
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", provider.GetRequiredService<FishAudioOptions>().ApiKey);
-            client.Timeout = TimeSpan.FromSeconds(45);
-        });
-        services.AddSingleton<ISpeechToTextService>(provider => new FishAudioSpeechToTextService(
-            provider.GetRequiredService<IHttpClientFactory>().CreateClient(FishAudioSpeechToTextService.HttpClientName),
-            provider.GetRequiredService<FishAudioOptions>(),
-            provider.GetRequiredService<ILogger<FishAudioSpeechToTextService>>()));
-        return services;
-    }
-
-    /// <summary>SendGrid when an API key is configured; otherwise a sender that only logs, so local development needs no provider.</summary>
-    private static IServiceCollection AddEmailSender(this IServiceCollection services, IConfiguration configuration)
-    {
-        var apiKey = configuration[AppSettings.SendGrid.ApiKey];
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            services.AddScoped<IEmailSender, NoOpEmailSender>();
-            return services;
-        }
-
-        var options = new SendGridOptions(
-            apiKey,
-            configuration[AppSettings.SendGrid.FromEmail]
-                ?? throw new InvalidOperationException($"Missing configuration: {AppSettings.SendGrid.FromEmail}"),
-            configuration[AppSettings.SendGrid.FromName] ?? "Kai NoteBook",
-            (configuration[AppSettings.Frontend.Origin]
-                ?? throw new InvalidOperationException($"Missing configuration: {AppSettings.Frontend.Origin}")).TrimEnd('/'));
-
-        services.AddSingleton(options);
-        services.AddSingleton<ISendGridClient>(_ => new SendGridClient(options.ApiKey));
-        services.AddScoped<IEmailSender, SendGridEmailSender>();
         return services;
     }
 }

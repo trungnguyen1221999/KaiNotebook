@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\KaiNoteBook.Application\KaiNoteBook.Application.csproj" />
+    <!-- Only for the parts of Infrastructure with no database or network in them: encryption, the reloading wrapper and the settings keys. -->
+    <ProjectReference Include="..\..\src\KaiNoteBook.Infrastructure\KaiNoteBook.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
