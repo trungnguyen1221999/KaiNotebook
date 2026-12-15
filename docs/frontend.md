@@ -33,7 +33,7 @@ Server code runs in Node and calls the backend over HTTPS, which is why local de
 | `/dashboard/pricing` | Plans and the FAQ |
 | `/dashboard/settings/...` | Profile, Appearance, Notifications, Plan and billing |
 | `/notebooks/[id]` | The workspace |
-| `/admin`, `/admin/live`, `/admin/traffic`, `/admin/users`, `/admin/users/[id]`, `/admin/revenue`, `/admin/plans`, `/admin/integrations`, `/admin/audit` | The admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range and comparison, the Live View of visitors (map, page views per minute, behaviour), traffic (visits, funnel, top pages, referrers, places), users (with the actions on a user's page), revenue, plan settings, the editor for the outside services' keys and models, and the audit log. The layout calls `requireAdmin()`, which asks the backend whether the user is an admin and redirects everyone else |
+| `/admin`, `/admin/live`, `/admin/traffic`, `/admin/users`, `/admin/users/[id]`, `/admin/revenue`, `/admin/plans`, `/admin/templates`, `/admin/templates/new`, `/admin/templates/[id]`, `/admin/integrations`, `/admin/audit` | The admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range and comparison, the Live View of visitors (map, page views per minute, behaviour), traffic (visits, funnel, top pages, referrers, places), users (with the actions on a user's page), revenue, plan settings, the template editor, the editor for the outside services' keys and models, and the audit log. The layout calls `requireAdmin()`, which asks the backend whether the user is an admin and redirects everyone else |
 
 **Route handlers** (`app/api`) exist only for what a server component or action cannot do well (streams and binary data):
 
@@ -55,7 +55,7 @@ The AI and voice handlers do not count AI uses or check plans; the backend does,
 - **Reads** are server-only functions (`import "server-only"`) in `lib/*/service.ts` and `lib/notebooks/queries.ts`. Pages call them directly.
 - **Changes** are server actions (`"use server"`) in `lib/*/actions.ts`. An action checks the user is signed in, validates input with zod, calls the backend, and revalidates the page. It returns `{ ok: true, … }` or `{ ok: false, error }`, never throws a raw error at the user.
 - **`backendApi(path, init)`** in `lib/notebooks/api.ts` adds the session as a `Bearer` token and throws a `BackendApiError` with the backend's user-safe message (and the status) on a failed response. `backendApiOrNull` turns a 404 or 403 into `null`.
-- **Enums:** the backend sends PascalCase (`"ContentPlan"`, `"Edit"`); the UI uses kebab-case and lowercase (`"content-plan"`, `"edit"`). The converters (`toApiTemplate`, `fromApiTemplate`...) live in `lib/notebooks/api.ts` and are used only at this boundary.
+- **Enums:** the backend sends PascalCase (`"ContentPlan"`, `"Edit"`); the UI uses kebab-case and lowercase (`"content-plan"`, `"edit"`). The converters (`toApiTemplate`, `fromApiTemplate`...) live in `lib/notebooks/api.ts` and are used only at this boundary (an admin-made template is `Blank` plus a `customTemplateId` on the wire and `custom:<id>` in the UI).
 
 Per area:
 
@@ -93,6 +93,7 @@ components/
   realtime/              UserRealtime: toasts (and a refresh on the dashboard) for the user's own notices
   landing/               landing page sections
   notebooks/             create-notebook dialog, template previews, covers
+  templates/             admin-made templates: the SVG renderer, a preview card and the context that tells pickers which are offered
   auth/                  Google button, guest button, sign-in form
 lib/
   notebooks/             backend client, element types, templates catalogue, ink, markdown, link previews
@@ -115,7 +116,7 @@ proxy.ts                 sign-in redirect
 | --- | --- |
 | `use-notebook-doc.ts` | The open notebook's pages and elements in memory, with undo and redo. Every change goes through `update`; continuous gestures (drag, resize, typing) take one checkpoint and then update without recording each frame |
 | `use-autosave.ts` | Saves a moment after edits stop, or every few seconds during a long edit, sending only what changed since the last successful save (`POST /api/notebooks/{id}/content`) |
-| `page-surface.tsx`, `template-zones.ts` | Draws each template's paper (816 × 1056 px, US Letter at 96 dpi) and defines its writing zones. **The look of a template is frontend code on purpose.** Edits to a template's slots are saved through the backend |
+| `page-surface.tsx`, `template-zones.ts` | Draws each template's paper (816 × 1056 px, US Letter at 96 dpi) and defines the built-in templates' writing zones. **The look of the 15 built-in templates is frontend code on purpose**; a page with an admin-made template is drawn by `components/templates/custom-paper.tsx` from the data the backend sends (a template key is then `custom:<id>`, see `lib/notebooks/templates.ts`; code that only knows built-ins, like the AI's zones, uses `baseTemplate()` and sees it as blank). Edits to a template's slots are saved through the backend |
 | `page-canvas.tsx`, `elements/` | Positions and renders elements (text, list, table, code, equation, ink, link, image, file, shape, sticky) |
 | `agent/` | The chat panel (`agent-panel.tsx`), the stream reader (`use-agent-chat.ts`), and `apply-ops.ts`, which applies the backend's ops as a preview waiting for Keep or Discard |
 | `ai-cursor/` | Select something on the page and ask the AI about it, or Explain it as a note |

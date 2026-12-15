@@ -42,7 +42,8 @@ PostgreSQL, accessed only by the backend through Entity Framework Core (Npgsql).
 | `user_id` | The owner. **Not a foreign key** to `users` (see below) |
 | `title` | At most 80 characters |
 | `emoji` | At most 32 characters |
-| `template` | The notebook's default template |
+| `template` | The notebook's default template (`Blank` when `custom_template_id` is set) |
+| `custom_template_id` | The admin-made template new pages start with, or null. Foreign key to `custom_templates`, **set null** on delete |
 | `link_access` | `Restricted`, `View` or `Edit` |
 | `cover`, `cover_image_key` | The cover preset, and the storage key of a custom cover image (at most 200 characters) |
 | `created_at`, `updated_at` | Index on (`user_id`, `updated_at`) for the notebook list |
@@ -53,7 +54,8 @@ PostgreSQL, accessed only by the backend through Entity Framework Core (Npgsql).
 | --- | --- |
 | `id`, `notebook_id` | `notebook_id` is a foreign key, **cascade delete** |
 | `position` | Order within the notebook. Index on (`notebook_id`, `position`) |
-| `template` | The page's template |
+| `template` | The page's template (`Blank` when `custom_template_id` is set) |
+| `custom_template_id` | The admin-made template the page uses, or null. Foreign key to `custom_templates`, **set null** on delete (the backend refuses to delete one in use, so this is only a safety net) |
 | `template_slots` | `jsonb`: edits to the template's named slots, `{ key: { label, hidden, offsetX, offsetY } }` |
 | `created_at`, `updated_at` | |
 
@@ -199,9 +201,25 @@ The settings an admin saved from the dashboard's Integrations page: keys and mod
 | `is_secret` | Whether `value` is encrypted |
 | `updated_at` | |
 
+### `custom_templates`
+
+Page templates made by admins. A template is plain data, never markup.
+
+| Column | Notes |
+| --- | --- |
+| `id` | Primary key |
+| `name`, `description` | At most 60 and 120 characters |
+| `category` | `basic`, `planners`, `creators`, `learning` or `developers` |
+| `emoji` | At most 16 characters |
+| `version` | Starts at 1 and goes up when the look changes |
+| `published` | False for a draft or a retired template; only published ones are offered |
+| `spec` | `jsonb`: `{ background, layers: [...] }`, validated by the domain before it is saved (see [admin-dashboard.md](admin-dashboard.md#templates)) |
+| `created_by` | The admin who made it. **Not a foreign key**, so it outlives the account |
+| `created_at`, `updated_at` | Index on `published` |
+
 ### `admin_audit_log`
 
-What admins did: who, what and to what, **never the values**. It records changes to integrations (`action` is `integration.changed`, `target` the key, `detail` `set` or `reset`), payments synced from Stripe (`payments.synced`), and actions on users (`user.pro_granted`, `user.pro_revoked`, `user.role_changed`, `user.deleted`, with the user's **id** as `target`; a deleted account is kept only as its id). `actor_id` is **not** a foreign key, so the history outlives the account.
+What admins did: who, what and to what, **never the values**. It records changes to integrations (`action` is `integration.changed`, `target` the key, `detail` `set` or `reset`), payments synced from Stripe (`payments.synced`), actions on users (`user.pro_granted`, `user.pro_revoked`, `user.role_changed`, `user.deleted`, with the user's **id** as `target`; a deleted account is kept only as its id) and changes to templates (`template.created`, `template.updated`, `template.published`, `template.unpublished`, `template.deleted`, with the template's id as `target` and its name as `detail`). `actor_id` is **not** a foreign key, so the history outlives the account.
 
 | Column | Notes |
 | --- | --- |
@@ -221,6 +239,8 @@ notebooks ──< pages ──< page_elements             (cascade)
 visitor_sessions ──< page_views                   (cascade; neither refers to a user)
 notebooks ──< notebook_shares                     (cascade)
 notebooks ──< scheduled_tasks.notebook_id         (set null)
+custom_templates ──< notebooks.custom_template_id (set null)
+custom_templates ──< pages.custom_template_id     (set null)
 notebooks ──< task_runs.notebook_id               (set null)
 notebooks.user_id  ·····  users.id                 (no foreign key)
 ```
@@ -249,6 +269,7 @@ notebooks.user_id  ·····  users.id                 (no foreign key)
 | `AddServiceSettings` | `service_settings`, `admin_audit_log` |
 | `AddPaymentLedger` | `payments`, and the `price_*` columns on `subscriptions` |
 | `AddAdminActions` | `users.complimentary_pro_until`, `users.admin_granted_by_hand` |
+| `AddCustomTemplates` | `custom_templates`, and `custom_template_id` on `notebooks` and `pages` |
 
 Apply and create migrations as described in [setup.md](setup.md#4-create-the-database-tables). Rules:
 

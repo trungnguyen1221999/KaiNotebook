@@ -6,7 +6,7 @@ The backend's HTTP API (`backend/src/KaiNoteBook.Api/Controllers`). In developme
 - [Auth](#auth)
 - [Users](#users)
 - [Notebooks](#notebooks)
-- [Sharing](#sharing)
+- [Templates](#templates)- [Sharing](#sharing)
 - [Files](#files)
 - [Voice notes](#voice-notes)
 - [AI](#ai)
@@ -14,7 +14,8 @@ The backend's HTTP API (`backend/src/KaiNoteBook.Api/Controllers`). In developme
 - [Billing](#billing)
 - [Tracking](#tracking)
 - [Admin](#admin)
-- [Realtime](#realtime)- [Scheduled tasks](#scheduled-tasks)
+- [Realtime](#realtime)
+- [Scheduled tasks](#scheduled-tasks)
 - [Status codes](#status-codes)
 - [OpenAPI](#openapi)
 
@@ -54,20 +55,28 @@ The signed-in user's own account. One anonymous route sits next to it: `GET /api
 
 | Method and path | Role | Body | Returns |
 | --- | --- | --- | --- |
-| `GET /api/notebooks?search=` | own | | The caller's notebooks, most recently changed first: `[{ id, title, emoji, cover: { preset, customImageKey }, template, linkAccess, updatedAt, coverImageUrl }]` |
+| `GET /api/notebooks?search=` | own | | The caller's notebooks, most recently changed first: `[{ id, title, emoji, cover: { preset, customImageKey }, template, customTemplateId, linkAccess, updatedAt, coverImageUrl }]` |
 | `GET /api/notebooks/shared` | | | Notebooks others invited the caller to: `[{ notebook, role }]`. A guest gets `[]` |
 | `GET /api/notebooks/{id}` | any access | | `{ notebook, role }`, or `404` |
-| `POST /api/notebooks` | | `{ title, template, coverPreset?, coverImageKey? }` | The notebook. `402` at the plan's notebook limit |
+| `POST /api/notebooks` | | `{ title, template, customTemplateId?, coverPreset?, coverImageKey? }` | The notebook. `402` at the plan's notebook limit. `customTemplateId` is an admin-made template (then `template` is `Blank`); `400` if it doesn't exist or isn't offered |
 | `PATCH /api/notebooks/{id}` | owner | `{ title }` | The notebook |
 | `DELETE /api/notebooks/{id}` | owner | | `200`. Deletes pages, elements, shares and files |
 | `GET /api/notebooks/{id}/invite-preview` | **anonymous** | | `{ title, emoji, ownerName }` for the sign-in page of an invite link |
-| `GET /api/notebooks/{id}/content` | any access | | `{ pages: [{ id, position, template, slots }], elements: [{ id, pageId, type, x, y, width, height, zIndex, dataJson }] }` |
+| `GET /api/notebooks/{id}/content` | any access | | `{ pages: [{ id, position, template, customTemplateId, slots }], elements: [...], customTemplates: [...] }`, where `customTemplates` are the admin-made templates the notebook's pages and default use, even retired ones (the offered ones come from `GET /api/templates`) |
 | `POST /api/notebooks/{id}/content` | edit | `{ pages?, deletedPageIds?, upserts?, deletedElementIds? }` | `200`. Applies the batch in one transaction |
 | `PUT /api/notebooks/{id}/pages/{pageId}/slots/{key}` | edit | `{ label?, hidden, offsetX, offsetY }` | The page. With no label, hidden false and zero offsets, the slot goes back to the template's default |
 
-Save request details: `pages` is `[{ id, position, template }]` (pages not yet known are created); `upserts` is `[{ id, pageId, type, x, y, width, height, zIndex, dataJson }]` (new ids are created, existing ones updated); ids that do not belong to the notebook are skipped.
+Save request details: `pages` is `[{ id, position, template, customTemplateId? }]` (pages not yet known are created; a page uses an admin-made template when `customTemplateId` is set, which must be offered or already used by the notebook, else the whole save is refused with `400`); `upserts` is `[{ id, pageId, type, x, y, width, height, zIndex, dataJson }]` (new ids are created, existing ones updated); ids that do not belong to the notebook are skipped.
 
 Limits: a notebook title is 1 to 80 characters; an element's `dataJson` is at most 200,000 characters; a slot label at most 80 characters, an offset within ±2000, at most 64 slots per page.
+
+## Templates
+
+| Method and path | Role | Returns |
+| --- | --- | --- |
+| `GET /api/templates` | signed in | The admin-made page templates on offer (published only), in `[{ id, name, description, category, emoji, version, published, spec }]`. `spec` is `{ background, layers }`; a layer is `{ kind, x, y, width, height, color, fill, spacing, thickness, radius, text, fontSize, bold, align, opacity }` with `kind` `Lines`, `Grid`, `Dots`, `Box` or `Label` and `align` `Left`, `Center` or `Right`. The built-in 15 are not listed: the frontend has them |
+
+The admin side is under [Admin](#admin).
 
 ## Sharing
 
@@ -168,7 +177,13 @@ Platform numbers for the admin area, and the editor for the outside services' ke
 | `DELETE /api/admin/users/{id}/pro` | Takes back a Pro plan an admin gave, at once. `204`, also when none was given (then nothing is logged). A plan the user pays for is not affected. Audit `user.pro_revoked` |
 | `PUT /api/admin/users/{id}/role` | Body `{ role: "Admin" \| "Member" }`. Makes the user an admin by hand, or takes the role away. `204`. `400` with a message for your own role, a role that comes from `Admin:Emails` (taken away only by removing the address there) or making a guest an admin; `404` unknown user. Same role as now is `204` and not logged. Audit `user.role_changed` |
 | `DELETE /api/admin/users/{id}` | Permanently deletes the account and everything it owns, the same use case as the user's own delete (a subscription is ended at Stripe first; if that fails nothing is deleted). `204`. `400` for yourself or an admin (remove the role first); `404` unknown user. Audit `user.deleted`, which keeps only the id |
-| `GET /api/admin/audit?take=` | The latest admin actions, newest first: `[{ at, actor, action, target, detail }]` (`take` default 100, at most 500). `action` is `integration.changed`, `payments.synced`, `user.pro_granted`, `user.pro_revoked`, `user.role_changed` or `user.deleted`; `target` is the setting key, `stripe`, or a user id; `detail` is short and never a value |
+| `GET /api/admin/audit?take=` | The latest admin actions, newest first: `[{ at, actor, action, target, detail }]` (`take` default 100, at most 500). `action` is `integration.changed`, `payments.synced`, `user.pro_granted`, `user.pro_revoked`, `user.role_changed`, `user.deleted`, `template.created`, `template.updated`, `template.published`, `template.unpublished` or `template.deleted`; `target` is the setting key, `stripe`, a user id or a template id; `detail` is short and never a value |
+| `GET /api/admin/templates` | Every template, drafts and retired ones too: `[{ template, usage: { notebooks, pages, inUse }, updatedAt }]`, with `template` as in `GET /api/templates` |
+| `GET /api/admin/templates/{id}` | One template in that shape, or `404` |
+| `POST /api/admin/templates` | Body `{ name, description?, category, emoji, spec }` (`category` is `basic`, `planners`, `creators`, `learning` or `developers`). Makes a **draft**. `400` with a readable message when anything is out of range (a region outside the 816 × 1056 page, a colour that isn't `#rrggbb`, more than 60 parts...). Audit `template.created`. Rate limited like creating things |
+| `PUT /api/admin/templates/{id}` | Same body. Changes the template; every page using it looks different at once. The `version` goes up only when the look changed. `404`/`400` as above. Audit `template.updated` |
+| `POST /api/admin/templates/{id}/publish` | Body `{ published: true \| false }`. Offers it to everyone, or retires it (pages that use it keep drawing it). Returns the template. Audit `template.published` / `template.unpublished` |
+| `DELETE /api/admin/templates/{id}` | `204` for a template nobody uses; `400` with how many notebooks and pages use it otherwise (retire it instead); `404` unknown. Audit `template.deleted` |
 | `GET /api/admin/live` | The Live View as of now: `{ at, visitorsNow, sessionsToday, pageViewsToday, signupsToday, pageViewsPerMinute, behavior, locations, geoConfigured }`. `visitorsNow` is distinct visitors seen in the last 5 minutes; `pageViewsPerMinute` has a `{ minute, views }` bar for each of the last 30 minutes (zeros filled in); `behavior` is `{ browsing, inNotebook, onPricing, usingAi }` for the last 10 minutes (the first three are visitors, by the page they are on; `usingAi` is signed-in users who used the AI); `locations` is `{ countryCode, country, city, latitude, longitude, visitors }` per place for the last 10 minutes, for the map. Days are UTC |
 | `GET /api/admin/traffic?from=&to=&compare=` | Same `from`, `to` and `compare` as the overview. Returns `{ from, to, current, compareFrom, compareTo, previous, previousDays, days, topPages, topReferrers, topCountries, topCities, funnel, geoConfigured }`. `current` and `previous` are `{ sessions, pageViews }`; `days` and `previousDays` are `{ day, sessions, pageViews }` per day; the top lists have 10 entries (`{ name, count }` for pages and referring sites, `{ countryCode, country, city, sessions }` for places). `funnel` is `{ visits, signups, createdNotebook, usedAi, subscribed }`: visits in the range, then the accounts created in the range (admins left out) and how many of them made a notebook, used the AI and subscribed |
 | `GET /api/admin/integrations` | `{ canStoreSecrets, services, recentChanges }`. `canStoreSecrets` is false while the backend has no `Integrations:MasterKey`. Each service is `{ id, name, description, configured, fields }` and each field `{ key, label, secret, required, source, value, prefix }`: `source` is `Unset`, `Configuration` or `Database`; for a secret `value` is **only its last four characters behind dots** (`••••m7ms`), for a plain setting it is the value; `prefix` is what a valid value starts with, if it has to. `recentChanges` is the latest `{ at, actor, action, target, detail }` (`detail` is `set` or `reset`; never the value) |

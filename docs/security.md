@@ -54,6 +54,9 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 | Tasks | A name of 100 characters, instructions of 4,000. Run gap, run time and parallel runs are settings ([configuration.md](configuration.md#scheduler)) |
 | Request rate | Per caller, per kind of call, and guest sign-ups per address: all settings ([configuration.md](configuration.md#rate-limiting)). Over the limit: `429` |
 | Element data | At most 200,000 characters |
+| Admin-made templates | A name of 60 characters, a description of 120, at most 60 parts; every number, colour (`#rrggbb`) and text is range-checked by the domain before it is saved |
+
+A template an admin makes is **data, not markup**: there is no field that takes HTML, SVG, CSS or a script, the page draws it with a fixed renderer that reads only numbers, colours and text (React escapes the text), and only an admin (checked in the database) can make one.
 
 Everything that goes to a provider is bounded first, so one request cannot run up an unbounded bill. A request is validated **before** it takes an AI use.
 
@@ -105,7 +108,7 @@ These are real risks that are not handled yet:
 - **Live updates are per instance.** SignalR has no backplane, so with several API instances a live line reaches only the clients connected to the instance that handled the event. Add a Redis backplane before scaling out.
 - **Invite email can be abused** by a signed-in Google user to send up to 20 emails a request, repeatedly, to anyone. Add a daily cap per user.
 - **The guest token is a bearer secret in `localStorage`**, readable by any script on the page, so an XSS bug would expose guests' accounts.
-- **The audit log is a plain table, not tamper-proof.** It records integration changes, payment syncs and admin actions on users (`admin_audit_log`), but an admin with database access can edit it, and an admin who can give themselves roles can only be traced after the fact. Ship it to an append-only store if that matters.
+- **The audit log is a plain table, not tamper-proof.** It records integration changes, payment syncs, admin actions on users and changes to templates (`admin_audit_log`), but an admin with database access can edit it, and an admin who can give themselves roles can only be traced after the fact. Ship it to an append-only store if that matters.
 - **The MediatR package reports a missing licence key** in the logs. It is allowed for development; a licensed version is required in production.
 - **Dependencies** are not scanned automatically.
 

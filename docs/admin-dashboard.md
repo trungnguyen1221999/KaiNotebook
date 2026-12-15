@@ -10,6 +10,7 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 - [Integrations: keys and models](#integrations-keys-and-models)
 - [Revenue from the payment ledger](#revenue-from-the-payment-ledger)
 - [Actions on users](#actions-on-users)
+- [Templates](#templates)
 - [Where the numbers come from](#where-the-numbers-come-from)
 - [Not built yet](#not-built-yet)
 - [Trying it](#trying-it)
@@ -31,8 +32,9 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 | **Revenue** `/admin/revenue` | For a date range: net revenue, money collected, refunded and failed payments (each against another period), and a per-day chart of the money; and as things stand: monthly recurring revenue (also after cancellations), active, ending, failed and cancelled subscriptions, the latest payments and the subscriptions with their prices. See [Revenue](#revenue-from-the-payment-ledger) | `GET /api/admin/revenue` |
 | **Users** `/admin/users` | Search by email or name, filter by account type, role and plan, sort, page through. A user's page (`/admin/users/[id]`) shows plan, subscription, usage this period and recent runs, and the actions an admin can take ([Actions on users](#actions-on-users)) | `GET /api/admin/users`, `/users/{id}`, and the actions |
 | **Plans** `/admin/plans` | The plan limits, price and scheduler settings from `appsettings.json`, read-only | `GET /api/admin/settings` |
+| **Templates** `/admin/templates` | Page templates admins make: a card for each with its status (draft or offered), category, version and where it is used; an editor with a live preview ([Templates](#templates)) | `GET/POST /api/admin/templates`, `GET/PUT/DELETE .../{id}`, `POST .../{id}/publish` |
 | **Integrations** `/admin/integrations` | Every outside service with its keys and models, where each value comes from, and forms to change them | `GET/PUT /api/admin/integrations`, `POST .../{id}/test` |
-| **Audit log** `/admin/audit` | What admins changed, newest first: integrations, payments synced, Pro given or taken back, roles changed, accounts deleted | `GET /api/admin/audit` |
+| **Audit log** `/admin/audit` | What admins changed, newest first: integrations, payments synced, Pro given or taken back, roles changed, accounts deleted, templates made, changed, offered or deleted | `GET /api/admin/audit` |
 
 The full request and answer shapes are in [api-reference.md](api-reference.md#admin).
 
@@ -107,7 +109,19 @@ On a user's page (`/admin/users/[id]`) an admin can give Pro, change the admin r
 
 ### Audit log
 
-`/admin/audit` lists the latest 200 entries of `admin_audit_log`: when, who, what, on what and a short detail. The actions are `integration.changed`, `payments.synced`, `user.pro_granted` (detail: days and end date), `user.pro_revoked`, `user.role_changed` (detail: *Member → Admin* or *Admin → Member*) and `user.deleted` (detail: *Google account* or *Guest account*). An entry for a user links to their page; it never holds a key, a value or content. An action that is refused, or that changes nothing (taking back a gift that was never given), is not logged.
+`/admin/audit` lists the latest 200 entries of `admin_audit_log`: when, who, what, on what and a short detail. The actions are `integration.changed`, `payments.synced`, `user.pro_granted` (detail: days and end date), `user.pro_revoked`, `user.role_changed` (detail: *Member → Admin* or *Admin → Member*) and `user.deleted` (detail: *Google account* or *Guest account*), and for templates `template.created`, `template.updated`, `template.published`, `template.unpublished` and `template.deleted` (the target is the template's id, the detail its name). An entry for a user links to their page; it never holds a key, a value or content. An action that is refused, or that changes nothing (taking back a gift that was never given), is not logged.
+
+## Templates
+
+An admin can make page templates at `/admin/templates` that people choose **next to the 15 built-in ones**: in the create-notebook dialog, as a notebook's default, and from a page's *Change template* menu. The built-in ones stay frontend code (they carry zones the AI writes into) and are not replaced.
+
+- **A template is data, never markup.** It is a page colour (`#rrggbb`) and up to 60 *parts*, drawn first to last: **ruled lines**, a **grid**, **dots**, a **box** (fill and/or border, rounded corners) and a **label** (a line of text). Each part has a region on the 816 × 1056 page, a colour and an opacity, plus what its kind needs (spacing, line width, dot size, corner radius, text, font size, bold, alignment). There is no HTML, SVG or script to put in, so a template can't run code; the one place it becomes SVG is `CustomPaper` in the frontend, which reads only numbers, colours and text.
+- **The backend checks it** (`Domain/Templates`: `CustomTemplate`, `TemplateSpec`, `TemplateLayer`): every region has to lie on the page, colours must be `#rrggbb`, spacing 6 to 200, opacity 0.05 to 1, a label 1 to 80 characters with a font size from 8 to 72, a name up to 60 characters and a description up to 120. The editor shows the message when something is refused.
+- **Draft, offered, retired.** A new template is a **draft**, seen only by admins. *Offer to everyone* publishes it (`GET /api/templates` lists published ones for every signed-in user); *Stop offering* retires it. **Pages and notebooks that already use a retired template keep drawing it**, and it still appears in the *Change template* menu of the page that has it, but nobody new can choose it.
+- **Editing restyles every page that uses it**, since a page points at the template by id. The version number goes up when the look changes (it is a counter, not a snapshot).
+- **Delete** works only for a template nobody uses (the editor shows how many notebooks and pages do); one in use is refused, so use *Stop offering*.
+- **No zones.** The AI and the voice writer treat a page with a custom template as a blank page: they don't place text into areas of it.
+- Every change is in the [audit log](#audit-log).
 
 ## Where the numbers come from
 
@@ -125,7 +139,7 @@ On a user's page (`/admin/users/[id]`) an admin can give Pro, change the admin r
 See [roadmap.md](roadmap.md#not-built-yet) for the reasons and order.
 
 - **Tax and discounts.** A payment is recorded as charged (tax included, not split out), and monthly revenue is the list price (a coupon is not taken off). Money in a currency other than `Plans:Currency` is left out and reported, not converted.
-- **Notebook templates made by admins** and stored in the backend (basic elements only), replacing the 15 built-in ones.
+- **Built-in templates as data.** The 15 built-in templates are still frontend code with writing zones. Moving them into the same editor needs zones (and a background image part) in the template format.
 - **More admin actions** (for example suspending an account, or resending a receipt) and a filter on the audit log by action.
 
 ## Trying it
@@ -142,7 +156,8 @@ How to check each part by hand is in [testing.md](testing.md#checking-things-by-
 
 | Part | Where |
 | --- | --- |
-| Admin API | `backend/src/KaiNoteBook.Api/Controllers/AdminController.cs`, `IntegrationsController.cs`, `TrackController.cs`; the admin policy in `Authentication/AdminAuthorization.cs` |
+| Admin API | `backend/src/KaiNoteBook.Api/Controllers/AdminController.cs`, `AdminTemplatesController.cs`, `TemplatesController.cs`, `IntegrationsController.cs`, `TrackController.cs`; the admin policy in `Authentication/AdminAuthorization.cs` |
+| Templates | `Domain/Templates`, `Domain/Notebooks/ValueObjects/TemplateChoice.cs`; `Application/Commands/Templates`, `Queries/Templates`, `Templates/TemplateChoices.cs`; the editor in `frontend/components/admin/template-editor.tsx`, the drawing in `components/templates/custom-paper.tsx` |
 | Admin queries | `Application/Queries/Admin` (overview, users, revenue, settings, live, traffic, integrations) |
 | Visitor rules and tracking | `Application/Visitors/VisitorRules.cs`, `Application/Commands/Visitors` |
 | Integrations rules | `Application/Integrations/IntegrationCatalog.cs`, `Application/Commands/Integrations` |

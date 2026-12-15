@@ -67,6 +67,14 @@ export default async function AdminAuditPage() {
                     </Link>
                   ) : e.action === "user.deleted" ? (
                     <span className="font-mono text-xs">{e.target.slice(0, 8)}…</span>
+                  ) : e.action.startsWith("template.") ? (
+                    e.action === "template.deleted" ? (
+                      <span className="font-mono text-xs">{e.target.slice(0, 8)}…</span>
+                    ) : (
+                      <Link href={`/admin/templates/${e.target}`} className="font-mono text-xs hover:underline">
+                        {e.target.slice(0, 8)}…
+                      </Link>
+                    )
                   ) : (
                     <span className="text-muted-foreground">{e.target}</span>
                   )}

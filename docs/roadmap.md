@@ -20,17 +20,18 @@ The app was first a Next.js app with its own database code; the logic has since 
 - Settings: profile, notification switches, appearance, plan and usage.
 - Two plans with limits enforced in the backend; guests need Google to use AI.
 - Paying for Pro through Stripe (test mode): checkout, customer portal, webhooks, grace period after a failed payment, and the subscription cancelled when an account is deleted.
-- Docs, and about 281 unit tests of the backend.
+- Docs, and about 302 unit tests of the backend.
 - Realtime with SignalR: the admin's Live View and activity feed, and toasts for users when a task finishes, a notebook is shared with them or their plan changes.
 - An admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range, comparison to the previous period or the same period last year, and auto-refresh; Live View and traffic of visitors; users and plan settings; real revenue from a payment ledger (collected, refunded, net per day, monthly recurring revenue); and an Integrations page to change the services' keys and models without a restart.
 - Anonymous visitor tracking (no cookie) with places from IPinfo.
+- Admin actions with an audit log (give Pro, make or unmake an admin, delete an account), and **templates made by admins** (a page colour and basic parts, checked by the backend, offered next to the 15 built-in ones).
 
 ## Not built yet
 
 | Item | What is missing | Notes |
 | --- | --- | --- |
 | **Payments in production** | Paying works in Stripe's **test mode** (sandbox) only | Activate a Stripe account, switch to live keys and a live price and webhook ([external-services.md](external-services.md#going-live-later)). Not built: a yearly plan, an in-app refund flow (refund in Stripe's dashboard), invoices inside the app (they are in Stripe's customer portal) |
-| **Admin actions** | Notebook templates made by admins; more user actions | Next: notebook templates made by an admin and stored in the backend (only basic elements: lines, grid, dots, colour, background image), replacing the 15 built-in ones in the frontend. Later: suspending an account, an audit-log filter |
+| **Admin templates, next step** | The 15 built-in templates are still frontend code; admin-made ones have no zones and no background image | Describe the built-ins in the same format (which needs writing zones and a background image part) so they can be edited and retired too; let the AI place text into an admin template's areas. Also later: suspending an account, an audit-log filter |
 | **Voice end-to-end test** | Needs Fish Audio API credit | |
 | **Revenue: tax split and discounts** | A ledger amount includes tax, and monthly revenue is the list price | Record the tax of each invoice separately (and report revenue before tax), take coupons off the monthly figure, and convert between currencies |
 | **Rate limiting** (per caller, per kind of call, and guest sign-ups per address; all in `appsettings.json`) | Counters are in memory per instance | Share them (for example Redis) before running several API instances. See [configuration.md](configuration.md#rate-limiting) |
@@ -55,7 +56,8 @@ The reasons behind how things are. Dates are when the decision was made.
 | Decision | Why |
 | --- | --- |
 | **All business logic and every notebook edit live in the backend; the frontend only displays and calls the API.** | One place enforces every rule (plans, permissions, AI, scheduling, email), so nothing depends on a browser behaving, and a second client could be added later |
-| **Page template visuals stay in the frontend for now; edits to them go through the API** (`PUT .../slots/{key}`). **Planned change (December 2026):** templates will be made by admins and stored in the backend, with the user's web only displaying them. | Today the look is presentation and only what the user changes is data. Moving the definitions to the backend lets an admin add or retire a template without a release; it is limited to basic elements (lines, grid, dots, colour, background image, no custom SVG or HTML) so a template can never run code, and it comes after the admin dashboard |
+| **The 15 built-in templates stay frontend code; admin-made templates are stored in the backend and displayed by the frontend** (December 2026). Edits to a built-in's slots go through the API (`PUT .../slots/{key}`). | The built-ins are hand-drawn with writing zones the AI places text into, so moving them needs zones in the template format first. The templates admins make are plain data (lines, grid, dots, boxes, labels; no custom SVG or HTML), so a template can never run code, and an admin can add or retire one without a release |
+| **A page points at an admin-made template by id, and a retired template keeps working where it is used.** (December 2026) | Editing a template then restyles every page that uses it, with no copies to keep in step. Retiring only stops new choices, so nobody's notebook changes under them; deleting is refused while a template is in use |
 | **The admin area was read-only first, and it trusts the database, not the token, for who is an admin.** (December 2026; actions followed) | Looking was safe to ship before actions existed (and before an audit log). A token can be 7 days old, so a demoted admin must not keep access; sign-in also syncs the role both ways with `Admin:Emails` for the addresses on the list |
 | **An admin made by hand is kept apart from one made by the list (`admin_granted_by_hand`).** (December 2026) | The list used to be the only source, so sign-in demoted anyone not on it, which would undo a role given from the dashboard. Remembering where the role came from lets sign-in keep applying the list to its own addresses and leave the others alone. Nobody can change their own role, so the site can't be left with no admin |
 | **A Pro plan given by an admin is a date on the user, not a fake subscription.** (December 2026) | The plan rule already looks at the user (admin) and the subscription (paying); a third, dated reason fits it and ends by itself, and it can't be confused with real billing or show up in revenue |
