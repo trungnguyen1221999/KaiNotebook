@@ -16,13 +16,15 @@ public sealed class TrackVisitCommandHandler : IRequestHandler<TrackVisitCommand
     private readonly IVisitorStore _store;
     private readonly IVisitorHasher _hasher;
     private readonly IGeoLocator _geo;
+    private readonly ILiveNotifier _live;
     private readonly TimeProvider _clock;
 
-    public TrackVisitCommandHandler(IVisitorStore store, IVisitorHasher hasher, IGeoLocator geo, TimeProvider clock)
+    public TrackVisitCommandHandler(IVisitorStore store, IVisitorHasher hasher, IGeoLocator geo, ILiveNotifier live, TimeProvider clock)
     {
         _store = store;
         _hasher = hasher;
         _geo = geo;
+        _live = live;
         _clock = clock;
     }
 
@@ -41,6 +43,12 @@ public sealed class TrackVisitCommandHandler : IRequestHandler<TrackVisitCommand
             VisitorRules.ReferrerHost(request.Referrer, request.OwnHost),
             request.Heartbeat);
 
-        await _store.RecordAsync(visit, token => _geo.LocateAsync(request.IpAddress, token), cancellationToken);
+        var outcome = await _store.RecordAsync(visit, token => _geo.LocateAsync(request.IpAddress, token), cancellationToken);
+
+        // Whoever is watching the Live View gets it at once: a line in the feed for a new visit, new numbers for any counted page.
+        if (outcome.StartedVisit) _live.Publish(LiveEventKind.Visit, outcome.Geo is { } place ? $"New visitor from {Where(place)}" : "New visitor");
+        else _live.Changed();
     }
+
+    private static string Where(GeoLocation place) => place.City is { Length: > 0 } city ? $"{city}, {place.Country}" : place.Country;
 }

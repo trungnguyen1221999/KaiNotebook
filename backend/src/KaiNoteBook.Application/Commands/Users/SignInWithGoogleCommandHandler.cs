@@ -14,17 +14,20 @@ public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithG
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAdminEmailPolicy _adminEmailPolicy;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
+    private readonly ILiveNotifier _live;
 
     public SignInWithGoogleCommandHandler(
         IRepository<User> users,
         IUnitOfWork unitOfWork,
         IAdminEmailPolicy adminEmailPolicy,
-        IJwtTokenGenerator jwtTokenGenerator)
+        IJwtTokenGenerator jwtTokenGenerator,
+        ILiveNotifier live)
     {
         _users = users;
         _unitOfWork = unitOfWork;
         _adminEmailPolicy = adminEmailPolicy;
         _jwtTokenGenerator = jwtTokenGenerator;
+        _live = live;
     }
 
     public async Task<AuthResult> Handle(SignInWithGoogleCommand request, CancellationToken cancellationToken)
@@ -32,6 +35,7 @@ public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithG
         var email = Email.Create(request.Email);
         var existing = await _users.FirstOrDefaultAsync(new UserByGoogleIdSpecification(request.GoogleId), cancellationToken);
 
+        string? signup = null;
         var user = existing;
         if (user is not null)
         {
@@ -42,11 +46,13 @@ public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithG
         {
             guest.UpgradeToGoogle(request.GoogleId, email, request.Name, request.AvatarUrl);
             user = guest;
+            signup = "A guest signed in with Google";
         }
         else
         {
             user = User.CreateFromGoogle(request.GoogleId, email, request.Name, request.AvatarUrl);
             _users.Add(user);
+            signup = "New sign-up with Google";
         }
 
         // The Admin:Emails list is the source of truth: an address on it is an admin, one that was taken off it is not.
@@ -55,6 +61,7 @@ public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithG
         else if (!shouldBeAdmin && user.Role == Role.Admin) user.DemoteToMember();
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (signup is not null) _live.Publish(LiveEventKind.Signup, signup);
 
         var token = _jwtTokenGenerator.GenerateToken(user);
         return new AuthResult(user.Id, token, GuestToken: null);

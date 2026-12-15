@@ -1,4 +1,7 @@
+using System.Security.Claims;
 using System.Text;
+using KaiNoteBook.Api.Realtime;
+using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -46,6 +49,30 @@ public static class GoogleAndJwtAuthenticationExtensions
             })
             .AddJwtBearer(options =>
             {
+                options.Events = new JwtBearerEvents
+                {
+                    // A realtime connection (SignalR) arrives with a short-lived ticket instead of the login token: in the query string for
+                    // WebSockets, in the Authorization header for the fallbacks. Nothing else accepts a ticket.
+                    OnMessageReceived = context =>
+                    {
+                        if (!context.Request.Path.StartsWithSegments(RealtimePaths.Prefix)) return Task.CompletedTask;
+
+                        var ticket = context.Request.Query["access_token"].FirstOrDefault()
+                            ?? context.Request.Headers.Authorization.FirstOrDefault()?.Replace("Bearer ", "", StringComparison.OrdinalIgnoreCase);
+                        if (string.IsNullOrEmpty(ticket)) return Task.CompletedTask;
+
+                        if (context.HttpContext.RequestServices.GetRequiredService<IRealtimeTicketService>().Validate(ticket) is not { } userId)
+                        {
+                            context.Fail("The realtime ticket is not valid.");
+                            return Task.CompletedTask;
+                        }
+
+                        context.Principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "RealtimeTicket"));
+                        context.Success();
+                        return Task.CompletedTask;
+                    },
+                };
+
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,

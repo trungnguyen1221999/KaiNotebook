@@ -111,13 +111,15 @@ public sealed class ConfirmCheckoutCommandHandler : IRequestHandler<ConfirmCheck
     private readonly IRepository<Subscription> _subscriptions;
     private readonly IPaymentGateway _payments;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ILiveNotifier _live;
     private readonly ILogger<ConfirmCheckoutCommandHandler> _logger;
 
-    public ConfirmCheckoutCommandHandler(IRepository<Subscription> subscriptions, IPaymentGateway payments, IUnitOfWork unitOfWork, ILogger<ConfirmCheckoutCommandHandler> logger)
+    public ConfirmCheckoutCommandHandler(IRepository<Subscription> subscriptions, IPaymentGateway payments, IUnitOfWork unitOfWork, ILiveNotifier live, ILogger<ConfirmCheckoutCommandHandler> logger)
     {
         _subscriptions = subscriptions;
         _payments = payments;
         _unitOfWork = unitOfWork;
+        _live = live;
         _logger = logger;
     }
 
@@ -144,8 +146,22 @@ public sealed class ConfirmCheckoutCommandHandler : IRequestHandler<ConfirmCheck
         if (subscription is null || subscription.CustomerId != outcome.State.CustomerId) return Result.Failure(PaymentErrors.CheckoutNotFound);
 
         var s = outcome.State;
-        if (subscription.Apply(s.SubscriptionId, s.Status, s.CurrentPeriodEnd, s.CancelAtPeriodEnd, s.EventAt)) await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await SubscriptionSync.ApplyAsync(subscription, s, _unitOfWork, _live, cancellationToken);
         return Result.Success();
+    }
+}
+
+/// <summary>Applies what the payment provider says about a subscription, saves it, and tells the Live View when someone has just started paying.</summary>
+internal static class SubscriptionSync
+{
+    public static async Task ApplyAsync(Subscription subscription, PaymentSubscriptionState state, IUnitOfWork unitOfWork, ILiveNotifier live, CancellationToken cancellationToken)
+    {
+        var wasActive = subscription.Status == SubscriptionStatus.Active;
+        if (!subscription.Apply(state.SubscriptionId, state.Status, state.CurrentPeriodEnd, state.CancelAtPeriodEnd, state.EventAt)) return;
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        // Both the return from checkout and Stripe's notification arrive; only the one that changes something announces it.
+        if (!wasActive && subscription.Status == SubscriptionStatus.Active) live.Publish(LiveEventKind.Subscription, "A new Pro subscriber");
     }
 }
 
@@ -154,13 +170,15 @@ public sealed class HandlePaymentWebhookCommandHandler : IRequestHandler<HandleP
     private readonly IRepository<Subscription> _subscriptions;
     private readonly IPaymentGateway _payments;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ILiveNotifier _live;
     private readonly ILogger<HandlePaymentWebhookCommandHandler> _logger;
 
-    public HandlePaymentWebhookCommandHandler(IRepository<Subscription> subscriptions, IPaymentGateway payments, IUnitOfWork unitOfWork, ILogger<HandlePaymentWebhookCommandHandler> logger)
+    public HandlePaymentWebhookCommandHandler(IRepository<Subscription> subscriptions, IPaymentGateway payments, IUnitOfWork unitOfWork, ILiveNotifier live, ILogger<HandlePaymentWebhookCommandHandler> logger)
     {
         _subscriptions = subscriptions;
         _payments = payments;
         _unitOfWork = unitOfWork;
+        _live = live;
         _logger = logger;
     }
 
@@ -188,7 +206,7 @@ public sealed class HandlePaymentWebhookCommandHandler : IRequestHandler<HandleP
             return Result.Success();
         }
 
-        if (subscription.Apply(state.SubscriptionId, state.Status, state.CurrentPeriodEnd, state.CancelAtPeriodEnd, state.EventAt)) await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await SubscriptionSync.ApplyAsync(subscription, state, _unitOfWork, _live, cancellationToken);
         return Result.Success();
     }
 }

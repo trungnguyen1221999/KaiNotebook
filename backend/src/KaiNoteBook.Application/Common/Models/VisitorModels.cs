@@ -8,6 +8,25 @@ public sealed record VisitRecord(string VisitorHash, DateTimeOffset At, string P
 
 public sealed record PerMinuteDto(DateTimeOffset Minute, int Views);
 
+/// <summary>What the Live View's activity feed is about.</summary>
+public enum LiveEventKind
+{
+    /// <summary>A new visit began.</summary>
+    Visit,
+
+    /// <summary>An account was made: a guest, a new Google account, or a guest becoming a Google account.</summary>
+    Signup,
+
+    /// <summary>Someone started paying for Pro.</summary>
+    Subscription,
+}
+
+/// <summary>One line of the Live View's activity feed. The message says what happened and where, never who.</summary>
+public sealed record LiveEventDto(DateTimeOffset At, LiveEventKind Kind, string Message);
+
+/// <summary>What recording a page view did: whether it began a new visit, and the visitor's place if it did.</summary>
+public sealed record VisitOutcome(bool StartedVisit, GeoLocation? Geo);
+
 /// <summary>Visitors seen at one place in the last few minutes, for the map.</summary>
 public sealed record LiveLocationDto(string CountryCode, string Country, string? City, double? Latitude, double? Longitude, int Visitors);
 

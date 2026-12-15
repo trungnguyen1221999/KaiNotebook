@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using KaiNoteBook.Api.Authentication;
 using KaiNoteBook.Api.ErrorHandling;
 using KaiNoteBook.Api.RateLimiting;
+using KaiNoteBook.Api.Realtime;
 using KaiNoteBook.Application;
 using KaiNoteBook.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Formatters;
@@ -29,6 +30,7 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddAppAuthentication(builder.Configuration);
 builder.Services.AddAppRateLimiting(builder.Configuration);
+builder.Services.AddLiveView();
 
 // The frontend (a different origin: different scheme/port) calls this API
 // directly from the browser (e.g. the guest sign-in fetch), so it needs an
@@ -62,5 +64,6 @@ app.UseAppRateLimiting();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<LiveViewHub>(LiveViewHub.Path);
 
 app.Run();

@@ -49,6 +49,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddVisitorAnalytics(configuration);
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddSingleton<IVoiceSessionTokenService, VoiceSessionTokenService>();
+        services.AddSingleton<IRealtimeTicketService, RealtimeTicketService>();
 
         return services;
     }

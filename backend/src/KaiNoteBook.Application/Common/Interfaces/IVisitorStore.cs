@@ -11,9 +11,9 @@ public interface IVisitorStore
     /// <summary>
     /// Adds a page view to the visitor's session, or starts a session when there is none in the last 30 minutes. A heartbeat only keeps
     /// the session alive (so the visitor still counts as being on the site) and is not a page view. <paramref name="locate"/> is called only
-    /// when a new session starts, so a place is looked up once per visit and not on every page.
+    /// when a new session starts, so a place is looked up once per visit and not on every page. Says whether a new visit began.
     /// </summary>
-    Task RecordAsync(VisitRecord visit, Func<CancellationToken, Task<GeoLocation?>> locate, CancellationToken cancellationToken = default);
+    Task<VisitOutcome> RecordAsync(VisitRecord visit, Func<CancellationToken, Task<GeoLocation?>> locate, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes sessions and page views older than <paramref name="cutoff"/>.</summary>
     Task PurgeBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default);

@@ -14,13 +14,15 @@ public sealed class SignInAsGuestCommandHandler : IRequestHandler<SignInAsGuestC
     private readonly IUnitOfWork _unitOfWork;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly IGuestSignupLimiter _limiter;
+    private readonly ILiveNotifier _live;
 
-    public SignInAsGuestCommandHandler(IRepository<User> users, IUnitOfWork unitOfWork, IJwtTokenGenerator jwtTokenGenerator, IGuestSignupLimiter limiter)
+    public SignInAsGuestCommandHandler(IRepository<User> users, IUnitOfWork unitOfWork, IJwtTokenGenerator jwtTokenGenerator, IGuestSignupLimiter limiter, ILiveNotifier live)
     {
         _users = users;
         _unitOfWork = unitOfWork;
         _jwtTokenGenerator = jwtTokenGenerator;
         _limiter = limiter;
+        _live = live;
     }
 
     public async Task<Result<AuthResult>> Handle(SignInAsGuestCommand request, CancellationToken cancellationToken)
@@ -38,6 +40,7 @@ public sealed class SignInAsGuestCommandHandler : IRequestHandler<SignInAsGuestC
             user = User.CreateGuest();
             _users.Add(user);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+            _live.Publish(LiveEventKind.Signup, "New guest account");
         }
 
         var token = _jwtTokenGenerator.GenerateToken(user);

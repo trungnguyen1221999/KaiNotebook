@@ -23,7 +23,7 @@ internal sealed class VisitorStore : IVisitorStore
         _db = db;
     }
 
-    public async Task RecordAsync(VisitRecord visit, Func<CancellationToken, Task<GeoLocation?>> locate, CancellationToken cancellationToken = default)
+    public async Task<VisitOutcome> RecordAsync(VisitRecord visit, Func<CancellationToken, Task<GeoLocation?>> locate, CancellationToken cancellationToken = default)
     {
         var at = visit.At.ToUniversalTime();
         var since = at - SessionTimeout;
@@ -38,10 +38,13 @@ internal sealed class VisitorStore : IVisitorStore
             .OrderByDescending(s => s.LastSeenAt)
             .FirstOrDefaultAsync(cancellationToken);
 
+        GeoLocation? startedAt = null;
+        var started = session is null;
         if (session is null)
         {
             // Only a new visit needs a place, so it is looked up once per visit, not on every page or heartbeat.
             var geo = await locate(cancellationToken);
+            startedAt = geo;
             session = new VisitorSessionRow
             {
                 Id = Guid.NewGuid(),
@@ -70,6 +73,7 @@ internal sealed class VisitorStore : IVisitorStore
 
         await _db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return new VisitOutcome(started, startedAt);
     }
 
     public async Task PurgeBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default)
