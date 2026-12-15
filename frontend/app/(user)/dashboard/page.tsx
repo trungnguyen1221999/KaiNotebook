@@ -6,7 +6,7 @@ import { CreateNotebookButton } from "@/components/notebooks/create-notebook-dia
 import { NewNotebookCard } from "@/components/shelf/new-notebook-card";
 import { NotebookCard } from "@/components/shelf/notebook-card";
 import { requireUser } from "@/lib/auth/session";
-import { getNotebooks, getSharedNotebooks } from "@/lib/notebooks/queries";
+import { getNotebooks, getPublishedTemplates, getSharedNotebooks } from "@/lib/notebooks/queries";
 
 export const metadata: Metadata = { title: "Notebooks · Kai NoteBook" };
 
@@ -60,10 +60,13 @@ export default async function NotebookShelfPage({
 }) {
   const [user, { q }] = await Promise.all([requireUser("/dashboard"), searchParams]);
   const query = q?.trim() ?? "";
-  const [notebooks, shared] = await Promise.all([
+  const [notebooks, shared, offered] = await Promise.all([
     getNotebooks(query),
     query ? Promise.resolve([]) : getSharedNotebooks().catch(() => []),
+    // Names the admin-made templates that notebooks use.
+    getPublishedTemplates(),
   ]);
+  const customTemplates = Object.fromEntries(offered.map((t) => [t.id, t]));
   const firstName = user.name?.trim().split(/\s+/)[0];
 
   return (
@@ -103,7 +106,7 @@ export default async function NotebookShelfPage({
           <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {!query && <NewNotebookCard />}
             {notebooks.map((notebook) => (
-              <NotebookCard key={notebook.id} notebook={notebook} />
+              <NotebookCard key={notebook.id} notebook={notebook} customTemplates={customTemplates} />
             ))}
           </div>
         )}
@@ -121,7 +124,7 @@ export default async function NotebookShelfPage({
           </div>
           <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {shared.map((notebook) => (
-              <NotebookCard key={notebook.id} notebook={notebook} sharedRole={notebook.role === "edit" ? "edit" : "view"} />
+              <NotebookCard key={notebook.id} notebook={notebook} sharedRole={notebook.role === "edit" ? "edit" : "view"} customTemplates={customTemplates} />
             ))}
           </div>
         </section>

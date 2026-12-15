@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace KaiNoteBook.Api.Controllers;
 
-public sealed record CreateNotebookRequest(string Title, Template Template, CoverPreset? CoverPreset, string? CoverImageKey);
+public sealed record CreateNotebookRequest(string Title, Template Template, CoverPreset? CoverPreset, string? CoverImageKey, Guid? CustomTemplateId = null);
 public sealed record RenameNotebookRequest(string Title);
 public sealed record SaveContentRequest(
     IReadOnlyList<PageOrder>? Pages,
@@ -65,7 +65,7 @@ public sealed class NotebooksController : ControllerBase
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<NotebookDto>> CreateNotebook([FromBody] CreateNotebookRequest request, CancellationToken cancellationToken)
     {
-        var command = new CreateNotebookCommand(User.GetUserId(), request.Title, request.Template, request.CoverPreset, request.CoverImageKey);
+        var command = new CreateNotebookCommand(User.GetUserId(), request.Title, request.Template, request.CoverPreset, request.CoverImageKey, request.CustomTemplateId);
         return ToActionResult(await _sender.Send(command, cancellationToken));
     }
 

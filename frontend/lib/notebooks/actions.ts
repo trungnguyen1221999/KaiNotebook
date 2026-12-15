@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { COVER_KEYS, type NotebookCover } from "@/lib/notebooks/covers";
 import { BackendApiError, backendApi, toApiCover, toApiTemplate, type NotebookApiDto, type UploadTicketApiDto } from "@/lib/notebooks/api";
-import { TEMPLATE_KEYS, type PageTemplate } from "@/lib/notebooks/templates";
+import { isTemplateKey, type TemplateKey } from "@/lib/notebooks/templates";
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -41,7 +41,7 @@ const createNotebookSchema = z.object({
     .max(80, "Names must be 80 characters or fewer."),
   cover: z.enum(COVER_KEYS as [string, ...string[]]),
   coverImageKey: z.string().max(200).nullish(),
-  template: z.enum(TEMPLATE_KEYS as [string, ...string[]]),
+  template: z.string().refine(isTemplateKey, "Choose a template."),
 });
 
 export type CreateNotebookInput = z.input<typeof createNotebookSchema>;
@@ -65,7 +65,7 @@ export async function createNotebook(
       method: "POST",
       body: JSON.stringify({
         title,
-        template: toApiTemplate(template as PageTemplate),
+        ...toApiTemplate(template as TemplateKey),
         coverPreset: toApiCover(cover as NotebookCover),
         coverImageKey,
       }),

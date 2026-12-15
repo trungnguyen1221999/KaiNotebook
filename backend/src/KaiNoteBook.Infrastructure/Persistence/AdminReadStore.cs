@@ -114,8 +114,9 @@ internal sealed class AdminReadStore : IAdminReadStore
         return new AdminSubscriptionCounts(active, pastDue, paidUp, ending, canceled);
     }
 
-    public async Task<PagedDto<AdminUserRowDto>> ListUsersAsync(AdminUserFilter filter, DateTimeOffset graceCutoff, int page, int pageSize, CancellationToken cancellationToken = default)
+    public async Task<PagedDto<AdminUserRowDto>> ListUsersAsync(AdminUserFilter filter, DateTimeOffset now, DateTimeOffset graceCutoff, int page, int pageSize, CancellationToken cancellationToken = default)
     {
+        now = now.ToUniversalTime();
         var cutoff = graceCutoff.ToUniversalTime();
 
         IQueryable<User> users;
@@ -138,12 +139,13 @@ internal sealed class AdminReadStore : IAdminReadStore
                      from s in subs.DefaultIfEmpty()
                      select new { User = u, Subscription = s };
 
-        // The users who are on the paid plan because of a subscription, by the one rule on Subscription (an admin has the plan regardless).
+        // The users who are on the paid plan without being admins, by the one rule each: a subscription that is paid up, or a plan an admin gave.
         var payingUsers = _db.Subscriptions.AsNoTracking().Where(Subscription.PaidUpAt(cutoff)).Select(s => s.UserId);
+        var giftedUsers = _db.Users.AsNoTracking().Where(User.ComplimentaryProAt(now)).Select(u => u.Id);
         if (filter.Plan == "Pro")
-            joined = joined.Where(x => x.User.Role == Role.Admin || payingUsers.Contains(x.User.Id));
+            joined = joined.Where(x => x.User.Role == Role.Admin || payingUsers.Contains(x.User.Id) || giftedUsers.Contains(x.User.Id));
         else if (filter.Plan == "Free")
-            joined = joined.Where(x => x.User.Role != Role.Admin && !payingUsers.Contains(x.User.Id));
+            joined = joined.Where(x => x.User.Role != Role.Admin && !payingUsers.Contains(x.User.Id) && !giftedUsers.Contains(x.User.Id));
 
         var total = await joined.CountAsync(cancellationToken);
 
@@ -172,7 +174,7 @@ internal sealed class AdminReadStore : IAdminReadStore
             r.User.Name,
             r.User.AccountType,
             r.User.Role,
-            IsPro(r.User, r.Subscription, cutoff) ? "Pro" : "Free",
+            IsPro(r.User, r.Subscription, now, cutoff) ? "Pro" : "Free",
             r.Subscription?.Status.ToString(),
             r.User.CreatedAt,
             r.Notebooks,
@@ -181,8 +183,8 @@ internal sealed class AdminReadStore : IAdminReadStore
         return new PagedDto<AdminUserRowDto>(items, page, pageSize, total);
     }
 
-    private static bool IsPro(User user, Subscription? subscription, DateTimeOffset graceCutoff) =>
-        user.Role == Role.Admin || subscription?.IsPaidUp(graceCutoff) == true;
+    private static bool IsPro(User user, Subscription? subscription, DateTimeOffset now, DateTimeOffset graceCutoff) =>
+        user.Role == Role.Admin || user.HasComplimentaryPro(now) || subscription?.IsPaidUp(graceCutoff) == true;
 
     public async Task<AdminUserData?> GetUserAsync(Guid userId, int recentRuns, CancellationToken cancellationToken = default)
     {
@@ -234,6 +236,27 @@ internal sealed class AdminReadStore : IAdminReadStore
         return await _db.Payments.AsNoTracking()
             .Where(p => (p.OccurredAt >= start && p.OccurredAt < end) || (p.RefundedAt >= start && p.RefundedAt < end))
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, TemplateUsage>> GetTemplateUsageAsync(IReadOnlyCollection<Guid> templateIds, CancellationToken cancellationToken = default)
+    {
+        if (templateIds.Count == 0) return new Dictionary<Guid, TemplateUsage>();
+
+        var ids = templateIds.Select(id => (Guid?)id).ToList();
+        var pages = await _db.Pages.AsNoTracking()
+            .Where(p => ids.Contains(p.CustomTemplateId))
+            .GroupBy(p => p.CustomTemplateId!.Value)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        var notebooks = await _db.Notebooks.AsNoTracking()
+            .Where(n => ids.Contains(n.DefaultCustomTemplateId))
+            .GroupBy(n => n.DefaultCustomTemplateId!.Value)
+            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var pageCounts = pages.ToDictionary(p => p.Id, p => p.Count);
+        var notebookCounts = notebooks.ToDictionary(n => n.Id, n => n.Count);
+        return pageCounts.Keys.Union(notebookCounts.Keys).ToDictionary(id => id, id => new TemplateUsage(notebookCounts.GetValueOrDefault(id), pageCounts.GetValueOrDefault(id)));
     }
 
     public async Task<IReadOnlyList<AdminPaymentDto>> ListRecentPaymentsAsync(int take, CancellationToken cancellationToken = default)

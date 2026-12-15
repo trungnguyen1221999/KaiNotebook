@@ -27,12 +27,16 @@ import {
   isCoverUploadType,
   type NotebookCover,
 } from "@/lib/notebooks/covers";
+import { CustomTemplatePreview } from "@/components/templates/custom-template-preview";
+import { useCustomTemplates } from "@/components/templates/custom-templates-context";
 import {
   PAGE_TEMPLATES,
   TEMPLATE_CATEGORIES,
   TEMPLATE_KEYS,
-  type PageTemplate,
+  customKey,
+  templateInfo,
   type TemplateCategory,
+  type TemplateKey,
 } from "@/lib/notebooks/templates";
 import { cn } from "@/lib/utils";
 
@@ -82,7 +86,7 @@ const DEFAULT_COVER: NotebookCover = "indigo";
 const DEFAULTS = {
   title: "",
   cover: { kind: "preset", key: DEFAULT_COVER } as CoverChoice,
-  template: "blank" as PageTemplate,
+  template: "blank" as TemplateKey,
 };
 
 function CreateNotebookDialog({
@@ -95,10 +99,12 @@ function CreateNotebookDialog({
   const router = useRouter();
   const { openUpgrade } = useBilling();
 
+  const { byId, offered } = useCustomTemplates();
+
   const [title, setTitle] = useState(DEFAULTS.title);
   const [cover, setCover] = useState<CoverChoice>(DEFAULTS.cover);
   const [custom, setCustom] = useState<CustomCover | null>(null);
-  const [template, setTemplate] = useState<PageTemplate>(DEFAULTS.template);
+  const [template, setTemplate] = useState<TemplateKey>(DEFAULTS.template);
   const [category, setCategory] = useState<TemplateCategory | "all">("all");
   const [stage, setStage] = useState<Stage>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -199,7 +205,7 @@ function CreateNotebookDialog({
 
   const previewImage = cover.kind === "custom" ? custom?.previewUrl : null;
   const previewCover = cover.kind === "preset" ? cover.key : DEFAULT_COVER;
-  const selectedTemplate = PAGE_TEMPLATES[template];
+  const selectedTemplate = templateInfo(template, byId);
   const visibleCategories =
     category === "all" ? TEMPLATE_CATEGORIES : TEMPLATE_CATEGORIES.filter((c) => c.id === category);
 
@@ -417,6 +423,25 @@ function CreateNotebookDialog({
                             <TemplatePreview template={key} />
                           </OptionTile>
                         ))}
+                        {offered
+                          .filter((t) => t.category === c.id)
+                          .map((t) => {
+                            const key = customKey(t.id);
+                            return (
+                              <OptionTile
+                                key={key}
+                                name="template"
+                                checked={template === key}
+                                onSelect={() => setTemplate(key)}
+                                label={t.name}
+                                description={t.description}
+                                disabled={busy}
+                                variant="template"
+                              >
+                                <CustomTemplatePreview spec={t.spec} />
+                              </OptionTile>
+                            );
+                          })}
                       </div>
                     </div>
                   ))}

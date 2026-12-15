@@ -46,11 +46,14 @@ public class AdminTests
 
         public Task<AdminSubscriptionCounts> GetSubscriptionCountsAsync(DateTimeOffset now, DateTimeOffset graceCutoff, CancellationToken cancellationToken = default) => Task.FromResult(Subscriptions);
 
-        public Task<PagedDto<AdminUserRowDto>> ListUsersAsync(AdminUserFilter filter, DateTimeOffset graceCutoff, int page, int pageSize, CancellationToken cancellationToken = default)
+        public DateTimeOffset LastNow { get; private set; }
+
+        public Task<PagedDto<AdminUserRowDto>> ListUsersAsync(AdminUserFilter filter, DateTimeOffset now, DateTimeOffset graceCutoff, int page, int pageSize, CancellationToken cancellationToken = default)
         {
             LastFilter = filter;
             LastPage = page;
             LastPageSize = pageSize;
+            LastNow = now;
             LastGraceCutoff = graceCutoff;
             return Task.FromResult(new PagedDto<AdminUserRowDto>([], page, pageSize, 0));
         }
@@ -72,6 +75,11 @@ public class AdminTests
         }
 
         public Task<IReadOnlyList<AdminPaymentDto>> ListRecentPaymentsAsync(int take, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<AdminPaymentDto>>([]);
+
+        public IReadOnlyDictionary<Guid, TemplateUsage> TemplateUses { get; init; } = new Dictionary<Guid, TemplateUsage>();
+
+        public Task<IReadOnlyDictionary<Guid, TemplateUsage>> GetTemplateUsageAsync(IReadOnlyCollection<Guid> templateIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, TemplateUsage>>(TemplateUses.Where(u => templateIds.Contains(u.Key)).ToDictionary(u => u.Key, u => u.Value));
     }
 
     private static Subscription Priced(decimal amount, BillingInterval interval = BillingInterval.Month, bool endsAtPeriodEnd = false, string currency = "EUR")
@@ -295,10 +303,10 @@ public class AdminTests
         await usage.TryReserveAsync(user.Id, start, 20);
         await usage.TryReserveTaskRunAsync(user.Id, start, 10);
         var data = new AdminUserData(user, null, Notebooks: 3, Tasks: 2, EnabledTasks: 1, []);
-        var handler = new GetAdminUserQueryHandler(new FakeAdminReadStore { UserData = data }, usage, Plans, new FixedClock());
+        var handler = new GetAdminUserQueryHandler(new FakeAdminReadStore { UserData = data }, usage, new FakeAdminEmails(), Plans, new FixedClock());
 
         var found = await handler.Handle(new(user.Id), CancellationToken.None);
-        var missing = await new GetAdminUserQueryHandler(new FakeAdminReadStore(), usage, Plans, new FixedClock()).Handle(new(Guid.NewGuid()), CancellationToken.None);
+        var missing = await new GetAdminUserQueryHandler(new FakeAdminReadStore(), usage, new FakeAdminEmails(), Plans, new FixedClock()).Handle(new(Guid.NewGuid()), CancellationToken.None);
 
         Assert.Equal("Free", found!.Plan);
         Assert.False(found.Complimentary);
@@ -308,6 +316,30 @@ public class AdminTests
         Assert.Equal(3, found.Notebooks);
         Assert.Null(found.Subscription);
         Assert.Null(missing);
+    }
+
+    [Fact]
+    public async Task A_user_given_Pro_shows_as_Pro_with_when_it_ends_and_where_an_admin_role_comes_from()
+    {
+        var gifted = TestEntitlements.GoogleUser("gift@example.com");
+        gifted.GrantComplimentaryPro(30, Now);
+        var owner = TestEntitlements.GoogleUser("owner@example.com");
+        owner.PromoteToAdmin();
+        var byHand = TestEntitlements.GoogleUser("hand@example.com");
+        byHand.MakeAdminByHand();
+        var usage = new FakeAiUsageStore();
+        var emails = new FakeAdminEmails("owner@example.com");
+
+        async Task<AdminUserDto> Read(User u) =>
+            (await new GetAdminUserQueryHandler(new FakeAdminReadStore { UserData = new AdminUserData(u, null, 0, 0, 0, []) }, usage, emails, Plans, new FixedClock()).Handle(new(u.Id), CancellationToken.None))!;
+
+        var giftedDto = await Read(gifted);
+        var ownerDto = await Read(owner);
+        var handDto = await Read(byHand);
+
+        Assert.Equal(("Pro", true, Now.AddDays(30)), (giftedDto.Plan, giftedDto.Complimentary, giftedDto.ComplimentaryProUntil));
+        Assert.Equal((true, false), (ownerDto.AdminFromList, ownerDto.AdminByHand));
+        Assert.Equal((false, true), (handDto.AdminFromList, handDto.AdminByHand));
     }
 
     [Fact]

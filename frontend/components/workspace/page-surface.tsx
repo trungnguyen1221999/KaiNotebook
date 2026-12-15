@@ -3,7 +3,9 @@
 import { useState, type CSSProperties } from "react";
 
 import type { PageSlot } from "@/lib/notebooks/elements";
-import type { PageTemplate } from "@/lib/notebooks/templates";
+import { customIdOf, isCustomKey, type PageTemplate, type TemplateKey } from "@/lib/notebooks/templates";
+import { CustomPaper, paperTextClass } from "@/components/templates/custom-paper";
+import { useCustomTemplates } from "@/components/templates/custom-templates-context";
 import { cn } from "@/lib/utils";
 
 /**
@@ -632,7 +634,7 @@ const PLACEHOLDERS: Partial<Record<PageTemplate, string[]>> = {
 const placeholderCss = (keys: string[]) =>
   keys.map((k) => `[data-surface]:has([data-fill="${k}"]) [data-placeholder="${k}"]{visibility:hidden}`).join("");
 
-/** The paper for one notebook page, with its template's guides. */
+/** The paper for one notebook page, with its template's guides. An admin-made template is drawn from its data by `CustomPaper`. */
 export function PageSurface({
   template,
   slots,
@@ -641,7 +643,7 @@ export function PageSurface({
   style,
   children,
 }: {
-  template: PageTemplate;
+  template: TemplateKey;
   /** The user's edits to the template's editable areas, kept by the backend. */
   slots?: Record<string, PageSlot>;
   /** Set to make those areas editable; leave out for thumbnails, exports and read-only pages. */
@@ -650,6 +652,23 @@ export function PageSurface({
   style?: CSSProperties;
   children?: React.ReactNode;
 }) {
+  const { byId } = useCustomTemplates();
+
+  if (isCustomKey(template)) {
+    // Not known (yet) reads as a plain page, so a template that can't be loaded never breaks the notebook.
+    const spec = byId[customIdOf(template)]?.spec;
+    return (
+      <div
+        data-surface="custom"
+        className={cn("relative overflow-hidden bg-white select-none", paperTextClass(spec), className)}
+        style={{ ...style, width: PAGE_WIDTH, height: PAGE_HEIGHT }}
+      >
+        {spec && <CustomPaper spec={spec} />}
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div
       data-surface={template}

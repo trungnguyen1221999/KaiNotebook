@@ -14,7 +14,7 @@ import {
 import type { NotebookRole } from "@/lib/notebooks/sharing";
 import type { NotebookDoc, PageElement } from "@/lib/notebooks/elements";
 import type { NotebookCover } from "@/lib/notebooks/covers";
-import type { PageTemplate } from "@/lib/notebooks/templates";
+import type { CustomTemplate, CustomTemplates, TemplateKey } from "@/lib/notebooks/templates";
 
 export type Notebook = {
   id: string;
@@ -23,7 +23,7 @@ export type Notebook = {
   cover: NotebookCover;
   /** Signed URL for a custom cover image (expires after an hour). */
   coverImageUrl: string | null;
-  template: PageTemplate;
+  template: TemplateKey;
   noteCount: number;
   updatedAt: Date;
 };
@@ -35,7 +35,7 @@ function toNotebook(dto: NotebookApiDto): Notebook {
     emoji: dto.emoji,
     cover: fromApiCover(dto.cover.preset),
     coverImageUrl: dto.coverImageUrl,
-    template: fromApiTemplate(dto.template),
+    template: fromApiTemplate(dto.template, dto.customTemplateId),
     // TODO: count pages once the backend returns it.
     noteCount: 0,
     updatedAt: new Date(dto.updatedAt),
@@ -49,7 +49,7 @@ export async function getNotebooks(query?: string): Promise<Notebook[]> {
   return ((await res.json()) as NotebookApiDto[]).map(toNotebook);
 }
 
-export type AccessibleNotebook = { id: string; title: string; emoji: string; template: PageTemplate; role: NotebookRole };
+export type AccessibleNotebook = { id: string; title: string; emoji: string; template: TemplateKey; role: NotebookRole };
 
 /**
  * A notebook the user can open, as its owner or through sharing, with their
@@ -64,7 +64,7 @@ export async function getAccessibleNotebook(id: string): Promise<AccessibleNoteb
     id: data.notebook.id,
     title: data.notebook.title,
     emoji: data.notebook.emoji,
-    template: fromApiTemplate(data.notebook.template),
+    template: fromApiTemplate(data.notebook.template, data.notebook.customTemplateId),
     role: fromApiRole(data.role),
   };
 }
@@ -93,15 +93,18 @@ export async function getSharedNotebooks(): Promise<Shared[]> {
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 }
 
-/** A notebook's pages and elements, read from the .NET backend (which already checked the caller's access). */
-export async function getNotebookContent(notebookId: string): Promise<NotebookDoc> {
+/**
+ * A notebook's pages and elements, read from the .NET backend (which already checked the caller's access), with the admin-made templates its
+ * pages use (even ones no longer offered, so the pages can still be drawn).
+ */
+export async function getNotebookContent(notebookId: string): Promise<{ doc: NotebookDoc; customTemplates: CustomTemplates }> {
   const res = await backendApi(`/api/notebooks/${notebookId}/content`);
   const data = (await res.json()) as NotebookContentApiDto;
 
-  return {
+  const doc: NotebookDoc = {
     pages: [...data.pages]
       .sort((a, b) => a.position - b.position)
-      .map((p) => ({ id: p.id, template: fromApiTemplate(p.template), slots: fromApiSlots(p.slots) })),
+      .map((p) => ({ id: p.id, template: fromApiTemplate(p.template, p.customTemplateId), slots: fromApiSlots(p.slots) })),
     elements: data.elements.map(
       (e) =>
         ({
@@ -117,4 +120,19 @@ export async function getNotebookContent(notebookId: string): Promise<NotebookDo
         }) as PageElement,
     ),
   };
+
+  return { doc, customTemplates: Object.fromEntries((data.customTemplates ?? []).map((t) => [t.id, t])) };
+}
+
+/**
+ * The templates an admin made that people can choose, for the pickers. If the backend can't be reached it returns none, so the built-in
+ * templates are still there.
+ */
+export async function getPublishedTemplates(): Promise<CustomTemplate[]> {
+  try {
+    return (await (await backendApi("/api/templates")).json()) as CustomTemplate[];
+  } catch (err) {
+    console.error("getPublishedTemplates failed", err);
+    return [];
+  }
 }

@@ -55,10 +55,11 @@ public sealed class SignInWithGoogleCommandHandler : IRequestHandler<SignInWithG
             signup = "New sign-up with Google";
         }
 
-        // The Admin:Emails list is the source of truth: an address on it is an admin, one that was taken off it is not.
+        // The Admin:Emails list is the source of truth for the addresses on it: they are admins, and stop being admins when taken off it.
+        // Someone an admin made an admin by hand is not on the list and stays one until an admin takes the role away.
         var shouldBeAdmin = _adminEmailPolicy.IsAdminEmail(email);
-        if (shouldBeAdmin && user.Role != Role.Admin) user.PromoteToAdmin();
-        else if (!shouldBeAdmin && user.Role == Role.Admin) user.DemoteToMember();
+        if (shouldBeAdmin && (user.Role != Role.Admin || user.AdminGrantedByHand)) user.PromoteToAdmin();
+        else if (!shouldBeAdmin && user.Role == Role.Admin && !user.AdminGrantedByHand) user.DemoteToMember();
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         if (signup is not null) _live.Publish(LiveEventKind.Signup, signup);

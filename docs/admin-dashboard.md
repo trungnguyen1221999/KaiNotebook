@@ -9,6 +9,7 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 - [Visitor analytics](#visitor-analytics)
 - [Integrations: keys and models](#integrations-keys-and-models)
 - [Revenue from the payment ledger](#revenue-from-the-payment-ledger)
+- [Actions on users](#actions-on-users)
 - [Where the numbers come from](#where-the-numbers-come-from)
 - [Not built yet](#not-built-yet)
 - [Trying it](#trying-it)
@@ -16,7 +17,7 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 
 ## Who can use it
 
-- **An admin is a user whose role is `Admin` in the database.** The role is given when a Google user signs in with an email listed in `Admin:Emails` (`appsettings.json`), and taken away at the next sign-in if the email is no longer listed. A guest is never an admin. Admins also get Pro for free.
+- **An admin is a user whose role is `Admin` in the database.** The role comes from one of two places. An email listed in `Admin:Emails` (`appsettings.json`) makes a Google user an admin when they sign in, and takes the role away at the next sign-in if the email is no longer listed. Or an existing admin makes another Google user an admin by hand (see [Actions on users](#actions-on-users)); that role stays until an admin takes it away. A guest is never an admin. Admins also get Pro for free.
 - **The check reads the database on every request**, not the role inside the sign-in token (which can be up to 7 days old), so a demoted admin loses access at once. A non-admin gets `403` from the API and is sent to `/dashboard` by the page. Without a token the API answers `401`.
 - The pages call the backend with the signed-in user's token; the frontend decides nothing about who may look. See [security.md](security.md#authorization).
 
@@ -28,9 +29,10 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 | **Live View** `/admin/live` | Visitors right now, visits, page views and sign-ups today; a map of where visitors are; page views per minute for the last 30 minutes; what visitors are doing; a list of places; and a feed of what just happened (new visitor, new sign-up, new Pro subscriber) | `GET /api/admin/live`, then SignalR `/hubs/live` |
 | **Traffic** `/admin/traffic` | For a date range: visits and page views (against another period), pages per visit, sign-up rate, a per-day chart, the sign-up funnel, top pages, referring sites, countries and cities | `GET /api/admin/traffic` |
 | **Revenue** `/admin/revenue` | For a date range: net revenue, money collected, refunded and failed payments (each against another period), and a per-day chart of the money; and as things stand: monthly recurring revenue (also after cancellations), active, ending, failed and cancelled subscriptions, the latest payments and the subscriptions with their prices. See [Revenue](#revenue-from-the-payment-ledger) | `GET /api/admin/revenue` |
-| **Users** `/admin/users` | Search by email or name, filter by account type, role and plan, sort, page through. A user's page (`/admin/users/[id]`) shows plan, subscription, usage this period and recent runs | `GET /api/admin/users`, `/users/{id}` |
+| **Users** `/admin/users` | Search by email or name, filter by account type, role and plan, sort, page through. A user's page (`/admin/users/[id]`) shows plan, subscription, usage this period and recent runs, and the actions an admin can take ([Actions on users](#actions-on-users)) | `GET /api/admin/users`, `/users/{id}`, and the actions |
 | **Plans** `/admin/plans` | The plan limits, price and scheduler settings from `appsettings.json`, read-only | `GET /api/admin/settings` |
 | **Integrations** `/admin/integrations` | Every outside service with its keys and models, where each value comes from, and forms to change them | `GET/PUT /api/admin/integrations`, `POST .../{id}/test` |
+| **Audit log** `/admin/audit` | What admins changed, newest first: integrations, payments synced, Pro given or taken back, roles changed, accounts deleted | `GET /api/admin/audit` |
 
 The full request and answer shapes are in [api-reference.md](api-reference.md#admin).
 
@@ -78,7 +80,7 @@ The Integrations page changes the **keys and models of the outside services from
 - **A secret is never sent back whole.** The API and the page show only its last four characters behind dots (`••••m7ms`). To change a key you type a new one; leaving the box empty keeps the old one.
 - **No restart.** The services (AI, search, voice, payments, locations) are singletons that look at the current settings and rebuild themselves when one changes (`ReloadableProxy`); email is made per request. Every instance reads the saved settings again every 30 seconds, so a change made on one reaches the others.
 - **Test connection** sends one small, harmless request to the provider with the saved settings and says whether the key is accepted (for Stripe also test or live mode and whether the price is active). Some providers count it (a YouTube call is one quota unit, a Tavily search one credit). It tests what is **saved**, so save first. No message ever contains a key.
-- **Audit log.** Every change is written to `admin_audit_log`: who, which setting and whether it was set or reset, never the value. The page lists the latest ones.
+- **Audit log.** Every change is written to `admin_audit_log`: who, which setting and whether it was set or reset, never the value. The page lists the latest ones, and the full log is at `/admin/audit` ([Audit log](#audit-log)).
 - **Checks.** A value is trimmed and refused if it is too long, has spaces or line breaks (a sender name may have spaces), a model with odd characters, a sender that is not an email address, or a Stripe key, price or webhook secret with the wrong start (`sk_`, `price_`, `whsec_`). A request with a bad value changes nothing.
 
 ## Revenue from the payment ledger
@@ -91,7 +93,21 @@ The Revenue page works out revenue from **money Stripe actually collected**, not
 - **Money collected in a range.** *Collected* is the invoices paid in the range; *refunded* is the money given back in the range, on the day the refund was made whichever day the invoice was paid; *net* is collected minus refunded and **can be below zero** (a refund of an earlier month's invoice). *Payments* counts paid invoices and the card notes how many failed. Days are UTC, like everywhere else.
 - **One currency.** Everything is shown in `Plans:Currency`. A payment in another currency is left out of the totals and a note says how many, and a paid-up subscription with no price yet (or in another currency) is left out of the monthly figure and a note says how many: amounts in different currencies can't be added without an exchange rate.
 - **One rule for "paid up".** `Subscription.PaidUpAt(cutoff)` is the only definition: active, or past due with its period ended no earlier than the grace cutoff. The code (`GrantsPro`, `IsPaidUp`) and the database queries (the counts, the Users plan filter, the subscriptions the revenue is worked out from) all use it, so the dashboard and a user's plan can't disagree.
+- **Sync from Stripe.** The button on the Revenue page (`POST /api/admin/revenue/sync`) reads each customer's latest subscription, invoices and refunds from Stripe and fills in what the app is missing: the price of a subscription from before prices were kept, invoices from before the ledger existed, and anything a webhook never delivered. It looks at up to 200 subscriptions, most recently changed first (it says when there are more), keeps going when one customer can't be read (and counts them), and is safe to press again: what is already known changes nothing. Each run is written to the audit log (`payments.synced`).
+- **Tax.** A ledger amount is what the customer was charged, so it includes any VAT or sales tax Stripe added on top of the price, while monthly recurring revenue uses the price before tax. The two are therefore not directly comparable when tax applies.
 - **Setting Stripe up.** Add `invoice.paid`, `invoice.payment_failed` and `charge.refunded` to the webhook endpoint's events ([external-services.md](external-services.md#stripe-payments)). With `stripe listen` every event is forwarded already.
+
+## Actions on users
+
+On a user's page (`/admin/users/[id]`) an admin can give Pro, change the admin role and delete the account. Each one is done by the backend (`Application/Commands/Admin`), which checks the caller is an admin and applies the rules, and each is written to the [audit log](#audit-log). The buttons are disabled where a rule already says no, but the backend is what refuses.
+
+- **Give Pro for free.** For 7, 30, 90 days or a year (the API takes 1 to 3650 days). It is a field on the user (`users.complimentary_pro_until`), so it ends by itself and replaces an earlier gift, and the plan rule (`EntitlementService.PlanFor`) treats the user as Pro while it runs, next to an admin or a paying subscriber. The user is told with a notice and a toast. *Take back* ends it at once and does not touch a plan the user pays for. Only a Google account can be given Pro, and an admin has it already.
+- **Admin role.** *Make admin* gives the role by hand (only to a Google account); *Remove admin role* takes it away. Two sources of the role are kept apart (`users.admin_granted_by_hand`): an address on `Admin:Emails` is an admin because of the list, and the list's rule still applies at sign-in (the role goes when the address is taken off); an admin made by hand stays one until an admin removes it, and sign-in leaves it alone. Rules: **nobody changes their own role**, so an admin can't lock themselves out or leave the site with none; **a role that comes from the list is removed in the list**, because the next sign-in would put it back; if a by-hand admin's address is later added to the list, the role becomes the list's.
+- **Delete account.** The same use case as the person's own *Delete account* in Settings: it ends a subscription at Stripe first (and stops if that fails), then deletes the notebooks and files, tasks and access to shared notebooks. The admin has to type the account's email (or "delete" for a guest). It is refused for **yourself** (use Settings) and for **an admin** (remove the role first). **Only the account's id** goes in the audit log, so the log doesn't keep what the deletion was meant to remove.
+
+### Audit log
+
+`/admin/audit` lists the latest 200 entries of `admin_audit_log`: when, who, what, on what and a short detail. The actions are `integration.changed`, `payments.synced`, `user.pro_granted` (detail: days and end date), `user.pro_revoked`, `user.role_changed` (detail: *Member → Admin* or *Admin → Member*) and `user.deleted` (detail: *Google account* or *Guest account*). An entry for a user links to their page; it never holds a key, a value or content. An action that is refused, or that changes nothing (taking back a gift that was never given), is not logged.
 
 ## Where the numbers come from
 
@@ -108,10 +124,9 @@ The Revenue page works out revenue from **money Stripe actually collected**, not
 
 See [roadmap.md](roadmap.md#not-built-yet) for the reasons and order.
 
-- **Importing what happened before the ledger.** The ledger starts when it is deployed, and a subscription from before gets its price at its next Stripe update. A "sync from Stripe" action (reading a customer's invoices and subscription) would fill both in at once and repair a missed notification.
-- **Discounts and other currencies.** Monthly revenue is the list price (a coupon is not taken off), and money in a currency other than `Plans:Currency` is left out and reported, not converted.
-- **Actions with an audit log:** grant Pro, change a role, delete an account. Today every page is read-only apart from Integrations.
+- **Tax and discounts.** A payment is recorded as charged (tax included, not split out), and monthly revenue is the list price (a coupon is not taken off). Money in a currency other than `Plans:Currency` is left out and reported, not converted.
 - **Notebook templates made by admins** and stored in the backend (basic elements only), replacing the 15 built-in ones.
+- **More admin actions** (for example suspending an account, or resending a receipt) and a filter on the audit log by action.
 
 ## Trying it
 

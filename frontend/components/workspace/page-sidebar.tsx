@@ -28,7 +28,8 @@ import {
 import { PageThumbnail } from "@/components/workspace/page-thumbnail";
 import type { WorkspacePage } from "@/components/workspace/types";
 import type { PageElement } from "@/lib/notebooks/elements";
-import { PAGE_TEMPLATES, TEMPLATE_CATEGORIES, TEMPLATE_KEYS, type PageTemplate } from "@/lib/notebooks/templates";
+import { useCustomTemplates } from "@/components/templates/custom-templates-context";
+import { PAGE_TEMPLATES, TEMPLATE_CATEGORIES, TEMPLATE_KEYS, customIdOf, customKey, isCustomKey, templateInfo, type TemplateKey } from "@/lib/notebooks/templates";
 import { cn } from "@/lib/utils";
 
 const NO_ELEMENTS: PageElement[] = [];
@@ -43,7 +44,7 @@ type PageSidebarProps = {
   onAddAfter: (id?: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
-  onChangeTemplate: (id: string, template: PageTemplate) => void;
+  onChangeTemplate: (id: string, template: TemplateKey) => void;
   onClose: () => void;
   /** View-only access: no page menus or "Add page". */
   readOnly?: boolean;
@@ -51,6 +52,7 @@ type PageSidebarProps = {
 
 export function PageSidebar({ open, pages, elementsByPage, activeId, onSelect, onAddAfter, onDuplicate, onDelete, onChangeTemplate, onClose, readOnly = false }: PageSidebarProps) {
   const activeRef = useRef<HTMLDivElement>(null);
+  const { byId: customTemplates } = useCustomTemplates();
 
   // Keep the current page's thumbnail in view as the workspace scrolls.
   useEffect(() => {
@@ -107,7 +109,7 @@ export function PageSidebar({ open, pages, elementsByPage, activeId, onSelect, o
                         type="button"
                         onClick={() => onSelect(page.id)}
                         aria-current={active ? "page" : undefined}
-                        aria-label={`Page ${i + 1}, ${PAGE_TEMPLATES[page.template].name}`}
+                        aria-label={`Page ${i + 1}, ${templateInfo(page.template, customTemplates).name}`}
                         className={cn(
                           "absolute inset-0 rounded-lg outline-none ring-offset-2 ring-offset-background transition-all duration-200 focus-visible:ring-3 focus-visible:ring-ring/50",
                           active ? "ring-2 ring-brand-accent" : "ring-1 ring-border hover:ring-2 hover:ring-zinc-300 dark:hover:ring-zinc-600",
@@ -161,8 +163,13 @@ function PageMenu({
   onAddAfter: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  onChangeTemplate: (template: PageTemplate) => void;
+  onChangeTemplate: (template: TemplateKey) => void;
 }) {
+  const { byId, offered } = useCustomTemplates();
+  // The templates on offer, and the one this page has even if an admin has stopped offering it, so the page's own choice is always listed.
+  const used = isCustomKey(page.template) ? byId[customIdOf(page.template)] : undefined;
+  const customs = [...offered, ...(used && !offered.some((t) => t.id === used.id) ? [used] : [])];
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -190,7 +197,7 @@ function PageMenu({
             Change template
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="max-h-96 w-56 overflow-y-auto">
-            <DropdownMenuRadioGroup value={page.template} onValueChange={(v) => onChangeTemplate(v as PageTemplate)}>
+            <DropdownMenuRadioGroup value={page.template} onValueChange={(v) => onChangeTemplate(v as TemplateKey)}>
               {TEMPLATE_CATEGORIES.map((c, ci) => (
                 <DropdownMenuGroup key={c.id}>
                   {ci > 0 && <DropdownMenuSeparator />}
@@ -201,6 +208,14 @@ function PageMenu({
                       {PAGE_TEMPLATES[k].name}
                     </DropdownMenuRadioItem>
                   ))}
+                  {customs
+                    .filter((t) => t.category === c.id)
+                    .map((t) => (
+                      <DropdownMenuRadioItem key={t.id} value={customKey(t.id)}>
+                        <span aria-hidden>{t.emoji}</span>
+                        {t.name}
+                      </DropdownMenuRadioItem>
+                    ))}
                 </DropdownMenuGroup>
               ))}
             </DropdownMenuRadioGroup>

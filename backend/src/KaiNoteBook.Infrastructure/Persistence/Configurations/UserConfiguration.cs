@@ -34,6 +34,8 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.NotifyOnShare).HasColumnName("notify_on_share").HasDefaultValue(true).IsRequired();
         builder.Property(u => u.NotifyOnTaskRun).HasColumnName("notify_on_task_run").HasDefaultValue(true).IsRequired();
+        builder.Property(u => u.ComplimentaryProUntil).HasColumnName("complimentary_pro_until");
+        builder.Property(u => u.AdminGrantedByHand).HasColumnName("admin_granted_by_hand").HasDefaultValue(false).IsRequired();
 
         builder.Property(u => u.CreatedAt).HasColumnName("created_at");
         builder.Property(u => u.UpdatedAt).HasColumnName("updated_at");

@@ -8,6 +8,7 @@ import { DateRangePicker } from "@/components/admin/date-range-picker";
 import { Delta } from "@/components/admin/delta";
 import { RevenueChart } from "@/components/admin/revenue-chart";
 import { StatCard } from "@/components/admin/stat-card";
+import { SyncPaymentsButton } from "@/components/admin/sync-payments-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,6 +48,7 @@ export default async function AdminRevenuePage({ searchParams }: { searchParams:
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <AutoRefresh on={refresh} />
+          <SyncPaymentsButton />
           <DateRangePicker from={r.from} to={r.to} compare={compare} today={new Date().toISOString().slice(0, 10)} />
         </div>
       </div>

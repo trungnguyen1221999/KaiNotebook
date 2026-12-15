@@ -50,7 +50,7 @@ The JWT is stateless. It cannot be revoked server-side; it simply expires (`Jwt:
 ### Roles
 
 - **Member** is the default.
-- **Admin** is given automatically when a Google user signs in with an email listed in `Admin:Emails`, and **taken away** at the next sign-in if the email is no longer listed. Admins get the Pro plan for free (see [Plans](#2-plans-and-limits)) and may open the [admin area](#admin-area). A guest is never an admin.
+- **Admin** is given automatically when a Google user signs in with an email listed in `Admin:Emails`, and **taken away** at the next sign-in if the email is no longer listed; or an admin makes a Google user an admin by hand, which stays until an admin takes it away (see [Actions on users](admin-dashboard.md#actions-on-users)). Admins get the Pro plan for free (see [Plans](#2-plans-and-limits)) and may open the [admin area](#admin-area). A guest is never an admin.
 
 ### Admin area
 
@@ -58,7 +58,7 @@ The admin dashboard has its own page: [admin-dashboard.md](admin-dashboard.md) (
 
 - **Who:** only users whose role is Admin **in the database**. The check does not trust the token's role claim, which can be up to 7 days old. A non-admin is sent to `/dashboard`; the API answers `403`.
 - **What it shows:** counts and account details, never anyone's notebook content. The admin can see every user's email.
-- **Read-only for now,** except changing the outside services' keys and models, which is recorded in an audit log. Granting Pro, changing a role, deleting accounts and admin-made notebook templates are planned ([roadmap.md](roadmap.md#not-built-yet)). Revenue is worked out from the payment ledger ([admin-dashboard.md](admin-dashboard.md#revenue-from-the-payment-ledger)).
+- **Admins can act, and every action is logged.** Besides changing the outside services' keys and models, an admin can give a user Pro for a number of days, make or unmake an admin, and delete an account ([admin-dashboard.md](admin-dashboard.md#actions-on-users)); each is written to the audit log. You can't change your own role, a role from `Admin:Emails` is changed in the list, and an admin account is deleted only after its role is removed. Admin-made notebook templates are planned ([roadmap.md](roadmap.md#not-built-yet)). Revenue is worked out from the payment ledger ([admin-dashboard.md](admin-dashboard.md#revenue-from-the-payment-ledger)).
 - **Visitors are counted anonymously:** no cookie, no address stored, robots and the admin area left out ([security.md](security.md#privacy-and-deletion)).
 ### Deleting an account
 
@@ -85,7 +85,7 @@ Code: `backend/src/KaiNoteBook.Application/Billing/PlanCatalog.cs` (reads the nu
 | Scheduled task runs | 10 per period | 250 per period |
 | Page templates, sharing, export | All | All |
 
-Guests are on the Free plan. Admins are on Pro without paying ("complimentary"). Everyone else becomes Pro by subscribing (see [Paying for Pro](#paying-for-pro)).
+Guests are on the Free plan. Admins are on Pro without paying ("complimentary"), and so is anyone an admin has given Pro for a number of days (it ends by itself; see [Actions on users](admin-dashboard.md#actions-on-users)). Everyone else becomes Pro by subscribing (see [Paying for Pro](#paying-for-pro)).
 
 ### Paying for Pro
 
@@ -351,4 +351,4 @@ The backend returns a plain JSON string as the error body for expected failures,
 ## 11. Not built yet
 
 - **Payments in production.** Paying for Pro works in Stripe's test mode (a sandbox with no real money). Going live means activating a Stripe account and switching to live keys; see [external-services.md](external-services.md#going-live-later). There is no yearly plan and no refund flow in the app (refunds are made in Stripe's dashboard).
-- **Admin actions.** The admin dashboard is read-only apart from changing the outside services' keys and models ([admin-dashboard.md](admin-dashboard.md)). Still to come: actions (grant Pro, change a role, delete an account) with an audit log, and notebook templates made by an admin ([roadmap.md](roadmap.md#not-built-yet)).
+- **Admin actions.** Still to come: notebook templates made by an admin ([roadmap.md](roadmap.md#not-built-yet)). Granting Pro, changing a role and deleting accounts are built ([admin-dashboard.md](admin-dashboard.md#actions-on-users)).

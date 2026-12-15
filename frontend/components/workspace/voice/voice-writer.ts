@@ -2,7 +2,7 @@ import { applyAgentOps } from "@/components/workspace/agent/apply-ops";
 import { PLACE_GAP, estimateHeight, occupiedRects, type Rect } from "@/components/workspace/element-factory";
 import { PAGE_HEIGHT } from "@/components/workspace/page-surface";
 import { TEMPLATE_GUIDES } from "@/lib/notebooks/template-guides";
-import type { PageTemplate } from "@/lib/notebooks/templates";
+import { baseTemplate, type PageTemplate } from "@/lib/notebooks/templates";
 import { bounds, type NotebookDoc, type PageElement } from "@/lib/notebooks/elements";
 
 /**
@@ -86,7 +86,7 @@ export function writeVoiceText(doc: NotebookDoc, input: WriteInput): VoiceWrite 
   }
 
   // A new paragraph: under the previous one on plain paper, or in the template's next free lines.
-  const template = doc.pages.find((p) => p.id === input.pageId)?.template ?? input.template;
+  const template = baseTemplate(doc.pages.find((p) => p.id === input.pageId)?.template ?? input.template);
   const zoned = TEMPLATE_GUIDES[template].zones.length > 0;
   const prev = cursor && cursor.pageId === input.pageId ? (input.measure?.(cursor) ?? bounds(cursor)) : null;
   const place = !zoned && prev ? { x: Math.round(prev.x), y: Math.round(prev.y + prev.h + PLACE_GAP) } : {};

@@ -12,6 +12,7 @@ using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
 using KaiNoteBook.Domain.Scheduling.Entities;
 using KaiNoteBook.Domain.Scheduling.ValueObjects;
+using KaiNoteBook.Domain.Templates;
 using KaiNoteBook.Domain.Users.Entities;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -135,9 +136,9 @@ public class EntitlementTests
         var admin = Admin();
         var adminNotebooks = NotebooksOf(admin, 9);
 
-        var blocked = await new CreateNotebookCommandHandler(full, new FakeRepository<Page>(), new FakeUnitOfWork(), new FakeFileStorage(), TestEntitlements.For(user, full))
+        var blocked = await new CreateNotebookCommandHandler(full, new FakeRepository<Page>(), new FakeUnitOfWork(), new FakeFileStorage(), new FakeRepository<CustomTemplate>(), TestEntitlements.For(user, full))
             .Handle(new(user.Id, "One more", Template.Blank), CancellationToken.None);
-        var allowed = await new CreateNotebookCommandHandler(adminNotebooks, new FakeRepository<Page>(), new FakeUnitOfWork(), new FakeFileStorage(), TestEntitlements.For(admin, adminNotebooks))
+        var allowed = await new CreateNotebookCommandHandler(adminNotebooks, new FakeRepository<Page>(), new FakeUnitOfWork(), new FakeFileStorage(), new FakeRepository<CustomTemplate>(), TestEntitlements.For(admin, adminNotebooks))
             .Handle(new(admin.Id, "One more", Template.Blank), CancellationToken.None);
 
         Assert.Equal(BillingApplicationErrors.NotebookLimitReached, blocked.Error);

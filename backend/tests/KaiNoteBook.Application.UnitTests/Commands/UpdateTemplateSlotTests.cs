@@ -28,8 +28,8 @@ public class UpdateTemplateSlotTests
         var result = await handler.Handle(new(notebook.Id, page.Id, OwnerId, null, "ideas:3", null, true), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(new TemplateSlot("Marketing", false), result.Value.Slots["ideas:2"]);
-        Assert.Equal(new TemplateSlot(null, true), result.Value.Slots["ideas:3"]);
+        Assert.Equal(TemplateSlot.Create("Marketing", false), result.Value.Slots["ideas:2"]);
+        Assert.Equal(TemplateSlot.Create(null, true), result.Value.Slots["ideas:3"]);
         Assert.Equal(2, uow.Saves);
     }
 
@@ -74,7 +74,7 @@ public class UpdateTemplateSlotTests
         var moved = await handler.Handle(new(notebook.Id, page.Id, OwnerId, null, "ideas:2", null, false, 40, -25), CancellationToken.None);
         var back = await handler.Handle(new(notebook.Id, page.Id, OwnerId, null, "ideas:2", null, false, 0, 0), CancellationToken.None);
 
-        Assert.Equal(new TemplateSlot(null, false, 40, -25), moved.Value.Slots["ideas:2"]);
+        Assert.Equal(TemplateSlot.Create(null, false, 40, -25), moved.Value.Slots["ideas:2"]);
         Assert.Empty(back.Value.Slots);
     }
 
@@ -83,7 +83,7 @@ public class UpdateTemplateSlotTests
     {
         var (notebook, page, handler, _) = Setup();
 
-        var result = await handler.Handle(new(notebook.Id, page.Id, OwnerId, null, "main", null, false, Page.MaxSlotOffset + 1, 0), CancellationToken.None);
+        var result = await handler.Handle(new(notebook.Id, page.Id, OwnerId, null, "main", null, false, TemplateSlot.MaxOffset + 1, 0), CancellationToken.None);
 
         Assert.Equal(NotebookErrors.SlotOffsetInvalid, result.Error);
     }

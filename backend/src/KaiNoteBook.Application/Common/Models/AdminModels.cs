@@ -70,6 +70,10 @@ public sealed record PagedDto<T>(IReadOnlyList<T> Items, int Page, int PageSize,
 public sealed record AdminRunDto(Guid Id, string TaskName, RunStatus Status, RunTrigger Trigger, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt, string? Error);
 
 /// <summary>One user in full, for support: account, plan, subscription, usage this period and recent runs. No notebook content.</summary>
+/// <param name="Complimentary">On Pro without paying: an admin, or given the plan by an admin.</param>
+/// <param name="ComplimentaryProUntil">When a Pro plan given by an admin ends, if one is running.</param>
+/// <param name="AdminFromList">The address is on the <c>Admin:Emails</c> list, so the role can only be taken away by removing it there.</param>
+/// <param name="AdminByHand">An admin made this user an admin.</param>
 public sealed record AdminUserDto(
     Guid Id,
     string? Email,
@@ -79,6 +83,9 @@ public sealed record AdminUserDto(
     Role Role,
     string Plan,
     bool Complimentary,
+    DateTimeOffset? ComplimentaryProUntil,
+    bool AdminFromList,
+    bool AdminByHand,
     DateTimeOffset CreatedAt,
     int Notebooks,
     int Tasks,
@@ -108,6 +115,14 @@ public sealed record AdminPriceDto(decimal Amount, string Currency, BillingInter
     public static AdminPriceDto From(SubscriptionPrice price) =>
         new(price.Unit.Amount, price.Unit.Currency, price.Interval, price.IntervalCount, price.Quantity, price.MonthlyEquivalent.Amount);
 }
+
+/// <summary>What a sync from the payment provider did. <paramref name="More"/> is true when there were more subscriptions than one run looks at (the least recently changed were left for the next).</summary>
+/// <param name="Checked">Subscriptions looked at.</param>
+/// <param name="SubscriptionsUpdated">Subscriptions whose status, period, ending or price changed.</param>
+/// <param name="PaymentsAdded">Ledger lines that were new, or that went from failed to paid.</param>
+/// <param name="RefundsRecorded">Refunds that were new or larger than what was known.</param>
+/// <param name="Failed">Subscriptions that could not be read from the provider; the rest still went through.</param>
+public sealed record PaymentSyncDto(int Checked, int SubscriptionsUpdated, int PaymentsAdded, int RefundsRecorded, int Failed, bool More);
 
 /// <summary>One line of the payment ledger: an invoice, whether it was collected, and how much of it has been given back.</summary>
 public sealed record AdminPaymentDto(string InvoiceId, string? Email, PaymentStatus Status, decimal Amount, decimal Refunded, string Currency, DateTimeOffset At)

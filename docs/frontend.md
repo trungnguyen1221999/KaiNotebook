@@ -33,7 +33,7 @@ Server code runs in Node and calls the backend over HTTPS, which is why local de
 | `/dashboard/pricing` | Plans and the FAQ |
 | `/dashboard/settings/...` | Profile, Appearance, Notifications, Plan and billing |
 | `/notebooks/[id]` | The workspace |
-| `/admin`, `/admin/live`, `/admin/traffic`, `/admin/users`, `/admin/users/[id]`, `/admin/revenue`, `/admin/plans`, `/admin/integrations` | The admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range and comparison, the Live View of visitors (map, page views per minute, behaviour), traffic (visits, funnel, top pages, referrers, places), users, revenue, plan settings, and the editor for the outside services' keys and models. The layout calls `requireAdmin()`, which asks the backend whether the user is an admin and redirects everyone else |
+| `/admin`, `/admin/live`, `/admin/traffic`, `/admin/users`, `/admin/users/[id]`, `/admin/revenue`, `/admin/plans`, `/admin/integrations`, `/admin/audit` | The admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range and comparison, the Live View of visitors (map, page views per minute, behaviour), traffic (visits, funnel, top pages, referrers, places), users (with the actions on a user's page), revenue, plan settings, the editor for the outside services' keys and models, and the audit log. The layout calls `requireAdmin()`, which asks the backend whether the user is an admin and redirects everyone else |
 
 **Route handlers** (`app/api`) exist only for what a server component or action cannot do well (streams and binary data):
 

@@ -2,7 +2,7 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 
-import type { AdminOverview, AdminRevenue, AdminSettings, AdminUser, AdminUserRow, Integrations, LiveView, Paged, Traffic, UserListQuery } from "@/lib/admin/types";
+import type { AdminOverview, AdminRevenue, AdminSettings, AdminTemplate, AdminUser, AdminUserRow, AuditEntry, Integrations, LiveView, Paged, Traffic, UserListQuery } from "@/lib/admin/types";
 import { requireUser } from "@/lib/auth/session";
 import { BackendApiError, backendApi, backendApiOrNull } from "@/lib/notebooks/api";
 import { getMe } from "@/lib/settings/service";
@@ -56,6 +56,11 @@ export async function getLiveView(): Promise<LiveView> {
   return (await backendApi("/api/admin/live")).json();
 }
 
+/** The latest admin actions, newest first. */
+export async function getAdminAudit(): Promise<AuditEntry[]> {
+  return (await backendApi("/api/admin/audit?take=200")).json();
+}
+
 export async function listAdminUsers(query: UserListQuery): Promise<Paged<AdminUserRow>> {
   const params = new URLSearchParams({ pageSize: String(USERS_PAGE_SIZE), page: String(query.page ?? 1) });
   for (const key of ["search", "accountType", "role", "plan", "sort"] as const) {
@@ -83,4 +88,15 @@ export async function getAdminRevenue(range: { from?: string; to?: string; compa
 
 export async function getAdminSettings(): Promise<AdminSettings> {
   return (await backendApi("/api/admin/settings")).json();
+}
+
+/** Every template, drafts and retired ones too, with where each is used. */
+export async function listAdminTemplates(): Promise<AdminTemplate[]> {
+  return (await backendApi("/api/admin/templates")).json();
+}
+
+/** One template for the editor, or null when there is no such template. */
+export async function getAdminTemplate(id: string): Promise<AdminTemplate | null> {
+  const res = await backendApiOrNull(`/api/admin/templates/${encodeURIComponent(id)}`);
+  return res ? res.json() : null;
 }

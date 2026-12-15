@@ -51,13 +51,30 @@ internal sealed class FakeRepository<T> : IRepository<T> where T : Entity
         Task.FromResult(_items.FirstOrDefault(i => i.Id == id));
 
     public Task<T?> FirstOrDefaultAsync(ISpecification<T> specification, CancellationToken cancellationToken = default) =>
-        Task.FromResult(_items.FirstOrDefault(specification.Criteria!.Compile()));
+        Task.FromResult(_items.FirstOrDefault(Matching(specification)));
 
     public Task<IReadOnlyList<T>> ListAsync(ISpecification<T> specification, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<T>>([.. _items.Where(specification.Criteria!.Compile())]);
+        Task.FromResult<IReadOnlyList<T>>([.. _items.Where(Matching(specification))]);
+
+    private static Func<T, bool> Matching(ISpecification<T> specification) => specification.Criteria?.Compile() ?? (_ => true);
 
     public void Add(T entity) => _items.Add(entity);
     public void Remove(T entity) => _items.Remove(entity);
+}
+
+/// <summary>Remembers what was written to the admin audit log.</summary>
+internal sealed class FakeAudit : IAdminAuditLog
+{
+    public List<(Guid Actor, string Action, string Target, string? Detail)> Entries { get; } = [];
+
+    public Task RecordAsync(Guid actorId, string action, string target, string? detail, CancellationToken cancellationToken = default)
+    {
+        Entries.Add((actorId, action, target, detail));
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<AuditEntryDto>> ListRecentAsync(string actionPrefix, int take, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<AuditEntryDto>>([.. Entries.Select(e => new AuditEntryDto(DateTimeOffset.UnixEpoch, "admin@example.com", e.Action, e.Target, e.Detail))]);
 }
 
 internal sealed class FakeSpeechToText : ISpeechToTextService
@@ -240,6 +257,15 @@ internal sealed class FakePaymentGateway : IPaymentGateway
 
     public Task<PaymentNotice?> ReadWebhookAsync(string payload, string signature, CancellationToken cancellationToken = default) =>
         signature == "valid" && Webhooks.TryGetValue(payload, out var notice) ? Task.FromResult(notice) : throw new PaymentWebhookException("bad signature");
+
+    public Task<CustomerSnapshot> GetCustomerSnapshotAsync(string customerId, CancellationToken cancellationToken = default)
+    {
+        if (Fails) throw new InvalidOperationException("provider down");
+        return Task.FromResult(Snapshots.TryGetValue(customerId, out var snapshot) ? snapshot : throw new InvalidOperationException("unknown customer"));
+    }
+
+    /// <summary>What <see cref="GetCustomerSnapshotAsync"/> returns for a customer; one that isn't here fails like an unreachable provider.</summary>
+    public Dictionary<string, CustomerSnapshot> Snapshots { get; } = [];
 
     public Task CancelSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default)
     {

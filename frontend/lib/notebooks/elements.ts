@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TEMPLATE_KEYS, type PageTemplate } from "@/lib/notebooks/templates";
+import { isTemplateKey, type TemplateKey } from "@/lib/notebooks/templates";
 
 /**
  * Things placed on a notebook page. Shared by the workspace (client) and the
@@ -234,7 +234,7 @@ export type PageSlot = {
   y?: number;
 };
 
-export type NotebookPage = { id: string; template: PageTemplate; /** Edits to the template's printed areas, by slot key (e.g. "ideas:2"). */ slots?: Record<string, PageSlot> };
+export type NotebookPage = { id: string; template: TemplateKey; /** Edits to the template's printed areas, by slot key (e.g. "ideas:2"). */ slots?: Record<string, PageSlot> };
 
 /** Everything a notebook's pages contain. */
 export type NotebookDoc = { pages: NotebookPage[]; elements: PageElement[] };
@@ -291,7 +291,7 @@ export const saveSchema = z.object({
   notebookId: z.uuid(),
   /** The full ordered page list, sent only when pages changed. */
   pages: z
-    .array(z.object({ id: z.uuid(), template: z.enum(TEMPLATE_KEYS as [string, ...string[]]) }))
+    .array(z.object({ id: z.uuid(), template: z.string().refine(isTemplateKey, "Unknown template.") }))
     .min(1)
     .max(500)
     .optional(),

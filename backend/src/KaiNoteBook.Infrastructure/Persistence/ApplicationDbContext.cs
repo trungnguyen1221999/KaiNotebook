@@ -1,6 +1,7 @@
 using KaiNoteBook.Domain.Billing;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Scheduling.Entities;
+using KaiNoteBook.Domain.Templates;
 using KaiNoteBook.Domain.Users.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,6 +26,7 @@ public sealed class ApplicationDbContext : DbContext
     public DbSet<TaskRun> TaskRuns => Set<TaskRun>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<CustomTemplate> CustomTemplates => Set<CustomTemplate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

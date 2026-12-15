@@ -3,6 +3,7 @@ using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Integrations;
 using KaiNoteBook.Application.Queries.Admin;
+using KaiNoteBook.Application.UnitTests.TestDoubles;
 
 namespace KaiNoteBook.Application.UnitTests.Commands;
 
@@ -37,20 +38,6 @@ public class IntegrationTests
         }
 
         public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-    }
-
-    private sealed class FakeAudit : IAdminAuditLog
-    {
-        public List<(Guid Actor, string Action, string Target, string? Detail)> Entries { get; } = [];
-
-        public Task RecordAsync(Guid actorId, string action, string target, string? detail, CancellationToken cancellationToken = default)
-        {
-            Entries.Add((actorId, action, target, detail));
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyList<AuditEntryDto>> ListRecentAsync(string actionPrefix, int take, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AuditEntryDto>>([.. Entries.Select(e => new AuditEntryDto(DateTimeOffset.UnixEpoch, "admin@example.com", e.Action, e.Target, e.Detail))]);
     }
 
     private static UpdateIntegrationCommandHandler Handler(FakeSettings settings, FakeAudit audit) => new(settings, audit);

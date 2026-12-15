@@ -16,19 +16,23 @@ import { UserRealtime } from "@/components/realtime/user-realtime";
 import { Toaster } from "@/components/ui/toast";
 import { requireUser } from "@/lib/auth/session";
 import { getEntitlements } from "@/lib/billing/service";
+import { getPublishedTemplates } from "@/lib/notebooks/queries";
+import { CustomTemplatesProvider } from "@/components/templates/custom-templates-context";
 import { dashboardCounts } from "@/lib/scheduler/service";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser("/dashboard");
-  const [counts, entitlements] = await Promise.all([
+  const [counts, entitlements, templates] = await Promise.all([
     dashboardCounts().catch(() => ({ notebooks: 0, tasks: 0, running: 0 })),
     getEntitlements(),
+    getPublishedTemplates(),
   ]);
 
   return (
     <Toaster>
       <AccountProvider guest={user.accountType === "Guest"}>
         <BillingProvider initial={entitlements}>
+          <CustomTemplatesProvider offered={templates}>
           <CreateNotebookProvider>
             <div className="min-h-svh bg-background">
               <header className="sticky top-0 z-20 border-b bg-background/80 backdrop-blur-lg">
@@ -60,6 +64,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
               <UserRealtime refresh />
             </div>
           </CreateNotebookProvider>
+          </CustomTemplatesProvider>
         </BillingProvider>
       </AccountProvider>
     </Toaster>

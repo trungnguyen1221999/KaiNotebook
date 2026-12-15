@@ -2,6 +2,7 @@ using System.Text.Json;
 using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Commands.Billing;
 using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.UnitTests.TestDoubles;
 using KaiNoteBook.Domain.Billing;
 using KaiNoteBook.Domain.Common;
@@ -160,8 +161,8 @@ public class RevenueTests
             Assert.Equal(s.GrantsPro(Now, Grace), condition(s));
             Assert.Equal(s.GrantsPro(Now, Grace), s.IsPaidUp(cutoff));
         });
-        Assert.True(cases.Any(condition));
-        Assert.True(cases.Any(s => !condition(s)));
+        Assert.Contains(cases, s => condition(s));
+        Assert.Contains(cases, s => !condition(s));
     }
 
     // ---- The calculator
@@ -314,6 +315,60 @@ public class RevenueTests
         Assert.Equal(saves, uow.Saves);
         Assert.Equal(29.99m, Assert.Single(subscription.Payments).Amount.Amount);
         Assert.Equal(29.99m, subscription.Price!.MonthlyEquivalent.Amount);
+    }
+
+    // ---- Catching up with Stripe
+
+    [Fact]
+    public async Task Syncing_fills_in_the_price_the_missed_invoices_and_the_refunds_and_running_it_again_changes_nothing()
+    {
+        var subscription = Running("cus_1", price: null);
+        var payments = new FakePaymentGateway();
+        payments.Snapshots["cus_1"] = new CustomerSnapshot(
+            new PaymentSubscriptionState("cus_1", "sub_1", SubscriptionStatus.Active, Now.AddDays(10), false, Now, SubscriptionPrice.Create(Eur(29.99m), BillingInterval.Month)),
+            [new InvoiceNotice("cus_1", "in_1", Eur(29.99m), true, Now.AddDays(-35)), new InvoiceNotice("cus_1", "in_2", Eur(29.99m), true, Now.AddDays(-5)), new InvoiceNotice("cus_1", "in_3", Eur(29.99m), false, Now.AddDays(-2))],
+            [new RefundNotice("cus_1", "in_1", Eur(10m), Now.AddDays(-30))]);
+        var uow = new FakeUnitOfWork();
+        var audit = new FakeAudit();
+        var admin = Guid.NewGuid();
+        var handler = new SyncPaymentsCommandHandler(new FakeRepository<Subscription>(subscription), payments, uow, new FakeLiveNotifier(), new FakeUserNotifier(), audit, NullLogger<SyncPaymentsCommandHandler>.Instance);
+
+        var first = await handler.Handle(new(admin), CancellationToken.None);
+        var again = await handler.Handle(new(admin), CancellationToken.None);
+
+        Assert.Equal(new PaymentSyncDto(1, 1, 3, 1, 0, false), first.Value);
+        Assert.Equal(new PaymentSyncDto(1, 0, 0, 0, 0, false), again.Value);
+        Assert.Equal(29.99m, subscription.Price!.Unit.Amount);
+        Assert.Equal([PaymentStatus.Paid, PaymentStatus.Paid, PaymentStatus.Failed], subscription.Payments.OrderBy(p => p.InvoiceId).Select(p => p.Status));
+        Assert.Equal(10m, subscription.Payments.Single(p => p.InvoiceId == "in_1").Refunded.Amount);
+        Assert.Equal([(admin, SyncPaymentsCommandHandler.AuditAction, "stripe"), (admin, SyncPaymentsCommandHandler.AuditAction, "stripe")], audit.Entries.Select(e => (e.Actor, e.Action, e.Target)));
+        Assert.Contains("3 payments", audit.Entries[0].Detail);
+    }
+
+    [Fact]
+    public async Task A_customer_stripe_cannot_be_read_for_is_counted_and_does_not_stop_the_others()
+    {
+        var unreachable = Running("cus_gone", price: null);
+        var fine = Running("cus_ok", price: null);
+        var payments = new FakePaymentGateway();
+        payments.Snapshots["cus_ok"] = new CustomerSnapshot(null, [new InvoiceNotice("cus_ok", "in_9", Eur(5m), true, Now)], []);
+        var handler = new SyncPaymentsCommandHandler(new FakeRepository<Subscription>(unreachable, fine), payments, new FakeUnitOfWork(), new FakeLiveNotifier(), new FakeUserNotifier(), new FakeAudit(), NullLogger<SyncPaymentsCommandHandler>.Instance);
+
+        var result = await handler.Handle(new(Guid.NewGuid()), CancellationToken.None);
+
+        Assert.Equal(new PaymentSyncDto(2, 0, 1, 0, 1, false), result.Value);
+        Assert.Single(fine.Payments);
+    }
+
+    [Fact]
+    public async Task Syncing_needs_payments_to_be_set_up()
+    {
+        var handler = new SyncPaymentsCommandHandler(new FakeRepository<Subscription>(), new FakePaymentGateway { IsConfigured = false }, new FakeUnitOfWork(), new FakeLiveNotifier(), new FakeUserNotifier(), new FakeAudit(), NullLogger<SyncPaymentsCommandHandler>.Instance);
+
+        var result = await handler.Handle(new(Guid.NewGuid()), CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(KaiNoteBook.Application.Common.PaymentErrors.NotConfigured, result.Error);
     }
 
     // ---- The stored steps of a run still read back

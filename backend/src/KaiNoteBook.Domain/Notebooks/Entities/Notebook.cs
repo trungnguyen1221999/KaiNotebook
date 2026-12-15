@@ -20,8 +20,14 @@ public sealed class Notebook : AuditableEntity
     public string Emoji { get; private set; }
     public Cover Cover { get; private set; }
 
-    /// <summary>Default template applied to new pages added to this notebook.</summary>
+    /// <summary>Default template applied to new pages added to this notebook. <see cref="Template.Blank"/> when an admin-made one is the default (see <see cref="DefaultCustomTemplateId"/>).</summary>
     public Template DefaultTemplate { get; private set; }
+
+    /// <summary>The admin-made template that is the default for new pages, if the notebook uses one instead of a built-in one.</summary>
+    public Guid? DefaultCustomTemplateId { get; private set; }
+
+    /// <summary>The default for new pages as a choice, built-in or admin-made.</summary>
+    public TemplateChoice DefaultChoice => TemplateChoice.Of(DefaultTemplate, DefaultCustomTemplateId);
 
     public LinkAccess LinkAccess { get; private set; }
 
@@ -31,7 +37,7 @@ public sealed class Notebook : AuditableEntity
     private Notebook() { }
 #pragma warning restore CS8618
 
-    public static Notebook Create(Guid ownerId, string title, Template defaultTemplate, string emoji = "📓")
+    public static Notebook Create(Guid ownerId, string title, TemplateChoice defaultTemplate, string emoji = "📓")
     {
         if (string.IsNullOrWhiteSpace(title)) throw new DomainException(NotebookErrors.TitleRequired);
 
@@ -43,7 +49,8 @@ public sealed class Notebook : AuditableEntity
             Title = title.Trim(),
             Emoji = emoji.Trim(),
             Cover = Cover.Default,
-            DefaultTemplate = defaultTemplate,
+            DefaultTemplate = defaultTemplate.Template,
+            DefaultCustomTemplateId = defaultTemplate.CustomTemplateId,
             LinkAccess = LinkAccess.Restricted,
             CreatedAt = now,
             UpdatedAt = now,
@@ -72,9 +79,10 @@ public sealed class Notebook : AuditableEntity
         Touch();
     }
 
-    public void ChangeDefaultTemplate(Template template)
+    public void ChangeDefaultTemplate(TemplateChoice template)
     {
-        DefaultTemplate = template;
+        DefaultTemplate = template.Template;
+        DefaultCustomTemplateId = template.CustomTemplateId;
         Touch();
     }
 
@@ -97,8 +105,8 @@ public sealed class Notebook : AuditableEntity
     /// IPageRepository for the notebook's existing pages; Notebook doesn't hold them).
     /// <paramref name="id"/> lets the caller use an id already known on the client.
     /// </summary>
-    public Page AddPage(int position, Template? template = null, Guid? id = null) =>
-        Page.Create(Id, position, template ?? DefaultTemplate, id);
+    public Page AddPage(int position, TemplateChoice? template = null, Guid? id = null) =>
+        Page.Create(Id, position, template ?? DefaultChoice, id);
 
     /// <summary>
     /// Invites someone by email. Throws if that email is already invited —

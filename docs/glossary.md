@@ -5,9 +5,9 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | Term | Meaning |
 | --- | --- |
 | **Account type** | `Guest` or `Google`: how a user signed in. Independent of the *role* |
-| **Admin** | A user with the Admin role, given automatically when their Google email is in `Admin:Emails` (and removed when it no longer is). Gets the Pro plan for free and may open the admin dashboard |
+| **Admin** | A user with the Admin role: given when their Google email is in `Admin:Emails` (and removed when it no longer is), or by hand by another admin. Gets the Pro plan for free and may open the admin dashboard |
 | **Admin dashboard** | The owner's area (`/admin`): overview, Live View, traffic, revenue, users, plans and integrations. Shows counts and account details, never notebooks. See [admin-dashboard.md](admin-dashboard.md) |
-| **Audit log** | `admin_audit_log`: who changed which setting (or did which admin action), never the values |
+| **Audit log** | `admin_audit_log`: who did which admin action (changed a setting, synced payments, gave Pro, changed a role, deleted an account), never the values. Shown at `/admin/audit` |
 | **Agent** | The AI assistant that works inside a notebook: it answers, writes on pages, draws and searches |
 | **AI cursor** | The tool that lets a user select part of a page and ask the AI about it or Explain it |
 | **AI use** | The unit of the AI allowance: one chat message, one Explain, or one voice-note session. Scheduled tasks use task runs instead |
@@ -15,7 +15,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Anniversary** | The day of the month an account was created. The Free plan's monthly AI period starts over on it |
 | **Chat mode / write mode** | The two ways to use the agent. Chat answers in text; write changes the page |
 | **Command / query** | A use case that changes data (command) or only reads (query), sent through MediatR to exactly one handler |
-| **Complimentary** | A plan given without paying, such as Pro for an admin |
+| **Complimentary** | A plan given without paying: Pro for an admin, or Pro an admin gave a user for a number of days |
 | **Cover** | A notebook's front: a preset colour or an uploaded image |
 | **Destination** | Where a scheduled task writes: an existing notebook, a new notebook, or a new notebook on every run |
 | **Domain event** | Something an entity records that other code reacts to after the change is saved, for example an invite email or deleting files |

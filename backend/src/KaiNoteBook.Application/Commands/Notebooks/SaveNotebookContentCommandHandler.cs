@@ -1,8 +1,11 @@
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Specifications.Notebooks;
+using KaiNoteBook.Application.Templates;
 using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Notebooks.ValueObjects;
+using KaiNoteBook.Domain.Templates;
 using MediatR;
 
 namespace KaiNoteBook.Application.Commands.Notebooks;
@@ -12,12 +15,14 @@ public sealed class SaveNotebookContentCommandHandler : IRequestHandler<SaveNote
     private readonly IRepository<Notebook> _notebooks;
     private readonly IRepository<Page> _pages;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IRepository<CustomTemplate> _templates;
 
-    public SaveNotebookContentCommandHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IUnitOfWork unitOfWork)
+    public SaveNotebookContentCommandHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IUnitOfWork unitOfWork, IRepository<CustomTemplate> templates)
     {
         _notebooks = notebooks;
         _pages = pages;
         _unitOfWork = unitOfWork;
+        _templates = templates;
     }
 
     public async Task<Result> Handle(SaveNotebookContentCommand request, CancellationToken cancellationToken)
@@ -33,6 +38,17 @@ public sealed class SaveNotebookContentCommandHandler : IRequestHandler<SaveNote
         // notebook membership one at a time.
         var pages = (await _pages.ListAsync(new PagesByNotebookSpecification(request.NotebookId), cancellationToken)).ToDictionary(p => p.Id);
 
+        // Which paper each page is asked to have is checked before anything changes, so a template that isn't available refuses the whole save.
+        var choices = new Dictionary<Guid, TemplateChoice>();
+        foreach (var order in request.Pages ?? [])
+        {
+            var choice = await TemplateChoices.ResolveAsync(
+                _templates, order.Template, order.CustomTemplateId,
+                id => notebook.DefaultCustomTemplateId == id || pages.Values.Any(p => p.CustomTemplateId == id), cancellationToken);
+            if (choice.IsFailure) return Result.Failure(choice.Error!);
+            choices[order.Id] = choice.Value;
+        }
+
         try
         {
             foreach (var deletedId in request.DeletedPageIds)
@@ -47,11 +63,11 @@ public sealed class SaveNotebookContentCommandHandler : IRequestHandler<SaveNote
                     if (pages.TryGetValue(order.Id, out var page))
                     {
                         page.MoveTo(order.Position);
-                        page.ChangeTemplate(order.Template);
+                        page.ChangeTemplate(choices[order.Id]);
                     }
                     else
                     {
-                        var newPage = notebook.AddPage(order.Position, order.Template, order.Id);
+                        var newPage = notebook.AddPage(order.Position, choices[order.Id], order.Id);
                         _pages.Add(newPage);
                         pages[newPage.Id] = newPage;
                     }

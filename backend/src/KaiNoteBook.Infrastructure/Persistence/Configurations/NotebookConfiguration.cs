@@ -1,4 +1,5 @@
 using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Templates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -22,6 +23,10 @@ public sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
         // No limit existed in the old app; 32 comfortably covers multi-codepoint emoji (ZWJ sequences, skin tones).
         builder.Property(n => n.Emoji).HasColumnName("emoji").HasMaxLength(32).IsRequired();
         builder.Property(n => n.DefaultTemplate).HasColumnName("template").HasConversion<string>().IsRequired();
+        // An admin-made template that is the default for new pages (the Template column then holds Blank); see PageConfiguration.
+        builder.Property(n => n.DefaultCustomTemplateId).HasColumnName("custom_template_id");
+        builder.HasOne<CustomTemplate>().WithMany().HasForeignKey(n => n.DefaultCustomTemplateId).OnDelete(DeleteBehavior.SetNull);
+        builder.Ignore(n => n.DefaultChoice);
         builder.Property(n => n.LinkAccess).HasColumnName("link_access").HasConversion<string>().IsRequired();
         builder.Property(n => n.CreatedAt).HasColumnName("created_at");
         builder.Property(n => n.UpdatedAt).HasColumnName("updated_at");

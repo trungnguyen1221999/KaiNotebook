@@ -15,3 +15,10 @@ public sealed record ConfirmCheckoutCommand(Guid UserId, string CheckoutId) : IR
 
 /// <summary>A notification from the payment provider (body and signature as received).</summary>
 public sealed record HandlePaymentWebhookCommand(string Payload, string Signature) : IRequest<Result>;
+
+/// <summary>
+/// An admin asks to catch the app up with the payment provider: for each customer, read their subscription, invoices and refunds from the provider
+/// and fill in what the app is missing (the price, ledger lines from before the ledger existed or from a notification that never arrived).
+/// Safe to run again: what is already known changes nothing.
+/// </summary>
+public sealed record SyncPaymentsCommand(Guid ActorId) : IRequest<Result<PaymentSyncDto>>;

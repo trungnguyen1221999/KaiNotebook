@@ -5,7 +5,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { isCover, type NotebookCover } from "@/lib/notebooks/covers";
 import type { PageSlot } from "@/lib/notebooks/elements";
 import { isLinkAccess, isShareRole, type LinkAccess, type NotebookRole, type ShareRole } from "@/lib/notebooks/sharing";
-import { isTemplate, type PageTemplate } from "@/lib/notebooks/templates";
+import { isCustomKey, customIdOf, customKey, isTemplate, type TemplateKey, type CustomTemplate } from "@/lib/notebooks/templates";
 
 /**
  * The .NET backend's notebook enums are C# PascalCase member names
@@ -16,8 +16,13 @@ import { isTemplate, type PageTemplate } from "@/lib/notebooks/templates";
 const toPascalCase = (kebab: string) => kebab.split("-").map((s) => s[0]!.toUpperCase() + s.slice(1)).join("");
 const fromPascalCase = (pascal: string) => pascal.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
-export const toApiTemplate = (template: PageTemplate): string => toPascalCase(template);
-export const fromApiTemplate = (value: string): PageTemplate => {
+/** The backend's two fields for a template: the built-in one (`Blank` for an admin-made one) and the admin-made one's id, if any. */
+export const toApiTemplate = (key: TemplateKey): { template: string; customTemplateId: string | null } =>
+  isCustomKey(key) ? { template: "Blank", customTemplateId: customIdOf(key) } : { template: toPascalCase(key), customTemplateId: null };
+
+/** The template key from the backend's two fields: the admin-made one if there is one, otherwise the built-in one. */
+export const fromApiTemplate = (value: string, customTemplateId?: string | null): TemplateKey => {
+  if (customTemplateId) return customKey(customTemplateId);
   const key = fromPascalCase(value);
   return isTemplate(key) ? key : "blank";
 };
@@ -53,6 +58,8 @@ export type NotebookApiDto = {
   emoji: string;
   cover: { preset: string; customImageKey: string | null };
   template: string;
+  /** An admin-made template that is the default for new pages, if the notebook uses one. */
+  customTemplateId: string | null;
   linkAccess: string;
   updatedAt: string;
   /** A short-lived signed URL for the custom cover image, when there is one. */
@@ -69,7 +76,7 @@ export type AssetApiDto = { url: string; size: number | null; contentType: strin
 export type TemplateSlotApiDto = { label: string | null; hidden: boolean; offsetX: number; offsetY: number };
 
 /** The `PageDto`/`ElementDto`/`NotebookContentDto` shapes returned by `GET /api/notebooks/{id}/content`. */
-export type PageApiDto = { id: string; position: number; template: string; slots: Record<string, TemplateSlotApiDto> };
+export type PageApiDto = { id: string; position: number; template: string; customTemplateId: string | null; slots: Record<string, TemplateSlotApiDto> };
 export type ElementApiDto = {
   id: string;
   pageId: string;
@@ -81,7 +88,7 @@ export type ElementApiDto = {
   zIndex: number;
   dataJson: string;
 };
-export type NotebookContentApiDto = { pages: PageApiDto[]; elements: ElementApiDto[] };
+export type NotebookContentApiDto = { pages: PageApiDto[]; elements: ElementApiDto[]; customTemplates: CustomTemplate[] };
 
 /** The backend's template edits as the workspace keeps them: only what differs from the template's default. */
 export function fromApiSlots(slots: PageApiDto["slots"] | undefined): Record<string, PageSlot> | undefined {

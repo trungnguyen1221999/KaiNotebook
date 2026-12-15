@@ -151,7 +151,7 @@ public sealed class ListAdminUsersQueryHandler : IRequestHandler<ListAdminUsersQ
         };
 
         var filter = new AdminUserFilter(search, request.AccountType, request.Role, plan, sort);
-        return _store.ListUsersAsync(filter, _clock.GetUtcNow() - _plans.PastDueGrace, Math.Max(request.Page, 1), pageSize, cancellationToken);
+        return _store.ListUsersAsync(filter, _clock.GetUtcNow(), _clock.GetUtcNow() - _plans.PastDueGrace, Math.Max(request.Page, 1), pageSize, cancellationToken);
     }
 }
 
@@ -161,13 +161,15 @@ public sealed class GetAdminUserQueryHandler : IRequestHandler<GetAdminUserQuery
 
     private readonly IAdminReadStore _store;
     private readonly IAiUsageStore _usage;
+    private readonly IAdminEmailPolicy _adminEmails;
     private readonly PlanCatalog _plans;
     private readonly TimeProvider _clock;
 
-    public GetAdminUserQueryHandler(IAdminReadStore store, IAiUsageStore usage, PlanCatalog plans, TimeProvider clock)
+    public GetAdminUserQueryHandler(IAdminReadStore store, IAiUsageStore usage, IAdminEmailPolicy adminEmails, PlanCatalog plans, TimeProvider clock)
     {
         _store = store;
         _usage = usage;
+        _adminEmails = adminEmails;
         _plans = plans;
         _clock = clock;
     }
@@ -193,7 +195,10 @@ public sealed class GetAdminUserQueryHandler : IRequestHandler<GetAdminUserQuery
             user.AccountType,
             user.Role,
             plan == Plan.Paid ? "Pro" : "Free",
-            Complimentary: user.Role == Domain.Users.ValueObjects.Role.Admin,
+            Complimentary: user.Role == Domain.Users.ValueObjects.Role.Admin || user.HasComplimentaryPro(now),
+            user.HasComplimentaryPro(now) ? user.ComplimentaryProUntil : null,
+            AdminFromList: user.Email is { } email && _adminEmails.IsAdminEmail(email),
+            AdminByHand: user.Role == Domain.Users.ValueObjects.Role.Admin && user.AdminGrantedByHand,
             user.CreatedAt,
             data.Notebooks,
             data.Tasks,
@@ -273,6 +278,19 @@ public sealed class GetAdminRevenueQueryHandler : IRequestHandler<GetAdminRevenu
     }
 
     private static DateTimeOffset StartOf(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+}
+
+public sealed class GetAdminAuditQueryHandler : IRequestHandler<GetAdminAuditQuery, IReadOnlyList<AuditEntryDto>>
+{
+    private readonly IAdminAuditLog _audit;
+
+    public GetAdminAuditQueryHandler(IAdminAuditLog audit)
+    {
+        _audit = audit;
+    }
+
+    public Task<IReadOnlyList<AuditEntryDto>> Handle(GetAdminAuditQuery request, CancellationToken cancellationToken) =>
+        _audit.ListRecentAsync("", request.Take <= 0 ? GetAdminAuditQuery.DefaultTake : Math.Min(request.Take, GetAdminAuditQuery.MaxTake), cancellationToken);
 }
 
 public sealed class GetAdminSettingsQueryHandler : IRequestHandler<GetAdminSettingsQuery, AdminSettingsDto>

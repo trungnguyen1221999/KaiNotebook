@@ -12,9 +12,6 @@ namespace KaiNoteBook.Domain.Notebooks.Entities;
 /// </summary>
 public sealed class Page : AuditableEntity
 {
-    public const int MaxSlotLabelLength = 80;
-    /// <summary>How far a template area may be dragged from its printed spot, in page pixels (a page is 816×1056).</summary>
-    public const double MaxSlotOffset = 2000;
     private const int MaxSlots = 64;
 
     private readonly List<Element> _elements = [];
@@ -23,6 +20,12 @@ public sealed class Page : AuditableEntity
     public Guid NotebookId { get; private set; }
     public int Position { get; private set; }
     public Template Template { get; private set; }
+
+    /// <summary>The admin-made template this page uses instead of a built-in one; <see cref="Template"/> is then <see cref="ValueObjects.Template.Blank"/>.</summary>
+    public Guid? CustomTemplateId { get; private set; }
+
+    /// <summary>The paper as a choice, built-in or admin-made.</summary>
+    public TemplateChoice Choice => TemplateChoice.Of(Template, CustomTemplateId);
 
     public IReadOnlyCollection<Element> Elements => _elements.AsReadOnly();
 
@@ -37,7 +40,7 @@ public sealed class Page : AuditableEntity
     // (Application, Infrastructure), the only way to create a Page is Notebook.AddPage.
     // `id` lets the caller use an id already known on the client (e.g. a page
     // created optimistically in the browser before it's ever synced).
-    internal static Page Create(Guid notebookId, int position, Template template, Guid? id = null)
+    internal static Page Create(Guid notebookId, int position, TemplateChoice template, Guid? id = null)
     {
         if (position < 0) throw new DomainException(NotebookErrors.PagePositionNegative);
 
@@ -47,7 +50,8 @@ public sealed class Page : AuditableEntity
             Id = id ?? Guid.NewGuid(),
             NotebookId = notebookId,
             Position = position,
-            Template = template,
+            Template = template.Template,
+            CustomTemplateId = template.CustomTemplateId,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -59,10 +63,11 @@ public sealed class Page : AuditableEntity
         Touch();
     }
 
-    public void ChangeTemplate(Template template)
+    public void ChangeTemplate(TemplateChoice template)
     {
-        if (template == Template) return;
-        Template = template;
+        if (template == Choice) return;
+        Template = template.Template;
+        CustomTemplateId = template.CustomTemplateId;
         // The edits belong to the old template's printed areas.
         _slots = [];
         Touch();
@@ -76,19 +81,17 @@ public sealed class Page : AuditableEntity
     {
         if (string.IsNullOrEmpty(key) || key.Length > 40 || !key.All(c => char.IsAsciiLetterOrDigit(c) || c is ':' or '_' or '-'))
             throw new DomainException(NotebookErrors.SlotKeyInvalid);
-        label = label?.Trim();
-        if (label is { Length: > MaxSlotLabelLength }) throw new DomainException(NotebookErrors.SlotLabelTooLong);
-        if (!double.IsFinite(offsetX) || !double.IsFinite(offsetY) || Math.Abs(offsetX) > MaxSlotOffset || Math.Abs(offsetY) > MaxSlotOffset)
-            throw new DomainException(NotebookErrors.SlotOffsetInvalid);
+        // The slot is checked first, so an invalid edit is refused whether or not it would have been kept.
+        var slot = TemplateSlot.Create(label, hidden, offsetX, offsetY);
 
-        if (label is null && !hidden && offsetX == 0 && offsetY == 0)
+        if (slot.IsDefault)
         {
             _slots.Remove(key);
         }
         else
         {
             if (!_slots.ContainsKey(key) && _slots.Count >= MaxSlots) throw new DomainException(NotebookErrors.TooManySlots);
-            _slots[key] = new TemplateSlot(label, hidden, offsetX, offsetY);
+            _slots[key] = slot;
         }
         Touch();
     }

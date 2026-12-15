@@ -5,7 +5,7 @@ using MediatR;
 namespace KaiNoteBook.Application.Commands.Notebooks;
 
 /// <summary>One page's position/template, as the full desired order — sent only when it changed.</summary>
-public sealed record PageOrder(Guid Id, int Position, Template Template);
+public sealed record PageOrder(Guid Id, int Position, Template Template, Guid? CustomTemplateId = null);
 
 /// <summary>An element to create (new <see cref="Id"/>) or update (an id already on the page).</summary>
 public sealed record ElementUpsert(Guid Id, Guid PageId, string Type, double X, double Y, double Width, double Height, int ZIndex, string DataJson);

@@ -1,5 +1,7 @@
 /** What the backend's `/api/admin/*` endpoints return (see `AdminModels.cs`). Counts and account facts only, never notebook content. */
 
+import type { CustomTemplate } from "@/lib/notebooks/templates";
+
 /** What happened in one stretch of days. */
 export type RangeStats = { signups: number; notebooksCreated: number; aiUses: number; taskRuns: number; runs: number; failedRuns: number };
 
@@ -95,6 +97,12 @@ export type AdminUser = {
   role: Role;
   plan: "Free" | "Pro";
   complimentary: boolean;
+  /** When a Pro plan an admin gave ends; null if none is running. */
+  complimentaryProUntil: string | null;
+  /** The address is on the `Admin:Emails` list, so the role can only be taken away there. */
+  adminFromList: boolean;
+  /** An admin made this user an admin. */
+  adminByHand: boolean;
   createdAt: string;
   notebooks: number;
   tasks: number;
@@ -104,6 +112,17 @@ export type AdminUser = {
   taskRuns: { used: number; limit: number | null; resetsAt: string | null };
   subscription: AdminSubscription | null;
   recentRuns: AdminRun[];
+};
+
+/** What a sync from Stripe did. */
+export type PaymentSync = {
+  checked: number;
+  subscriptionsUpdated: number;
+  paymentsAdded: number;
+  refundsRecorded: number;
+  failed: number;
+  /** There were more subscriptions than one run looks at; run it again for the rest. */
+  more: boolean;
 };
 
 /** One line of the payment ledger: an invoice, whether it was collected, and how much of it has been given back. */
@@ -246,6 +265,12 @@ export type AuditEntry = { at: string; actor: string | null; action: string; tar
 export type Integrations = { canStoreSecrets: boolean; services: Integration[]; recentChanges: AuditEntry[] };
 
 export type IntegrationTest = { ok: boolean; message: string };
+
+/** What an admin sends to make or change a template. */
+export type TemplateInput = Pick<CustomTemplate, "name" | "description" | "category" | "emoji" | "spec">;
+
+/** A template as an admin sees it, with where it is used. */
+export type AdminTemplate = { template: CustomTemplate; usage: { notebooks: number; pages: number }; updatedAt: string };
 
 export type LiveEventKind = "Visit" | "Signup" | "Subscription";
 

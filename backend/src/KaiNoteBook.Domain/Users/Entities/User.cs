@@ -34,6 +34,18 @@ public sealed class User : AuditableEntity
     /// <summary>The master switch for emailing the result of their scheduled tasks; off overrides each task's own setting.</summary>
     public bool NotifyOnTaskRun { get; private set; } = true;
 
+    /// <summary>The longest a Pro plan can be given for.</summary>
+    public const int MaxComplimentaryDays = 3650;
+
+    /// <summary>When the Pro plan an admin gave this user ends, or null if none was given. The plan applies while this is in the future.</summary>
+    public DateTimeOffset? ComplimentaryProUntil { get; private set; }
+
+    /// <summary>
+    /// Whether an admin made this user an admin by hand. A user whose address is on the <c>Admin:Emails</c> list is an admin because of the list
+    /// (and stops being one when taken off it); one made an admin by hand stays one until an admin takes the role away.
+    /// </summary>
+    public bool AdminGrantedByHand { get; private set; }
+
 #pragma warning disable CS8618 // EF Core materializes entities through this constructor, then sets properties by reflection.
     private User() { }
 #pragma warning restore CS8618
@@ -107,15 +119,57 @@ public sealed class User : AuditableEntity
         Touch();
     }
 
+    /// <summary>Makes the user an admin because their address is on the <c>Admin:Emails</c> list.</summary>
     public void PromoteToAdmin()
     {
         Role = Role.Admin;
+        AdminGrantedByHand = false;
+        Touch();
+    }
+
+    /// <summary>Makes the user an admin by an admin's choice. Only a Google account can be one: nothing promotes a guest.</summary>
+    public void MakeAdminByHand()
+    {
+        if (AccountType != AccountType.Google) throw new DomainException(UserErrors.OnlyGoogleAccountsCanBeAdmin);
+
+        Role = Role.Admin;
+        AdminGrantedByHand = true;
         Touch();
     }
 
     public void DemoteToMember()
     {
         Role = Role.Member;
+        AdminGrantedByHand = false;
         Touch();
+    }
+
+    /// <summary>Gives the user the Pro plan for <paramref name="days"/> days from <paramref name="now"/> (replacing any earlier grant), without paying. Only a Google account can use Pro.</summary>
+    public void GrantComplimentaryPro(int days, DateTimeOffset now)
+    {
+        if (AccountType != AccountType.Google) throw new DomainException(UserErrors.OnlyGoogleAccountsCanHavePro);
+        if (days < 1 || days > MaxComplimentaryDays) throw new DomainException(UserErrors.ComplimentaryDaysInvalid(MaxComplimentaryDays));
+
+        ComplimentaryProUntil = now.AddDays(days).ToUniversalTime();
+        Touch();
+    }
+
+    /// <summary>Takes back a Pro plan an admin gave, at once. Does nothing if none was given.</summary>
+    public void RevokeComplimentaryPro()
+    {
+        if (ComplimentaryProUntil is null) return;
+
+        ComplimentaryProUntil = null;
+        Touch();
+    }
+
+    /// <summary>Whether an admin's gift of the Pro plan is running at <paramref name="now"/>.</summary>
+    public bool HasComplimentaryPro(DateTimeOffset now) => ComplimentaryProUntil is { } until && until > now;
+
+    /// <summary>The same question as <see cref="HasComplimentaryPro"/> as a query condition, so the database applies the very same rule.</summary>
+    public static System.Linq.Expressions.Expression<Func<User, bool>> ComplimentaryProAt(DateTimeOffset now)
+    {
+        var at = now.ToUniversalTime();
+        return user => user.ComplimentaryProUntil > at;
     }
 }

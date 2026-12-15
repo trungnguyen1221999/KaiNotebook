@@ -2,7 +2,9 @@ using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Specifications.Notebooks;
+using KaiNoteBook.Application.Specifications.Templates;
 using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Templates;
 using MediatR;
 
 namespace KaiNoteBook.Application.Queries.Notebooks;
@@ -11,11 +13,13 @@ public sealed class GetNotebookContentQueryHandler : IRequestHandler<GetNotebook
 {
     private readonly IRepository<Notebook> _notebooks;
     private readonly IRepository<Page> _pages;
+    private readonly IRepository<CustomTemplate> _templates;
 
-    public GetNotebookContentQueryHandler(IRepository<Notebook> notebooks, IRepository<Page> pages)
+    public GetNotebookContentQueryHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IRepository<CustomTemplate> templates)
     {
         _notebooks = notebooks;
         _pages = pages;
+        _templates = templates;
     }
 
     public async Task<NotebookContentDto?> Handle(GetNotebookContentQuery request, CancellationToken cancellationToken)
@@ -25,6 +29,11 @@ public sealed class GetNotebookContentQueryHandler : IRequestHandler<GetNotebook
         if (NotebookAccess.Resolve(notebook, request.RequestingUserId, request.RequestingUserEmail) is null) return null;
 
         var pages = await _pages.ListAsync(new PagesByNotebookSpecification(request.NotebookId), cancellationToken);
-        return NotebookContentDto.FromEntities(pages);
+
+        // The admin-made templates the pages use, so they can be drawn even if an admin has since stopped offering them.
+        var ids = pages.Select(p => p.CustomTemplateId).Append(notebook.DefaultCustomTemplateId).OfType<Guid>().Distinct().ToList();
+        var templates = ids.Count == 0 ? [] : await _templates.ListAsync(new TemplatesByIdsSpecification(ids), cancellationToken);
+
+        return NotebookContentDto.FromEntities(pages, [.. templates.Select(CustomTemplateDto.From)]);
     }
 }

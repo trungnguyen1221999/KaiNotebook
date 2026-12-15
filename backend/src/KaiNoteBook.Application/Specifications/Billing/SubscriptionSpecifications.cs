@@ -28,3 +28,14 @@ public sealed class SubscriptionWithPaymentsByUserSpecification : BaseSpecificat
         AddInclude(s => s.Payments);
     }
 }
+
+/// <summary>Every subscription (even one whose checkout looks unpaid, since its paying notification may be what was missed), most recently changed first, with its ledger. Limited to <c>take</c>.</summary>
+public sealed class SubscriptionsToSyncSpecification : BaseSpecification<Subscription>
+{
+    public SubscriptionsToSyncSpecification(int take) : base()
+    {
+        AddInclude(s => s.Payments);
+        ApplyOrderByDescending(s => s.UpdatedAt);
+        ApplyPaging(0, take);
+    }
+}

@@ -15,6 +15,7 @@ public static class NotebookErrors
     public const string SlotLabelTooLong = "Keep the text under 80 characters.";
     public const string SlotOffsetInvalid = "That position is outside the page.";
     public const string TooManySlots = "This page has too many customised parts.";
+    public const string TemplateUnknown = "That template doesn't exist.";
 
     public static string EmailAlreadyInvited(string email) => $"{email} is already invited to this notebook.";
 }

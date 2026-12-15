@@ -70,7 +70,7 @@ public sealed class EntitlementService
     /// the free plan. A payment that failed keeps the paid plan for a short grace period while it is retried.
     /// </summary>
     public static Plan PlanFor(User user, Subscription? subscription, DateTimeOffset now, TimeSpan grace) =>
-        user.Role == Role.Admin || subscription?.GrantsPro(now, grace) == true ? Plan.Paid : Plan.Free;
+        user.Role == Role.Admin || user.HasComplimentaryPro(now) || subscription?.GrantsPro(now, grace) == true ? Plan.Paid : Plan.Free;
 
     private async Task<(Plan Plan, Subscription? Subscription)> PlanOfAsync(User user, CancellationToken cancellationToken)
     {
@@ -113,7 +113,7 @@ public sealed class EntitlementService
 
         return new EntitlementsDto(
             plan,
-            Complimentary: user.Role == Role.Admin,
+            Complimentary: user.Role == Role.Admin || user.HasComplimentaryPro(_clock.GetUtcNow()),
             CanUseAi: user.AccountType == AccountType.Google,
             new AiUsageDto(aiUsed, limits.AiUsesPerMonth, limits.AiUsesPerMonth is null ? null : end),
             new UsageDto(notebooks, limits.Notebooks),

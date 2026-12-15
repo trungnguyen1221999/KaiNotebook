@@ -112,6 +112,47 @@ public sealed class StripePaymentGateway : IPaymentGateway
         }
     }
 
+    public async Task<CustomerSnapshot> GetCustomerSnapshotAsync(string customerId, CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        // The latest subscription: one that is still running if there is one, otherwise the newest.
+        var subscriptions = await _client.V1.Subscriptions.ListAsync(new SubscriptionListOptions { Customer = customerId, Status = "all", Limit = 10 }, cancellationToken: cancellationToken);
+        var latest = subscriptions.Data.Where(s => MapStatus(s.Status) is not SubscriptionStatus.Canceled).OrderByDescending(s => s.Created).FirstOrDefault()
+            ?? subscriptions.Data.OrderByDescending(s => s.Created).FirstOrDefault();
+
+        var invoices = await _client.V1.Invoices.ListAsync(new InvoiceListOptions { Customer = customerId, Limit = 100, Expand = ["data.payments"] }, cancellationToken: cancellationToken);
+        var notices = new List<InvoiceNotice>();
+        var invoiceOfPayment = new Dictionary<string, string>();
+        foreach (var invoice in invoices.Data)
+        {
+            var at = new DateTimeOffset(DateTime.SpecifyKind(invoice.Created, DateTimeKind.Utc));
+            if (invoice.Status == "paid")
+            {
+                if (ToInvoiceNotice(invoice, true, at) is { } paid) notices.Add(paid);
+                foreach (var payment in invoice.Payments?.Data ?? []) if (payment.Payment?.PaymentIntentId is { } intent) invoiceOfPayment[intent] = invoice.Id;
+            }
+            // An open invoice that was tried and not collected is a failed payment.
+            else if (invoice.Status == "open" && invoice.Attempted && ToInvoiceNotice(invoice, false, at) is { } failed)
+            {
+                notices.Add(failed);
+            }
+        }
+
+        // A charge says how much of it was given back, but not which invoice it paid: the invoice's payments say that.
+        var refunds = new List<RefundNotice>();
+        var charges = await _client.V1.Charges.ListAsync(new ChargeListOptions { Customer = customerId, Limit = 100 }, cancellationToken: cancellationToken);
+        foreach (var charge in charges.Data.Where(c => c.AmountRefunded > 0 && c.PaymentIntentId is not null))
+        {
+            if (!invoiceOfPayment.TryGetValue(charge.PaymentIntentId, out var invoiceId)) continue;
+            var made = await _client.V1.Refunds.ListAsync(new RefundListOptions { PaymentIntent = charge.PaymentIntentId, Limit = 100 }, cancellationToken: cancellationToken);
+            var last = made.Data.Count > 0 ? made.Data.Max(r => r.Created) : charge.Created;
+            refunds.Add(new RefundNotice(customerId, invoiceId, ToMoney(charge.AmountRefunded, charge.Currency), new DateTimeOffset(DateTime.SpecifyKind(last, DateTimeKind.Utc))));
+        }
+
+        return new CustomerSnapshot(latest is null ? null : ToState(latest, now), notices, refunds);
+    }
+
     public async Task CancelSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default)
     {
         try

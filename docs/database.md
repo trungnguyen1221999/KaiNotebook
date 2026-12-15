@@ -25,6 +25,8 @@ PostgreSQL, accessed only by the backend through Entity Framework Core (Npgsql).
 | `id` | Primary key |
 | `account_type` | `Guest` or `Google` |
 | `role` | `Member` or `Admin` |
+| `admin_granted_by_hand` | Default false. True when an admin made this user an admin by hand (not because the address is on `Admin:Emails`), so sign-in doesn't take the role away |
+| `complimentary_pro_until` | When a Pro plan an admin gave ends; empty if none was given. The plan applies while it is in the future |
 | `name`, `avatar_url` | From Google; empty for a guest |
 | `google_id` | Google's stable `sub`, unique; never the email, which can change |
 | `email` | Unique, at most 254 characters; empty for a guest |
@@ -199,7 +201,7 @@ The settings an admin saved from the dashboard's Integrations page: keys and mod
 
 ### `admin_audit_log`
 
-What admins did: who, what and to what, **never the values**. Today it records changes to integrations (`action` is `integration.changed`, `target` the key, `detail` `set` or `reset`); admin actions still to come will use it too. `actor_id` is **not** a foreign key, so the history outlives the account.
+What admins did: who, what and to what, **never the values**. It records changes to integrations (`action` is `integration.changed`, `target` the key, `detail` `set` or `reset`), payments synced from Stripe (`payments.synced`), and actions on users (`user.pro_granted`, `user.pro_revoked`, `user.role_changed`, `user.deleted`, with the user's **id** as `target`; a deleted account is kept only as its id). `actor_id` is **not** a foreign key, so the history outlives the account.
 
 | Column | Notes |
 | --- | --- |
@@ -246,6 +248,7 @@ notebooks.user_id  ·····  users.id                 (no foreign key)
 | `AddVisitorAnalytics` | `visitor_sessions`, `page_views` |
 | `AddServiceSettings` | `service_settings`, `admin_audit_log` |
 | `AddPaymentLedger` | `payments`, and the `price_*` columns on `subscriptions` |
+| `AddAdminActions` | `users.complimentary_pro_until`, `users.admin_granted_by_hand` |
 
 Apply and create migrations as described in [setup.md](setup.md#4-create-the-database-tables). Rules:
 

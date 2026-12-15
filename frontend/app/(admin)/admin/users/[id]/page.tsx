@@ -5,18 +5,20 @@ import { ArrowLeft } from "lucide-react";
 
 import { AccountBadge, PlanBadge, RunBadge, SubscriptionBadge } from "@/components/admin/badges";
 import { StatCard } from "@/components/admin/stat-card";
+import { UserActions } from "@/components/admin/user-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, formatDateTime, formatUsage } from "@/lib/admin/format";
 import { getAdminUser } from "@/lib/admin/service";
+import { getCurrentUser } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "User · Admin · Kai NoteBook" };
 
 export default async function AdminUserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await getAdminUser(id);
+  const [user, me] = await Promise.all([getAdminUser(id), getCurrentUser()]);
   if (!user) notFound();
 
   const title = user.name ?? (user.accountType === "Guest" ? "Guest" : "Unnamed user");
@@ -57,8 +59,10 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           <CardDescription>What Stripe has told us about this account</CardDescription>
         </CardHeader>
         <CardContent>
-          {user.complimentary ? (
+          {user.role === "Admin" ? (
             <p className="text-sm text-muted-foreground">An admin account: Pro is included and nothing is billed.</p>
+          ) : user.complimentaryProUntil && (!sub || sub.status === "None") ? (
+            <p className="text-sm text-muted-foreground">Pro given by an admin until {formatDate(user.complimentaryProUntil)}; nothing is billed.</p>
           ) : !sub || sub.status === "None" ? (
             <p className="text-sm text-muted-foreground">No subscription. {sub ? "A checkout was started but nothing was paid." : "This account has never started one."}</p>
           ) : (
@@ -79,6 +83,8 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           )}
         </CardContent>
       </Card>
+
+      <UserActions user={user} isSelf={me?.id === user.id} />
 
       <Card className="py-0">
         <CardHeader className="pt-4">

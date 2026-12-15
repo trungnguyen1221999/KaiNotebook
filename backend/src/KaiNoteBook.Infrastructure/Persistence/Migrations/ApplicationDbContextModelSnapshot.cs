@@ -238,6 +238,10 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("DefaultCustomTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("custom_template_id");
+
                     b.Property<string>("DefaultTemplate")
                         .IsRequired()
                         .HasColumnType("text")
@@ -269,6 +273,8 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasColumnName("updated_at");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DefaultCustomTemplateId");
 
                     b.HasIndex("OwnerId", "UpdatedAt");
 
@@ -328,6 +334,10 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("CustomTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("custom_template_id");
+
                     b.Property<Guid>("NotebookId")
                         .HasColumnType("uuid")
                         .HasColumnName("notebook_id");
@@ -353,6 +363,8 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasDefaultValueSql("'{}'::jsonb");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CustomTemplateId");
 
                     b.HasIndex("NotebookId", "Position");
 
@@ -540,6 +552,68 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                     b.ToTable("task_runs", (string)null);
                 });
 
+            modelBuilder.Entity("KaiNoteBook.Domain.Templates.CustomTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Emoji")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("emoji");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<bool>("Published")
+                        .HasColumnType("boolean")
+                        .HasColumnName("published");
+
+                    b.Property<string>("Spec")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("spec");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Published");
+
+                    b.ToTable("custom_templates", (string)null);
+                });
+
             modelBuilder.Entity("KaiNoteBook.Domain.Users.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -551,9 +625,19 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("account_type");
 
+                    b.Property<bool>("AdminGrantedByHand")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("admin_granted_by_hand");
+
                     b.Property<string>("AvatarUrl")
                         .HasColumnType("text")
                         .HasColumnName("avatar_url");
+
+                    b.Property<DateTimeOffset?>("ComplimentaryProUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("complimentary_pro_until");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -866,6 +950,11 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.Notebook", b =>
                 {
+                    b.HasOne("KaiNoteBook.Domain.Templates.CustomTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultCustomTemplateId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.OwnsOne("KaiNoteBook.Domain.Notebooks.ValueObjects.Cover", "Cover", b1 =>
                         {
                             b1.Property<Guid>("NotebookId")
@@ -904,6 +993,11 @@ namespace KaiNoteBook.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("KaiNoteBook.Domain.Notebooks.Entities.Page", b =>
                 {
+                    b.HasOne("KaiNoteBook.Domain.Templates.CustomTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("CustomTemplateId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("KaiNoteBook.Domain.Notebooks.Entities.Notebook", null)
                         .WithMany()
                         .HasForeignKey("NotebookId")

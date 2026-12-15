@@ -30,6 +30,9 @@ public sealed record RefundNotice(string CustomerId, string InvoiceId, Money Tot
 /// <param name="FirstInvoice">The invoice that was paid at checkout, so it is in the ledger without waiting for the provider's notification.</param>
 public sealed record CheckoutOutcome(Guid? UserId, PaymentSubscriptionState? State, InvoiceNotice? FirstInvoice = null);
 
+/// <summary>Everything the provider has about one customer, for catching the app up: their latest subscription, and their paid and failed invoices and the refunds made for them.</summary>
+public sealed record CustomerSnapshot(PaymentSubscriptionState? Subscription, IReadOnlyList<InvoiceNotice> Invoices, IReadOnlyList<RefundNotice> Refunds);
+
 /// <summary>Raised when a payment notification can't be trusted (a missing or wrong signature, or a body that isn't one).</summary>
 public sealed class PaymentWebhookException : Exception
 {
@@ -71,6 +74,9 @@ public interface IPaymentGateway
     /// belongs to), so it throws like the other calls when the provider can't be reached.
     /// </summary>
     Task<PaymentNotice?> ReadWebhookAsync(string payload, string signature, CancellationToken cancellationToken = default);
+
+    /// <summary>Reads everything the provider has about a customer: their latest subscription, paid and failed invoices, and refunds. Null parts mean nothing there.</summary>
+    Task<CustomerSnapshot> GetCustomerSnapshotAsync(string customerId, CancellationToken cancellationToken = default);
 
     /// <summary>Ends a subscription at once (the account is being deleted).</summary>
     Task CancelSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default);

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -73,7 +73,8 @@ import {
 } from "@/lib/notebooks/elements";
 import { DEFAULT_TOOL_SETTINGS, parseToolSettings, type ToolSettings } from "@/lib/notebooks/ink";
 import { fetchLinkPreview } from "@/lib/notebooks/link-preview";
-import { PAGE_TEMPLATES, type PageTemplate } from "@/lib/notebooks/templates";
+import { useCustomTemplates } from "@/components/templates/custom-templates-context";
+import { baseTemplate, templateInfo, type TemplateKey } from "@/lib/notebooks/templates";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { AgentOp } from "@/lib/agent/protocol";
 import { bounds } from "@/lib/notebooks/elements";
@@ -86,7 +87,7 @@ type WorkspaceNotebook = {
   id: string;
   title: string;
   emoji: string;
-  template: PageTemplate;
+  template: TemplateKey;
   /** The viewer's access: "view" opens the notebook read-only. */
   role: NotebookRole;
 };
@@ -160,6 +161,7 @@ export function NotebookWorkspace({
   canInvite: boolean;
 }) {
   const readOnly = notebook.role === "view";
+  const { byId: customTemplates } = useCustomTemplates();
   const history = useNotebookDoc(initialDoc);
   const { doc, update, checkpoint, settle, discardNew, undo, redo, patchEverywhere, discardTagged } = history;
   const pages = doc.pages;
@@ -549,7 +551,7 @@ export function NotebookWorkspace({
         live = { messageId, base: state.current.doc, pageId: activePage.current, seen: new Set(), lastPage: activePage.current };
         liveRun.current = live;
       }
-      const result = applyAgentOps(live.base, ops, { currentPageId: live.pageId, template: notebook.template, measure });
+      const result = applyAgentOps(live.base, ops, { currentPageId: live.pageId, template: baseTemplate(notebook.template), measure });
       update(() => result.doc, { record: false });
       const byId = new Map(result.doc.elements.map((el) => [el.id, el]));
       const fresh = result.addedIds.filter((id) => !live.seen.has(id)).map((id) => byId.get(id)!);
@@ -591,7 +593,7 @@ export function NotebookWorkspace({
       liveRun.current = null;
       if (live) {
         // The run is already on the page; commit it as the step the preview's checkpoint opened.
-        const opts = { currentPageId: live.pageId, template: notebook.template, measure };
+        const opts = { currentPageId: live.pageId, template: baseTemplate(notebook.template), measure };
         const result = applyAgentOps(live.base, ops, opts);
         if (!result.changed) {
           update(() => live.base, { record: false });
@@ -617,7 +619,7 @@ export function NotebookWorkspace({
       // A new run accepts whatever was still waiting for review.
       if (pendingRef.current) keepAgentRun();
       const base = state.current.doc;
-      const opts = { currentPageId: activePage.current, template: notebook.template, measure };
+      const opts = { currentPageId: activePage.current, template: baseTemplate(notebook.template), measure };
       const result = applyAgentOps(base, ops, opts);
       if (!result.changed) return null;
       const tag = newId();
@@ -689,7 +691,7 @@ export function NotebookWorkspace({
       const authored =
         kind === "sticky"
           ? [{ type: "sticky" as const, data: { text: text.trim().slice(0, 2_000), color: state.current.stickyColor } }]
-          : markdownToPieces(text, state.current.doc.pages.find((p) => p.id === pageId)?.template ?? notebook.template);
+          : markdownToPieces(text, baseTemplate(state.current.doc.pages.find((p) => p.id === pageId)?.template ?? notebook.template));
       if (!authored.length) return 0;
       return applyRun(authoredToOps(authored, pageId), null)?.count ?? 0;
     },
@@ -730,7 +732,7 @@ export function NotebookWorkspace({
         cursorId: voiceCursor.current,
         pageId: activePage.current,
         newId: newId(),
-        template: notebook.template,
+        template: baseTemplate(notebook.template),
         measure,
         editingId: s.editingId,
       };
@@ -939,7 +941,7 @@ export function NotebookWorkspace({
       if (activePageId === id) setActiveId(pages[index + 1]?.id ?? pages[index - 1].id);
       toast.add({
         title: `Page ${index + 1} deleted`,
-        description: `${PAGE_TEMPLATES[removed.template].name} page${removedEls.length ? ` · ${removedEls.length} item${removedEls.length === 1 ? "" : "s"}` : ""}`,
+        description: `${templateInfo(removed.template, customTemplates).name} page${removedEls.length ? ` · ${removedEls.length} item${removedEls.length === 1 ? "" : "s"}` : ""}`,
         actionProps: {
           children: "Undo",
           onClick: () => {
@@ -954,11 +956,11 @@ export function NotebookWorkspace({
         },
       });
     },
-    [pages, elementsByPage, activePageId, api, update],
+    [pages, elementsByPage, activePageId, api, update, customTemplates],
   );
 
   const changeTemplate = useCallback(
-    (id: string, template: PageTemplate) =>
+    (id: string, template: TemplateKey) =>
       // The backend drops a page's template edits when its template changes, so they go here too.
       update((d) => ({ ...d, pages: d.pages.map((p) => (p.id === id ? { id: p.id, template } : p)) })),
     [update],

@@ -38,7 +38,9 @@ public interface IAdminReadStore
     /// <param name="graceCutoff">A past-due subscription whose period ended after this still counts as paid up.</param>
     Task<AdminSubscriptionCounts> GetSubscriptionCountsAsync(DateTimeOffset now, DateTimeOffset graceCutoff, CancellationToken cancellationToken = default);
 
-    Task<PagedDto<AdminUserRowDto>> ListUsersAsync(AdminUserFilter filter, DateTimeOffset graceCutoff, int page, int pageSize, CancellationToken cancellationToken = default);
+    /// <param name="now">What "now" is, for plans an admin gave that have not run out.</param>
+    /// <param name="graceCutoff">A past-due subscription whose period ended after this still counts as paid up.</param>
+    Task<PagedDto<AdminUserRowDto>> ListUsersAsync(AdminUserFilter filter, DateTimeOffset now, DateTimeOffset graceCutoff, int page, int pageSize, CancellationToken cancellationToken = default);
 
     Task<AdminUserData?> GetUserAsync(Guid userId, int recentRuns, CancellationToken cancellationToken = default);
 
@@ -53,4 +55,7 @@ public interface IAdminReadStore
 
     /// <summary>The latest ledger lines with the payer's email, newest first.</summary>
     Task<IReadOnlyList<AdminPaymentDto>> ListRecentPaymentsAsync(int take, CancellationToken cancellationToken = default);
+
+    /// <summary>Where each of the given templates is used: notebooks that start new pages with it, and pages that use it. A template that is not used is not in the answer.</summary>
+    Task<IReadOnlyDictionary<Guid, TemplateUsage>> GetTemplateUsageAsync(IReadOnlyCollection<Guid> templateIds, CancellationToken cancellationToken = default);
 }

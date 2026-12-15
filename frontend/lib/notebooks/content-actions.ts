@@ -12,7 +12,7 @@ import {
   type UploadTicketApiDto,
 } from "@/lib/notebooks/api";
 import { saveSchema, type PageSlot, type SaveInput } from "@/lib/notebooks/elements";
-import type { PageTemplate } from "@/lib/notebooks/templates";
+import type { TemplateKey } from "@/lib/notebooks/templates";
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -33,7 +33,7 @@ export async function saveNotebookContent(input: SaveInput): Promise<Result<obje
     await backendApi(`/api/notebooks/${notebookId}/content`, {
       method: "POST",
       body: JSON.stringify({
-        pages: pages?.map((p, i) => ({ id: p.id, position: i, template: toApiTemplate(p.template as PageTemplate) })),
+        pages: pages?.map((p, i) => ({ id: p.id, position: i, ...toApiTemplate(p.template as TemplateKey) })),
         deletedPageIds,
         upserts: upserts.map((el) => ({
           id: el.id,

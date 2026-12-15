@@ -5,10 +5,13 @@ import { CoverArt } from "@/components/notebooks/cover-art";
 import { NotebookActions } from "@/components/shelf/notebook-actions";
 import type { Notebook } from "@/lib/notebooks/queries";
 import type { ShareRole } from "@/lib/notebooks/sharing";
-import { PAGE_TEMPLATES } from "@/lib/notebooks/templates";
+import { templateInfo, type CustomTemplates } from "@/lib/notebooks/templates";
 
-/** `sharedRole` marks a notebook someone else shared with the user: no owner actions, a role badge instead. */
-export function NotebookCard({ notebook, sharedRole }: { notebook: Notebook; sharedRole?: ShareRole }) {
+/**
+ * `sharedRole` marks a notebook someone else shared with the user: no owner actions, a role badge instead. `customTemplates` names the
+ * admin-made templates (a notebook using one that isn't known reads as "Custom template").
+ */
+export function NotebookCard({ notebook, sharedRole, customTemplates = {} }: { notebook: Notebook; sharedRole?: ShareRole; customTemplates?: CustomTemplates }) {
   return (
     <div className="group relative">
       <Link
@@ -33,7 +36,7 @@ export function NotebookCard({ notebook, sharedRole }: { notebook: Notebook; sha
         <div className="space-y-0.5 px-1">
           <p className="truncate text-sm font-medium group-hover:text-foreground">{notebook.title}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {PAGE_TEMPLATES[notebook.template].name} ·{" "}
+            {templateInfo(notebook.template, customTemplates).name} ·{" "}
             {formatDistanceToNowStrict(notebook.updatedAt, { addSuffix: true })}
           </p>
         </div>

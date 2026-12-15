@@ -36,3 +36,10 @@ public sealed record GetAdminUserQuery(Guid UserId) : IRequest<AdminUserDto?>;
 public sealed record GetAdminRevenueQuery(DateOnly? From = null, DateOnly? To = null, string? Compare = null) : IRequest<AdminRevenueDto>;
 
 public sealed record GetAdminSettingsQuery : IRequest<AdminSettingsDto>;
+
+/// <summary>The latest admin actions (integrations changed, payments synced, plans given, roles changed, accounts deleted), newest first. At most <see cref="MaxTake"/>.</summary>
+public sealed record GetAdminAuditQuery(int Take = GetAdminAuditQuery.DefaultTake) : IRequest<IReadOnlyList<AuditEntryDto>>
+{
+    public const int DefaultTake = 100;
+    public const int MaxTake = 500;
+}

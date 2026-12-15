@@ -7,6 +7,7 @@ using KaiNoteBook.Application.UnitTests.TestDoubles;
 using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
+using KaiNoteBook.Domain.Templates;
 
 namespace KaiNoteBook.Application.UnitTests.Commands;
 
@@ -103,7 +104,7 @@ public class FileUploadTests
     }
 
     private static CreateNotebookCommandHandler CreateHandler(FakeFileStorage storage) =>
-        new(new FakeRepository<Notebook>(), new FakeRepository<Page>(), new NoopUnitOfWork(), storage, TestEntitlements.For(Owner));
+        new(new FakeRepository<Notebook>(), new FakeRepository<Page>(), new NoopUnitOfWork(), storage, new FakeRepository<CustomTemplate>(), TestEntitlements.For(Owner));
 
     private sealed class NoopUnitOfWork : IUnitOfWork
     {

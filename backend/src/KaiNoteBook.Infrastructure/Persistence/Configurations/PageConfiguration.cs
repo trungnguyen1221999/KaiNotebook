@@ -1,6 +1,7 @@
 using System.Text.Json;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
+using KaiNoteBook.Domain.Templates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -19,6 +20,12 @@ public sealed class PageConfiguration : IEntityTypeConfiguration<Page>
         builder.Property(p => p.NotebookId).HasColumnName("notebook_id").IsRequired();
         builder.Property(p => p.Position).HasColumnName("position").IsRequired();
         builder.Property(p => p.Template).HasColumnName("template").HasConversion<string>().IsRequired();
+
+        // An admin-made template, used instead of a built-in one (the Template column then holds Blank). If an admin ever deletes the template
+        // the pages fall back to Blank; the admin area refuses to delete one that is in use, so this is only a safety net.
+        builder.Property(p => p.CustomTemplateId).HasColumnName("custom_template_id");
+        builder.HasOne<CustomTemplate>().WithMany().HasForeignKey(p => p.CustomTemplateId).OnDelete(DeleteBehavior.SetNull);
+        builder.Ignore(p => p.Choice);
 
         // The user's edits to the template's printed areas: a small JSON document, only ever read and written with the page.
         builder.Property<Dictionary<string, TemplateSlot>>("_slots")
