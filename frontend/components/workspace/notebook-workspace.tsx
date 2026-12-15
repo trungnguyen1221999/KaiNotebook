@@ -55,6 +55,7 @@ import { useVoiceNotes, type VoiceTextOptions } from "@/components/workspace/voi
 import { VoiceRecorder } from "@/components/workspace/voice/voice-recorder";
 import { writeVoiceText } from "@/components/workspace/voice/voice-writer";
 import { useBilling } from "@/components/billing/billing-provider";
+import { UserRealtime } from "@/components/realtime/user-realtime";
 import { requestAssetUpload, updateTemplateSlot } from "@/lib/notebooks/content-actions";
 import {
   IMAGE_TYPES,
@@ -1290,6 +1291,7 @@ export function NotebookWorkspace({
     <WorkspaceContext.Provider value={api}>
       <TooltipProvider delay={500}>
         <Toaster>
+          <UserRealtime />
           <div className="flex h-svh flex-col overflow-hidden bg-background text-foreground">
             <InkDefs />
             <WorkspaceHeader

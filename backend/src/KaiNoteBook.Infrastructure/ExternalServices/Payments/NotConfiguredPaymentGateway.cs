@@ -15,6 +15,6 @@ public sealed class NotConfiguredPaymentGateway : IPaymentGateway
     public Task<string> CreateCheckoutUrlAsync(string customerId, Guid userId, string successUrl, string cancelUrl, CancellationToken cancellationToken = default) => throw NotConfigured();
     public Task<string> CreatePortalUrlAsync(string customerId, string returnUrl, CancellationToken cancellationToken = default) => throw NotConfigured();
     public Task<CheckoutOutcome?> GetCheckoutAsync(string checkoutId, CancellationToken cancellationToken = default) => throw NotConfigured();
-    public PaymentSubscriptionState? ReadWebhook(string payload, string signature) => throw NotConfigured();
+    public Task<PaymentNotice?> ReadWebhookAsync(string payload, string signature, CancellationToken cancellationToken = default) => throw NotConfigured();
     public Task CancelSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default) => throw NotConfigured();
 }

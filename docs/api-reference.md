@@ -14,7 +14,7 @@ The backend's HTTP API (`backend/src/KaiNoteBook.Api/Controllers`). In developme
 - [Billing](#billing)
 - [Tracking](#tracking)
 - [Admin](#admin)
-- [Scheduled tasks](#scheduled-tasks)
+- [Realtime](#realtime)- [Scheduled tasks](#scheduled-tasks)
 - [Status codes](#status-codes)
 - [OpenAPI](#openapi)
 
@@ -168,6 +168,18 @@ Platform numbers for the admin area, and the editor for the outside services' ke
 | `GET /api/admin/integrations` | `{ canStoreSecrets, services, recentChanges }`. `canStoreSecrets` is false while the backend has no `Integrations:MasterKey`. Each service is `{ id, name, description, configured, fields }` and each field `{ key, label, secret, required, source, value, prefix }`: `source` is `Unset`, `Configuration` or `Database`; for a secret `value` is **only its last four characters behind dots** (`••••m7ms`), for a plain setting it is the value; `prefix` is what a valid value starts with, if it has to. `recentChanges` is the latest `{ at, actor, action, target, detail }` (`detail` is `set` or `reset`; never the value) |
 | `PUT /api/admin/integrations/{serviceId}` | Body `{ values: { "<configuration key>": "<value>" } }`. A value sets that setting; `""` removes the saved value so the configuration applies again; `null` or a key left out leaves it alone. Takes effect at once, with no restart. Returns the updated service. `404` for an unknown service; `400` with a message for a key that is not one of the service's, a value that is too long (400 characters), has spaces or line breaks, a bad model name or sender address, a Stripe value with the wrong start (`sk_`, `price_`, `whsec_`), or a secret when there is no master key. A request with any bad value changes nothing. Rate limited like creating things (`RateLimiting:Create`) |
 | `POST /api/admin/integrations/{serviceId}/test` | `{ ok, message }`: one harmless request to the provider with the **saved** settings. `404` for an unknown service. The message never contains a key. Some providers count it as one use. Rate limited like creating things |
+
+## Realtime
+
+Two SignalR hubs push to the browser; the pages are described in [admin-dashboard.md](admin-dashboard.md#realtime-with-signalr). A browser can't read the HttpOnly session cookie, so it first gets a **ticket** and connects with WebSockets only (`?access_token=<ticket>`).
+
+| Method and path | Auth | Returns |
+| --- | --- | --- |
+| `POST /api/realtime/ticket` | signed in (Bearer JWT); rate limited like creating things | `{ ticket }`: `userId.expiry.signature`, valid for 2 minutes, accepted **only** on `/hubs/...` (a `401` anywhere else) |
+| `/hubs/live` (SignalR) | the **Admin** policy, checked in the database when the connection opens (`403` for others) | The server calls `live` with a snapshot shaped like `GET /api/admin/live`, `activity` with one feed line `{ at, kind, message }` (`kind` is `Visit`, `Signup` or `Subscription`) and `history` with the last 20 lines when you connect |
+| `/hubs/me` (SignalR) | any signed-in user; each user only receives their own | The server calls `event` with `{ at, kind, message, path }`: `kind` is `TaskRun` (a scheduled task finished or failed), `NotebookShared` (someone shared a notebook with you, whether or not an email is sent) or `PlanChanged` (Pro started, a payment failed or went through again, the subscription ended); `path` is where in the app to look, or `null` |
+
+Enums are sent as strings, as in the rest of the API. Notices are not stored: a user who is not connected when it happens does not get it later.
 
 ## Scheduled tasks
 

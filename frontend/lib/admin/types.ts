@@ -205,3 +205,8 @@ export type AuditEntry = { at: string; actor: string | null; action: string; tar
 export type Integrations = { canStoreSecrets: boolean; services: Integration[]; recentChanges: AuditEntry[] };
 
 export type IntegrationTest = { ok: boolean; message: string };
+
+export type LiveEventKind = "Visit" | "Signup" | "Subscription";
+
+/** One line of the Live View's activity feed. It says what happened and where, never who. */
+export type LiveEvent = { at: string; kind: LiveEventKind; message: string };

@@ -220,7 +220,7 @@ public class EntitlementTests
     }
 
     private static ScheduledTaskRunner Runner(TaskRun run, FakeRepository<Notebook> notebooks, FakeAiClient ai, User owner, FakeRepository<ScheduledTask> tasks, FakeAiUsageStore usage) =>
-        new(tasks, new FakeRepository<TaskRun>(run), notebooks, new FakeRepository<Page>(), new FakeRepository<User>(owner), new RecordingEmailSender(), ai,
+        new(tasks, new FakeRepository<TaskRun>(run), notebooks, new FakeRepository<Page>(), new FakeRepository<User>(owner), new RecordingEmailSender(), new FakeUserNotifier(), ai,
             new SearchTools(new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = false }), new FakeUnitOfWork(), TimeProvider.System,
             TestEntitlements.For(owner, notebooks, tasks, usage), new SchedulerOptions(), NullLogger<ScheduledTaskRunner>.Instance);
 }

@@ -2,6 +2,7 @@ using KaiNoteBook.Application.Commands.Visitors;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Queries.Admin;
+using KaiNoteBook.Application.UnitTests.TestDoubles;
 using KaiNoteBook.Application.Visitors;
 
 namespace KaiNoteBook.Application.UnitTests.Queries;
@@ -20,13 +21,16 @@ public class VisitorTests
     {
         public List<VisitRecord> Visits { get; } = [];
         public GeoLocation? LocatedAs { get; private set; }
+        public bool StartsVisits { get; init; } = true;
         public LiveViewDto Live { get; init; } = new(Now, 0, 0, 0, 0, [], new LiveBehaviorDto(0, 0, 0, 0), [], false);
         public List<(DateTimeOffset From, DateTimeOffset To)> RangesAsked { get; } = [];
 
-        public async Task RecordAsync(VisitRecord visit, Func<CancellationToken, Task<GeoLocation?>> locate, CancellationToken cancellationToken = default)
+        public async Task<VisitOutcome> RecordAsync(VisitRecord visit, Func<CancellationToken, Task<GeoLocation?>> locate, CancellationToken cancellationToken = default)
         {
             Visits.Add(visit);
+            if (!StartsVisits) return new VisitOutcome(false, null);
             LocatedAs = await locate(cancellationToken);
+            return new VisitOutcome(true, LocatedAs);
         }
 
         public Task PurgeBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -65,7 +69,8 @@ public class VisitorTests
         public string Hash(string ipAddress, string userAgent, DateTimeOffset at) => $"{ipAddress}|{userAgent.Length}|{at:yyyy-MM-dd}";
     }
 
-    private static TrackVisitCommandHandler TrackHandler(FakeVisitorStore store, FakeGeo? geo = null) => new(store, new FakeHasher(), geo ?? new FakeGeo(), new FixedClock());
+    private static TrackVisitCommandHandler TrackHandler(FakeVisitorStore store, FakeGeo? geo = null, FakeLiveNotifier? live = null) =>
+        new(store, new FakeHasher(), geo ?? new FakeGeo(), live ?? new FakeLiveNotifier(), new FixedClock());
 
     [Theory]
     [InlineData("/", "/")]
@@ -122,6 +127,49 @@ public class VisitorTests
     [InlineData("/dashboard/pricing", VisitorActivity.OnPricing)]
     [InlineData("/dashboard/settings/billing", VisitorActivity.OnPricing)]
     public void What_a_visitor_is_doing_is_judged_from_the_page(string path, VisitorActivity expected) => Assert.Equal(expected, VisitorRules.ActivityOf(path));
+
+    [Fact]
+    public async Task A_new_visit_goes_to_the_live_feed_with_its_place_but_a_page_in_a_visit_already_open_only_says_the_numbers_changed()
+    {
+        var live = new FakeLiveNotifier();
+
+        await TrackHandler(new FakeVisitorStore(), live: live).Handle(new TrackVisitCommand("/", null, false, "203.0.113.9", Chrome, null), CancellationToken.None);
+        await TrackHandler(new FakeVisitorStore { StartsVisits = false }, live: live).Handle(new TrackVisitCommand("/dashboard", null, false, "203.0.113.9", Chrome, null), CancellationToken.None);
+
+        Assert.Equal([(LiveEventKind.Visit, "New visitor from Helsinki, Finland")], live.Published);
+        Assert.Equal(2, live.ChangedCount);
+    }
+
+    [Fact]
+    public async Task A_visit_that_is_not_counted_tells_the_live_view_nothing()
+    {
+        var live = new FakeLiveNotifier();
+
+        await TrackHandler(new FakeVisitorStore(), live: live).Handle(new TrackVisitCommand("/", null, false, "203.0.113.9", "Googlebot/2.1", null), CancellationToken.None);
+        await TrackHandler(new FakeVisitorStore(), live: live).Handle(new TrackVisitCommand("/admin", null, false, "203.0.113.9", Chrome, null), CancellationToken.None);
+
+        Assert.Empty(live.Published);
+        Assert.Equal(0, live.ChangedCount);
+    }
+
+    [Fact]
+    public async Task A_visitor_with_no_known_place_is_just_a_new_visitor()
+    {
+        var live = new FakeLiveNotifier();
+        var store = new FakeVisitorStore();
+
+        await new TrackVisitCommandHandler(store, new FakeHasher(), new NoPlaceGeo(), live, new FixedClock())
+            .Handle(new TrackVisitCommand("/", null, false, "203.0.113.9", Chrome, null), CancellationToken.None);
+
+        Assert.Equal([(LiveEventKind.Visit, "New visitor")], live.Published);
+    }
+
+    private sealed class NoPlaceGeo : IGeoLocator
+    {
+        public bool IsConfigured => false;
+
+        public Task<GeoLocation?> LocateAsync(string? ipAddress, CancellationToken cancellationToken = default) => Task.FromResult<GeoLocation?>(null);
+    }
 
     [Fact]
     public async Task A_page_view_is_recorded_with_an_anonymous_id_the_cleaned_page_and_the_referring_site()

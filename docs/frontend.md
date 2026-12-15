@@ -90,6 +90,7 @@ components/
   billing/               plan cards, upgrade dialog, AI-limit notice, the FAQ
   admin/                 the admin dashboard's parts: stat cards, date-range picker, charts, funnel, Live View map, integration cards
   analytics/             VisitTracker, mounted in the root layout
+  realtime/              UserRealtime: toasts (and a refresh on the dashboard) for the user's own notices
   landing/               landing page sections
   notebooks/             create-notebook dialog, template previews, covers
   auth/                  Google button, guest button, sign-in form
@@ -98,6 +99,7 @@ lib/
   scheduler/             backend client, cron helpers, UI types
   settings/              backend client for the account
   billing/               plan copy and the entitlements type and client
+  realtime/              `useHub` (a SignalR connection with tickets, reconnecting and a status) and the notice type
   auth/                  session cookie, JWT decoding, constants
   agent/                 the chat's wire protocol (events and ops)
 hooks/                   small React hooks

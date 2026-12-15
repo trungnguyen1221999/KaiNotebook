@@ -42,10 +42,10 @@ public class ScheduledTaskTests
 
     private static ScheduledTaskRunner Runner(
         ScheduledTask task, TaskRun run, FakeRepository<Notebook> notebooks, FakeRepository<Page> pages, FakeAiClient ai, FakeUnitOfWork? uow = null,
-        RecordingEmailSender? email = null, User? owner = null, FakeRepository<ScheduledTask>? tasks = null, FakeAiUsageStore? usage = null)
+        RecordingEmailSender? email = null, User? owner = null, FakeRepository<ScheduledTask>? tasks = null, FakeAiUsageStore? usage = null, FakeUserNotifier? notices = null)
     {
         tasks ??= new FakeRepository<ScheduledTask>(task);
-        return new(tasks, new FakeRepository<TaskRun>(run), notebooks, pages, new FakeRepository<User>(owner ?? Owner), email ?? new RecordingEmailSender(), ai,
+        return new(tasks, new FakeRepository<TaskRun>(run), notebooks, pages, new FakeRepository<User>(owner ?? Owner), email ?? new RecordingEmailSender(), notices ?? new FakeUserNotifier(), ai,
             new SearchTools(new FakeSearch { IsConfigured = false }, new FakeSearch { IsConfigured = false }), uow ?? new FakeUnitOfWork(),
             TimeProvider.System, TestEntitlements.For(owner ?? Owner, notebooks, tasks, usage), new SchedulerOptions(), NullLogger<ScheduledTaskRunner>.Instance);
     }
@@ -62,10 +62,14 @@ public class ScheduledTaskTests
         };
         var uow = new FakeUnitOfWork();
         var usage = new FakeAiUsageStore();
+        var notices = new FakeUserNotifier();
 
-        await Runner(task, run, new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai, uow, usage: usage).ExecuteAsync(run.Id, CancellationToken.None);
+        await Runner(task, run, new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai, uow, usage: usage, notices: notices).ExecuteAsync(run.Id, CancellationToken.None);
 
         Assert.True(run.Status == RunStatus.Succeeded, run.Error);
+        var done = Assert.Single(notices.Sent);
+        Assert.Equal((OwnerId, UserEventKind.TaskRun, $"/dashboard/tasks/{task.Id}"), (done.UserId, done.Kind, done.Path));
+        Assert.Contains("finished", done.Message);
         Assert.Equal(1, usage.TotalTaskRuns);
         Assert.Equal(0, usage.TotalUsed);
         Assert.Equal("Wrote the news.", run.Summary);
@@ -89,10 +93,12 @@ public class ScheduledTaskTests
         var pages = new FakeRepository<Page>();
         var ai = new FakeAiClient { Turns = [[Say("Nothing to write.")]] };
         var usage = new FakeAiUsageStore();
+        var notices = new FakeUserNotifier();
 
-        await Runner(task, run, notebooks, pages, ai, usage: usage).ExecuteAsync(run.Id, CancellationToken.None);
+        await Runner(task, run, notebooks, pages, ai, usage: usage, notices: notices).ExecuteAsync(run.Id, CancellationToken.None);
 
         Assert.Equal(RunStatus.Failed, run.Status);
+        Assert.Contains("didn't finish", Assert.Single(notices.Sent).Message);
         Assert.Equal("The agent didn't write anything.", run.Error);
         // A run that failed is given back.
         Assert.Equal(0, usage.TotalTaskRuns);

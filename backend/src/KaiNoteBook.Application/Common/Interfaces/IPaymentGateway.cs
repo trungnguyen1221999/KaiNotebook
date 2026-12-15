@@ -1,21 +1,34 @@
 using KaiNoteBook.Domain.Billing;
+using KaiNoteBook.Domain.Common;
 
 namespace KaiNoteBook.Application.Common.Interfaces;
 
-/// <summary>A subscription as the payment provider reports it.</summary>
+/// <summary>Something the payment provider reported about a customer.</summary>
 /// <param name="CustomerId">The provider's customer id, which ties it to a user.</param>
 /// <param name="EventAt">When the provider says this was true, so late news about an older state is recognised.</param>
+public abstract record PaymentNotice(string CustomerId, DateTimeOffset EventAt);
+
+/// <summary>A subscription as the payment provider reports it.</summary>
+/// <param name="Price">What it costs, when the provider's report says.</param>
 public sealed record PaymentSubscriptionState(
     string CustomerId,
     string SubscriptionId,
     SubscriptionStatus Status,
     DateTimeOffset? CurrentPeriodEnd,
     bool CancelAtPeriodEnd,
-    DateTimeOffset EventAt);
+    DateTimeOffset EventAt,
+    SubscriptionPrice? Price = null) : PaymentNotice(CustomerId, EventAt);
+
+/// <summary>An invoice that was collected (<paramref name="Paid"/>) or that the provider failed to collect, with the amount involved.</summary>
+public sealed record InvoiceNotice(string CustomerId, string InvoiceId, Money Amount, bool Paid, DateTimeOffset EventAt) : PaymentNotice(CustomerId, EventAt);
+
+/// <summary>Money given back for an invoice. <paramref name="TotalRefunded"/> is everything refunded for it so far, not only the latest refund.</summary>
+public sealed record RefundNotice(string CustomerId, string InvoiceId, Money TotalRefunded, DateTimeOffset EventAt) : PaymentNotice(CustomerId, EventAt);
 
 /// <summary>What a checkout the user came back from turned out to be. <paramref name="State"/> is null while nothing has been paid.</summary>
 /// <param name="UserId">The user the checkout was started for, as recorded when it was created.</param>
-public sealed record CheckoutOutcome(Guid? UserId, PaymentSubscriptionState? State);
+/// <param name="FirstInvoice">The invoice that was paid at checkout, so it is in the ledger without waiting for the provider's notification.</param>
+public sealed record CheckoutOutcome(Guid? UserId, PaymentSubscriptionState? State, InvoiceNotice? FirstInvoice = null);
 
 /// <summary>Raised when a payment notification can't be trusted (a missing or wrong signature, or a body that isn't one).</summary>
 public sealed class PaymentWebhookException : Exception
@@ -53,10 +66,11 @@ public interface IPaymentGateway
     Task<CheckoutOutcome?> GetCheckoutAsync(string checkoutId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Checks the signature of a provider notification and reads it. Returns null for notifications that aren't about a subscription;
-    /// throws <see cref="PaymentWebhookException"/> when it can't be verified.
+    /// Checks the signature of a provider notification and reads it. Returns null for notifications that aren't about a subscription's state, an invoice
+    /// or a refund; throws <see cref="PaymentWebhookException"/> when it can't be verified. May ask the provider for more (to find the invoice a refund
+    /// belongs to), so it throws like the other calls when the provider can't be reached.
     /// </summary>
-    PaymentSubscriptionState? ReadWebhook(string payload, string signature);
+    Task<PaymentNotice?> ReadWebhookAsync(string payload, string signature, CancellationToken cancellationToken = default);
 
     /// <summary>Ends a subscription at once (the account is being deleted).</summary>
     Task CancelSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default);

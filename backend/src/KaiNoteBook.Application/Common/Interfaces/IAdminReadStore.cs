@@ -44,4 +44,13 @@ public interface IAdminReadStore
 
     /// <summary>The most recently changed subscriptions, newest first.</summary>
     Task<IReadOnlyList<AdminSubscriptionDto>> ListSubscriptionsAsync(int take, CancellationToken cancellationToken = default);
+
+    /// <summary>The subscriptions that are paid up under the rule in <see cref="Subscription.PaidUpAt"/>, for working out recurring revenue.</summary>
+    Task<IReadOnlyList<Subscription>> ListPaidUpSubscriptionsAsync(DateTimeOffset graceCutoff, CancellationToken cancellationToken = default);
+
+    /// <summary>Ledger lines that were collected or failed in, or refunded in, the range from <paramref name="from"/> up to (not including) <paramref name="to"/>.</summary>
+    Task<IReadOnlyList<Payment>> ListPaymentsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default);
+
+    /// <summary>The latest ledger lines with the payer's email, newest first.</summary>
+    Task<IReadOnlyList<AdminPaymentDto>> ListRecentPaymentsAsync(int take, CancellationToken cancellationToken = default);
 }

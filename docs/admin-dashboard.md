@@ -5,6 +5,7 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 - [Who can use it](#who-can-use-it)
 - [The pages](#the-pages)
 - [Date range, comparison and refreshing](#date-range-comparison-and-refreshing)
+- [Realtime with SignalR](#realtime-with-signalr)
 - [Visitor analytics](#visitor-analytics)
 - [Integrations: keys and models](#integrations-keys-and-models)
 - [Where the numbers come from](#where-the-numbers-come-from)
@@ -23,7 +24,7 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 | Page | Shows | API |
 | --- | --- | --- |
 | **Overview** `/admin` | For a date range: sign-ups, notebooks created, AI uses, task runs, scheduled runs and failed runs, each against another period, and a per-day chart. "Right now": users (Google, guests, admins), notebooks, paying subscribers, monthly revenue and which outside services are set up | `GET /api/admin/overview` |
-| **Live View** `/admin/live` | Visitors right now, visits, page views and sign-ups today; a map of where visitors are; page views per minute for the last 30 minutes; what visitors are doing; a list of places | `GET /api/admin/live` |
+| **Live View** `/admin/live` | Visitors right now, visits, page views and sign-ups today; a map of where visitors are; page views per minute for the last 30 minutes; what visitors are doing; a list of places; and a feed of what just happened (new visitor, new sign-up, new Pro subscriber) | `GET /api/admin/live`, then SignalR `/hubs/live` |
 | **Traffic** `/admin/traffic` | For a date range: visits and page views (against another period), pages per visit, sign-up rate, a per-day chart, the sign-up funnel, top pages, referring sites, countries and cities | `GET /api/admin/traffic` |
 | **Revenue** `/admin/revenue` | Price, active, past-due and ending subscriptions, cancellations in the last 30 days, monthly recurring revenue, and the subscriptions | `GET /api/admin/revenue` |
 | **Users** `/admin/users` | Search by email or name, filter by account type, role and plan, sort, page through. A user's page (`/admin/users/[id]`) shows plan, subscription, usage this period and recent runs | `GET /api/admin/users`, `/users/{id}` |
@@ -41,7 +42,18 @@ Overview and Traffic share one control, modelled on Shopify's analytics:
 - **Auto-refresh:** a switch that reloads the numbers every 30 seconds while the tab is visible.
 - The choices live in the address (`?from=&to=&compare=&refresh=1`), so a view can be bookmarked, shared and reloaded.
 
-The Live View refreshes itself every 10 seconds and has no date range, since it is about right now.
+The Live View updates itself as things happen (see [Realtime](#realtime-with-signalr)) and has no date range, since it is about right now.
+
+## Realtime with SignalR
+
+The Live View is not polled. The browser opens a **WebSocket** to the backend (`/hubs/live`, SignalR) and the backend pushes to it. The same mechanism carries notices to normal users (below); the generic client is `useHub` in `frontend/lib/realtime/use-hub.ts`.
+
+- **What is sent.** *Snapshots* (the numbers on the page, as from `GET /api/admin/live`): at most once a second when something changed, at least every 10 seconds, and nothing at all while no admin is connected. *Feed lines* are sent at once: "New visitor from Brisbane, Australia" (`TrackVisitCommandHandler`), "New sign-up with Google" or "New guest account" (the sign-in handlers), "A new Pro subscriber" (the billing handlers). A feed line shows up a few tens of milliseconds after the request that caused it. New sign-ups and subscribers also raise a toast.
+- **Who publishes.** The handlers call `ILiveNotifier` (Application); `LiveViewNotifier` (Api) keeps the last 20 lines in memory and hands them to an admin who connects, then forwards new ones.
+- **Signing in.** A browser can't read the HttpOnly session cookie, so the page asks its own server (`POST /api/realtime/ticket`) for a **ticket**: an HMAC-signed `userId.expiry.signature` valid for **2 minutes**, made by `RealtimeTicketService` with a key derived from `Jwt:Secret`. It is not a JWT and is accepted **only on `/hubs/...`** (`JwtBearerEvents.OnMessageReceived`), never as a Bearer token on the API. Each connect and reconnect fetches a new one. The ticket only says who the user is: the **Admin** policy still reads the database when the connection opens, so a member gets `403` on `/hubs/live`.
+- **If it breaks.** The client reconnects by itself (0, 2, 5, 10, 30 seconds, with a new ticket each time) and the page shows *Connecting*, *Reconnecting* or *Offline*. While not live, the page falls back to fetching `GET /api/admin/live` every 10 seconds, so it never freezes.
+- **Every 30 minutes** the client closes and reopens the connection, so that the backend checks again that the user is still an admin (an open connection survives a demotion until it closes).
+- **One instance.** There is no backplane yet. A live line reaches only the admins connected to the instance that handled the event; the others catch up with the next snapshot (within 10 seconds) but not with the feed line. Several instances need a Redis backplane ([roadmap.md](roadmap.md)). Live lines are not stored: after a restart the feed starts empty.
 
 ## Visitor analytics
 
@@ -107,5 +119,6 @@ How to check each part by hand is in [testing.md](testing.md#checking-things-by-
 | Reading the data | `Infrastructure/Persistence/AdminReadStore.cs`, `VisitorStore.cs`, `AdminAuditLog.cs` |
 | Keys and live settings | `Infrastructure/Settings` (`ServiceSettings`, `AesGcmSecretProtector`, `ReloadableProxy`, `ExternalServiceFactories`, `ServiceProbe`), wired in `InfrastructureServiceCollectionExtensions.cs` |
 | Places | `Infrastructure/ExternalServices/Geo/IpInfoGeoLocator.cs` |
+| Realtime | `Api/Realtime` (`LiveViewHub`, `LiveViewNotifier`, `LiveViewBroadcaster`, `UserHub`, `UserNotifier`), `Api/Controllers/RealtimeController.cs`, `Infrastructure/Identity/RealtimeTicketService.cs`; the interfaces `ILiveNotifier` and `IUserNotifier` in Application; the browser side in `frontend/lib/realtime` and `components/admin/live-dashboard.tsx` |
 | Pages | `frontend/app/(admin)` |
 | Building blocks | `frontend/components/admin`, `frontend/lib/admin` (`service.ts` reads, `actions.ts` changes) |

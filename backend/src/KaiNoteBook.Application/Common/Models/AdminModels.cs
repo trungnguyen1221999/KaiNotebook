@@ -94,23 +94,71 @@ public sealed record AdminSubscriptionDto(
     SubscriptionStatus Status,
     DateTimeOffset? CurrentPeriodEnd,
     bool CancelAtPeriodEnd,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    AdminPriceDto? Price = null)
+{
+    public static AdminSubscriptionDto From(Subscription subscription, string? email) => new(
+        subscription.UserId, email, subscription.Status, subscription.CurrentPeriodEnd, subscription.CancelAtPeriodEnd, subscription.UpdatedAt,
+        subscription.Price is { } price ? AdminPriceDto.From(price) : null);
+}
 
-/// <summary>Subscriptions and what they bring in. The price is per month in <paramref name="Currency"/>.</summary>
-/// <param name="MonthlyRecurringRevenue">Subscriptions that are paid up (active, or past due but still in the grace period), times the price.</param>
+/// <summary>What a subscription costs, as the payment provider has it. <paramref name="MonthlyAmount"/> is that spread over a month.</summary>
+public sealed record AdminPriceDto(decimal Amount, string Currency, BillingInterval Interval, int IntervalCount, int Quantity, decimal MonthlyAmount)
+{
+    public static AdminPriceDto From(SubscriptionPrice price) =>
+        new(price.Unit.Amount, price.Unit.Currency, price.Interval, price.IntervalCount, price.Quantity, price.MonthlyEquivalent.Amount);
+}
+
+/// <summary>One line of the payment ledger: an invoice, whether it was collected, and how much of it has been given back.</summary>
+public sealed record AdminPaymentDto(string InvoiceId, string? Email, PaymentStatus Status, decimal Amount, decimal Refunded, string Currency, DateTimeOffset At)
+{
+    public static AdminPaymentDto From(Payment payment, string? email) =>
+        new(payment.InvoiceId, email, payment.Status, payment.AmountValue, payment.RefundedAmountValue, payment.Currency, payment.OccurredAt);
+}
+
+/// <summary>What was collected over a range, all in <c>Currency</c>.</summary>
+public sealed record RevenueTotalsDto(decimal Gross, decimal Refunded, decimal Net, int Payments, int FailedPayments)
+{
+    public static RevenueTotalsDto From(RevenueTotals totals) =>
+        new(totals.Gross.Amount, totals.Refunded.Amount, totals.Net.Amount, totals.Payments, totals.FailedPayments);
+}
+
+public sealed record RevenueDayDto(DateOnly Day, decimal Gross, decimal Refunded, decimal Net)
+{
+    public static RevenueDayDto From(RevenueDay day) => new(day.Day, day.Gross.Amount, day.Refunded.Amount, day.Net.Amount);
+}
+
+/// <summary>
+/// Real revenue from the payment ledger over a date range, and what the running subscriptions bring in per month.
+/// </summary>
+/// <param name="Currency">The currency everything here is in (<c>Plans:Currency</c>); money in another currency is left out and counted below.</param>
+/// <param name="Current">Collected, refunded and failed in the range, and <paramref name="Previous"/> in the compared range (null for no comparison).</param>
+/// <param name="MonthlyRecurringRevenue">Paid-up subscriptions' prices, each spread over a month and added up.</param>
 /// <param name="MrrAfterEndings">The same without subscriptions set to end at the period's end: what keeps coming in if nobody new subscribes.</param>
+/// <param name="SubscriptionsNotCounted">Paid-up subscriptions with no known price, or one in another currency, so not in the monthly figure.</param>
+/// <param name="PaymentsInOtherCurrency">Ledger lines in the range in another currency, not in the totals.</param>
 public sealed record AdminRevenueDto(
-    decimal Price,
+    DateOnly From,
+    DateOnly To,
+    DateOnly? CompareFrom,
+    DateOnly? CompareTo,
     string Currency,
+    RevenueTotalsDto Current,
+    RevenueTotalsDto? Previous,
+    IReadOnlyList<RevenueDayDto> Days,
+    IReadOnlyList<RevenueDayDto>? PreviousDays,
+    decimal MonthlyRecurringRevenue,
+    decimal MrrAfterEndings,
+    int SubscriptionsNotCounted,
+    int PaymentsInOtherCurrency,
     int Active,
     int PastDue,
     int EndingAtPeriodEnd,
     int CanceledLast30Days,
-    decimal MonthlyRecurringRevenue,
-    decimal MrrAfterEndings,
     bool PaymentsEnabled,
     bool PaymentsTestMode,
-    IReadOnlyList<AdminSubscriptionDto> Subscriptions);
+    IReadOnlyList<AdminSubscriptionDto> Subscriptions,
+    IReadOnlyList<AdminPaymentDto> RecentPayments);
 
 /// <summary>The settings that govern plans and tasks, read-only. They are changed in appsettings.json ([configuration.md]).</summary>
 public sealed record AdminSettingsDto(

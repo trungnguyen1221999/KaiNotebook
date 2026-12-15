@@ -30,6 +30,7 @@ public sealed class ScheduledTaskRunner
     private readonly IRepository<Page> _pages;
     private readonly IRepository<User> _users;
     private readonly IEmailSender _email;
+    private readonly IUserNotifier _notifier;
     private readonly IAiClient _ai;
     private readonly SearchTools _search;
     private readonly IUnitOfWork _unitOfWork;
@@ -48,6 +49,7 @@ public sealed class ScheduledTaskRunner
         IRepository<Page> pages,
         IRepository<User> users,
         IEmailSender email,
+        IUserNotifier notifier,
         IAiClient ai,
         SearchTools search,
         IUnitOfWork unitOfWork,
@@ -62,6 +64,7 @@ public sealed class ScheduledTaskRunner
         _pages = pages;
         _users = users;
         _email = email;
+        _notifier = notifier;
         _ai = ai;
         _search = search;
         _unitOfWork = unitOfWork;
@@ -125,6 +128,7 @@ public sealed class ScheduledTaskRunner
         run.Fail(now, failure, steps);
         task.RecordRun(RunStatus.Failed, now, failure);
         await _unitOfWork.SaveChangesAsync(CancellationToken.None);
+        await AnnounceAsync(task, run);
         await NotifyAsync(task, run, null);
     }
 
@@ -167,13 +171,13 @@ public sealed class ScheduledTaskRunner
                     if (e.Label == lastLabel)
                     {
                         repeat++;
-                        steps[^1] = steps[^1] with { Label = $"{lastLabel} ×{repeat}" };
+                        steps[^1] = steps[^1].WithLabel($"{lastLabel} ×{repeat}");
                     }
                     else
                     {
                         lastLabel = e.Label;
                         repeat = 1;
-                        steps.Add(new RunStep(e.Label ?? e.Name ?? "", null, _clock.GetUtcNow().ToUnixTimeMilliseconds()));
+                        steps.Add(RunStep.Create(e.Label ?? e.Name, null, _clock.GetUtcNow()));
                     }
                     break;
                 case AgentEvent.ErrorType:
@@ -208,8 +212,18 @@ public sealed class ScheduledTaskRunner
         run.Succeed(finished, text.Length > MaxSummaryChars ? text[..MaxSummaryChars] : text, notebook.Id, current.Id, count, steps);
         task.RecordRun(RunStatus.Succeeded, finished, null);
         await _unitOfWork.SaveChangesAsync(CancellationToken.None);
+        await AnnounceAsync(task, run);
         await NotifyAsync(task, run, notebook);
     }
+
+    /// <summary>Tells the owner, on any page of theirs that is open, that the run is over, so the task list and history can update by themselves.</summary>
+    private Task AnnounceAsync(ScheduledTask task, TaskRun run) =>
+        _notifier.NotifyAsync(
+            task.OwnerId,
+            UserEventKind.TaskRun,
+            run.Status == RunStatus.Succeeded ? $"“{task.Name}” finished" : $"“{task.Name}” didn't finish",
+            $"/dashboard/tasks/{task.Id}",
+            CancellationToken.None);
 
     /// <summary>Emails the owner how the run ended. Best effort: a guest has no address, and a mail problem must not undo the run.</summary>
     private async Task NotifyAsync(ScheduledTask task, TaskRun run, Notebook? notebook)

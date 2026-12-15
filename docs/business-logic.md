@@ -300,7 +300,7 @@ A task that is already running cannot be started again (`409`). Every run is kep
 
 Code: `Application/Common/Interfaces/IEmailSender.cs`, `Application/EventHandlers`, `Infrastructure/ExternalServices/Emailing`.
 
-Two emails exist:
+Two emails exist, and one kind of in-app notice (below the table):
 
 | Email | Sent to | When |
 | --- | --- | --- |
@@ -318,6 +318,16 @@ Rules:
 - Sending is best effort. A mail problem is logged and never undoes a run or an invite.
 - Without a SendGrid key the backend only logs the email it would have sent.
 - Billing receipts will come from Stripe, not from this app.
+
+**In-app notices (realtime).** While a user has the app open, the backend also pushes short notices to them over SignalR (`/hubs/me`, `IUserNotifier`), and the frontend shows each as a toast with an **Open** link. On the dashboard the page is also refreshed so lists and the plan badge are current; inside a notebook only the toast appears, so the writing isn't disturbed. They are sent when:
+
+| Notice | When | Opens |
+| --- | --- | --- |
+| *“Name” finished* / *didn't finish* | a scheduled task run ends, in any way it was started | the task's page |
+| *Ann shared “Title” with you* | a notebook is shared with an address that has an account (also when the inviter turned the email off, and regardless of the email switch above) | the notebook |
+| *You're on Pro now* / *We couldn't take your last payment* / *Your payment went through* / *Your Pro plan has ended* | the subscription changes (checkout confirmed or a Stripe webhook); a change that alters nothing says nothing | billing settings |
+
+A notice goes only to a user who is connected at that moment and is not stored; a notice that fails to send never fails the run, the invite or the webhook. The admin's own feed is described in [admin-dashboard.md](admin-dashboard.md#realtime-with-signalr).
 
 ## 10. Errors and status codes
 

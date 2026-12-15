@@ -135,8 +135,19 @@ ScheduledTaskService (every 30 s): fail stale runs → claim due tasks (atomic) 
   ScheduledTaskRunner.ExecuteAsync(runId)
     checks (Google owner, task count, notebook limit) → target notebook/page
     AgentLoop with the scheduled rules → FlowLayout.Compose → write elements → save
-    mark the run → send the result email (best effort)
+    mark the run → send the result email (best effort) → push a notice to the owner (IUserNotifier, best effort)
 ```
+
+### Realtime
+
+```text
+something happens (a visit, a sign-up, a run ends, a notebook is shared, a payment)
+  the handler calls ILiveNotifier (for the admin) and/or IUserNotifier (for one user)   ← Application interfaces
+    Api/Realtime: LiveViewNotifier / UserNotifier → SignalR hubs /hubs/live and /hubs/me → the browser's WebSocket
+Browser: useHub() → POST /api/realtime/ticket (via the Next.js server) → WebSocket with the ticket → toast / redraw
+```
+
+The Application layer only knows the two interfaces; SignalR lives in the Api project. Sending never fails the operation that caused it. See [admin-dashboard.md](admin-dashboard.md#realtime-with-signalr) and [security.md](security.md#authentication).
 
 ## Frontend in one page
 
@@ -144,7 +155,7 @@ See [frontend.md](frontend.md) for details.
 
 - Next.js App Router. Route groups: `(auth)`, `(user)` (dashboard and notebooks), `(admin)`.
 - `lib/` holds the backend clients (`lib/notebooks`, `lib/scheduler`, `lib/settings`, `lib/billing`); `components/` holds the UI.
-- Pages are server components that read from the backend; changes are server actions that call the backend and revalidate.
+- Pages are server components that read from the backend; changes are server actions that call the backend and revalidate. Live data comes over SignalR (`lib/realtime/use-hub.ts`): the admin's Live View, and a toast plus page refresh for a user's notices (`UserRealtime`).
 - `proxy.ts` sends signed-out visitors to the sign-in page.
 
 ## Conventions

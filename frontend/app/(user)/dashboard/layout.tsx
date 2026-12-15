@@ -12,6 +12,7 @@ import {
   CreateNotebookProvider,
 } from "@/components/notebooks/create-notebook-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { UserRealtime } from "@/components/realtime/user-realtime";
 import { Toaster } from "@/components/ui/toast";
 import { requireUser } from "@/lib/auth/session";
 import { getEntitlements } from "@/lib/billing/service";
@@ -56,6 +57,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
               </header>
 
               {children}
+              <UserRealtime refresh />
             </div>
           </CreateNotebookProvider>
         </BillingProvider>

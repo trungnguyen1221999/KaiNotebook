@@ -20,7 +20,8 @@ The app was first a Next.js app with its own database code; the logic has since 
 - Settings: profile, notification switches, appearance, plan and usage.
 - Two plans with limits enforced in the backend; guests need Google to use AI.
 - Paying for Pro through Stripe (test mode): checkout, customer portal, webhooks, grace period after a failed payment, and the subscription cancelled when an account is deleted.
-- Docs, and about 235 unit tests of the backend.
+- Docs, and about 245 unit tests of the backend.
+- Realtime with SignalR: the admin's Live View and activity feed, and toasts for users when a task finishes, a notebook is shared with them or their plan changes.
 - An admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range, comparison to the previous period or the same period last year, and auto-refresh; Live View and traffic of visitors; users, revenue and plan settings; and an Integrations page to change the services' keys and models without a restart.
 - Anonymous visitor tracking (no cookie) with places from IPinfo.
 
@@ -33,6 +34,7 @@ The app was first a Next.js app with its own database code; the logic has since 
 | **Voice end-to-end test** | Needs Fish Audio API credit | |
 | **Real revenue accounting** | The admin's "monthly revenue" is an estimate: paid-up subscriptions times `Plans:PaidPrice` from `appsettings.json`. Nothing about money actually received is stored, and the "paid up" rule exists twice (`Subscription.GrantsPro` and a hand-copied SQL version in `AdminReadStore`) | Planned, next: a `Money` value object (amount and currency together); a **payment ledger** as a dependent entity of `Subscription` (created only through `subscription.RecordPayment(...)`) filled from Stripe's `invoice.paid`, `invoice.payment_failed` and `charge.refunded` webhooks, unique on Stripe's invoice id so a repeated event changes nothing; the real price, currency and interval stored on the subscription; a `RevenueCalculator` **domain service** (monthly-equivalent MRR across subscriptions, revenue per day, refunds); and one shared "paid up" expression for the domain and for SQL. Revenue pages then read real payments and can chart revenue per day |
 | **Rate limiting** (per caller, per kind of call, and guest sign-ups per address; all in `appsettings.json`) | Counters are in memory per instance | Share them (for example Redis) before running several API instances. See [configuration.md](configuration.md#rate-limiting) |
+| **Realtime across instances** | SignalR has no backplane; notices and live lines reach only clients connected to the instance that handled the event | Add a Redis backplane before running several API instances. More notices can follow the same way (a failed payment to the admin, a comment) |
 | **Automated checks** | No CI, no Dockerfile, no frontend tests, no controller or integration tests | See [deployment.md](deployment.md) and [testing.md](testing.md#gaps) |
 | **Daily cap on invite emails** | None | A signed-in user can send many invites |
 | **Key rotation** | Keys that were shared in chat should be replaced | See [security.md](security.md#secrets-and-keys) |

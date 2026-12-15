@@ -112,14 +112,16 @@ public sealed class ConfirmCheckoutCommandHandler : IRequestHandler<ConfirmCheck
     private readonly IPaymentGateway _payments;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILiveNotifier _live;
+    private readonly IUserNotifier _users;
     private readonly ILogger<ConfirmCheckoutCommandHandler> _logger;
 
-    public ConfirmCheckoutCommandHandler(IRepository<Subscription> subscriptions, IPaymentGateway payments, IUnitOfWork unitOfWork, ILiveNotifier live, ILogger<ConfirmCheckoutCommandHandler> logger)
+    public ConfirmCheckoutCommandHandler(IRepository<Subscription> subscriptions, IPaymentGateway payments, IUnitOfWork unitOfWork, ILiveNotifier live, IUserNotifier users, ILogger<ConfirmCheckoutCommandHandler> logger)
     {
         _subscriptions = subscriptions;
         _payments = payments;
         _unitOfWork = unitOfWork;
         _live = live;
+        _users = users;
         _logger = logger;
     }
 
@@ -142,26 +144,75 @@ public sealed class ConfirmCheckoutCommandHandler : IRequestHandler<ConfirmCheck
         if (outcome is null || outcome.UserId != request.UserId) return Result.Failure(PaymentErrors.CheckoutNotFound);
         if (outcome.State is null) return Result.Failure(PaymentErrors.CheckoutNotPaid);
 
-        var subscription = await _subscriptions.FirstOrDefaultAsync(new SubscriptionByUserSpecification(request.UserId), cancellationToken);
+        var subscription = await _subscriptions.FirstOrDefaultAsync(new SubscriptionWithPaymentsByUserSpecification(request.UserId), cancellationToken);
         if (subscription is null || subscription.CustomerId != outcome.State.CustomerId) return Result.Failure(PaymentErrors.CheckoutNotFound);
 
-        var s = outcome.State;
-        await SubscriptionSync.ApplyAsync(subscription, s, _unitOfWork, _live, cancellationToken);
+        await SubscriptionSync.ApplyAsync(subscription, outcome.State, _unitOfWork, _live, _users, cancellationToken);
+
+        // The payment made at checkout goes in the ledger now; Stripe's own notification for it, which may come first or later, changes nothing.
+        if (outcome.FirstInvoice is { } invoice && invoice.CustomerId == subscription.CustomerId)
+        {
+            try
+            {
+                await PaymentLedger.RecordAsync(subscription, invoice, _unitOfWork, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Most likely the notification got there first. The ledger is still right; the subscription is already saved.
+                _logger.LogWarning(ex, "Could not record the first payment of checkout {CheckoutId}", request.CheckoutId);
+            }
+        }
+
         return Result.Success();
     }
 }
 
-/// <summary>Applies what the payment provider says about a subscription, saves it, and tells the Live View when someone has just started paying.</summary>
+/// <summary>Writes the provider's reports about invoices and refunds into a subscription's ledger.</summary>
+internal static class PaymentLedger
+{
+    public static async Task RecordAsync(Subscription subscription, InvoiceNotice invoice, IUnitOfWork unitOfWork, CancellationToken cancellationToken)
+    {
+        if (subscription.RecordPayment(invoice.InvoiceId, invoice.Amount, invoice.Paid, invoice.EventAt) is not null)
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public static async Task RecordAsync(Subscription subscription, RefundNotice refund, IUnitOfWork unitOfWork, CancellationToken cancellationToken)
+    {
+        if (subscription.RecordRefund(refund.InvoiceId, refund.TotalRefunded, refund.EventAt) is not null)
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+}
+
+/// <summary>
+/// Applies what the payment provider says about a subscription, saves it, and tells people: the Live View when someone has just started
+/// paying, and the user themselves whenever their plan changes, so their pages can follow without a reload.
+/// </summary>
 internal static class SubscriptionSync
 {
-    public static async Task ApplyAsync(Subscription subscription, PaymentSubscriptionState state, IUnitOfWork unitOfWork, ILiveNotifier live, CancellationToken cancellationToken)
+    public static async Task ApplyAsync(Subscription subscription, PaymentSubscriptionState state, IUnitOfWork unitOfWork, ILiveNotifier live, IUserNotifier users, CancellationToken cancellationToken)
     {
-        var wasActive = subscription.Status == SubscriptionStatus.Active;
-        if (!subscription.Apply(state.SubscriptionId, state.Status, state.CurrentPeriodEnd, state.CancelAtPeriodEnd, state.EventAt)) return;
+        var before = subscription.Status;
+        if (!subscription.Apply(state.SubscriptionId, state.Status, state.CurrentPeriodEnd, state.CancelAtPeriodEnd, state.EventAt, state.Price)) return;
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        // Both the return from checkout and Stripe's notification arrive; only the one that changes something announces it.
-        if (!wasActive && subscription.Status == SubscriptionStatus.Active) live.Publish(LiveEventKind.Subscription, "A new Pro subscriber");
+
+        // Both the return from checkout and Stripe's notification arrive; only the one that changes the status announces it.
+        var after = subscription.Status;
+        if (after == before) return;
+
+        // Someone paying again after a failed payment is not a new subscriber.
+        var recovered = before == SubscriptionStatus.PastDue && after == SubscriptionStatus.Active;
+        if (after == SubscriptionStatus.Active && !recovered) live.Publish(LiveEventKind.Subscription, "A new Pro subscriber");
+
+        var message = after switch
+        {
+            SubscriptionStatus.Active when recovered => "Your payment went through. You're on Pro again.",
+            SubscriptionStatus.Active => "You're on Pro now. Thank you for subscribing!",
+            SubscriptionStatus.PastDue => "We couldn't take your last payment. Pro stays on for a few days: please update your card.",
+            SubscriptionStatus.Canceled => "Your Pro subscription has ended. You're back on the Free plan.",
+            _ => null,
+        };
+        if (message is not null) await users.NotifyAsync(subscription.UserId, UserEventKind.PlanChanged, message, "/dashboard/settings/billing", CancellationToken.None);
     }
 }
 
@@ -171,14 +222,16 @@ public sealed class HandlePaymentWebhookCommandHandler : IRequestHandler<HandleP
     private readonly IPaymentGateway _payments;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILiveNotifier _live;
+    private readonly IUserNotifier _users;
     private readonly ILogger<HandlePaymentWebhookCommandHandler> _logger;
 
-    public HandlePaymentWebhookCommandHandler(IRepository<Subscription> subscriptions, IPaymentGateway payments, IUnitOfWork unitOfWork, ILiveNotifier live, ILogger<HandlePaymentWebhookCommandHandler> logger)
+    public HandlePaymentWebhookCommandHandler(IRepository<Subscription> subscriptions, IPaymentGateway payments, IUnitOfWork unitOfWork, ILiveNotifier live, IUserNotifier users, ILogger<HandlePaymentWebhookCommandHandler> logger)
     {
         _subscriptions = subscriptions;
         _payments = payments;
         _unitOfWork = unitOfWork;
         _live = live;
+        _users = users;
         _logger = logger;
     }
 
@@ -186,27 +239,39 @@ public sealed class HandlePaymentWebhookCommandHandler : IRequestHandler<HandleP
     {
         if (!_payments.IsConfigured) return Result.Failure(PaymentErrors.NotConfigured);
 
-        PaymentSubscriptionState? state;
+        PaymentNotice? notice;
         try
         {
-            state = _payments.ReadWebhook(request.Payload, request.Signature);
+            notice = await _payments.ReadWebhookAsync(request.Payload, request.Signature, cancellationToken);
         }
         catch (PaymentWebhookException)
         {
             return Result.Failure(PaymentErrors.InvalidWebhook);
         }
 
-        // Notifications about anything but a subscription are fine to ignore.
-        if (state is null) return Result.Success();
+        // Notifications about anything but a subscription, an invoice or a refund are fine to ignore.
+        if (notice is null) return Result.Success();
 
-        var subscription = await _subscriptions.FirstOrDefaultAsync(new SubscriptionByCustomerSpecification(state.CustomerId), cancellationToken);
+        var subscription = await _subscriptions.FirstOrDefaultAsync(new SubscriptionWithPaymentsByCustomerSpecification(notice.CustomerId), cancellationToken);
         if (subscription is null)
         {
-            _logger.LogWarning("A payment notification named customer {CustomerId}, who has no account here", state.CustomerId);
+            _logger.LogWarning("A payment notification named customer {CustomerId}, who has no account here", notice.CustomerId);
             return Result.Success();
         }
 
-        await SubscriptionSync.ApplyAsync(subscription, state, _unitOfWork, _live, cancellationToken);
+        switch (notice)
+        {
+            case PaymentSubscriptionState state:
+                await SubscriptionSync.ApplyAsync(subscription, state, _unitOfWork, _live, _users, cancellationToken);
+                break;
+            case InvoiceNotice invoice:
+                await PaymentLedger.RecordAsync(subscription, invoice, _unitOfWork, cancellationToken);
+                break;
+            case RefundNotice refund:
+                await PaymentLedger.RecordAsync(subscription, refund, _unitOfWork, cancellationToken);
+                break;
+        }
+
         return Result.Success();
     }
 }

@@ -29,6 +29,10 @@ public sealed record ListAdminUsersQuery(string? Search, AccountType? AccountTyp
 /// <summary>One user in full, or null if there is no such user.</summary>
 public sealed record GetAdminUserQuery(Guid UserId) : IRequest<AdminUserDto?>;
 
-public sealed record GetAdminRevenueQuery : IRequest<AdminRevenueDto>;
+/// <summary>
+/// Real revenue for the admin's Revenue page. The range and comparison work as in <see cref="GetAdminOverviewQuery"/> (same defaults, limits
+/// and <c>Compare</c> values).
+/// </summary>
+public sealed record GetAdminRevenueQuery(DateOnly? From = null, DateOnly? To = null, string? Compare = null) : IRequest<AdminRevenueDto>;
 
 public sealed record GetAdminSettingsQuery : IRequest<AdminSettingsDto>;

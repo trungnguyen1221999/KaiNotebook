@@ -12,6 +12,34 @@ using KaiNoteBook.Domain.Users.Entities;
 
 namespace KaiNoteBook.Application.UnitTests.TestDoubles;
 
+/// <summary>Remembers what was said to users instead of sending it anywhere.</summary>
+internal sealed class FakeUserNotifier : IUserNotifier
+{
+    public List<(Guid UserId, UserEventKind Kind, string Message, string? Path)> Sent { get; } = [];
+
+    public Task NotifyAsync(Guid userId, UserEventKind kind, string message, string? path = null, CancellationToken cancellationToken = default)
+    {
+        Sent.Add((userId, kind, message, path));
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Remembers what was said to the Live View instead of sending it anywhere.</summary>
+internal sealed class FakeLiveNotifier : ILiveNotifier
+{
+    public int ChangedCount { get; private set; }
+
+    public List<(LiveEventKind Kind, string Message)> Published { get; } = [];
+
+    public void Changed() => ChangedCount++;
+
+    public void Publish(LiveEventKind kind, string message)
+    {
+        Published.Add((kind, message));
+        ChangedCount++;
+    }
+}
+
 internal sealed class FakeRepository<T> : IRepository<T> where T : Entity
 {
     private readonly List<T> _items;

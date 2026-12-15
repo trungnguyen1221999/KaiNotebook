@@ -179,7 +179,12 @@ public sealed class ServiceSettingsHost : IHostedService, IDisposable
             wait.CancelAfter(FirstLoadWaits);
             await _settings.ReloadAsync(wait.Token);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Not an error: the database is slow to answer. The configuration applies meanwhile, and the loop below reads it again.
+            _logger.LogWarning("The saved service settings were not ready after {Seconds} seconds; the configuration applies until they are", FirstLoadWaits.TotalSeconds);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // The configuration applies until the database answers; the loop below tries again.
             _logger.LogWarning(ex, "Could not read the saved service settings at start");

@@ -30,7 +30,7 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddAppAuthentication(builder.Configuration);
 builder.Services.AddAppRateLimiting(builder.Configuration);
-builder.Services.AddLiveView();
+builder.Services.AddRealtime();
 
 // The frontend (a different origin: different scheme/port) calls this API
 // directly from the browser (e.g. the guest sign-in fetch), so it needs an
@@ -65,5 +65,6 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapHub<LiveViewHub>(LiveViewHub.Path);
+app.MapHub<UserHub>(UserHub.Path);
 
 app.Run();

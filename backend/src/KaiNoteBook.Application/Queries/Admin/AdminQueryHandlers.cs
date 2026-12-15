@@ -17,6 +17,7 @@ public sealed class GetAdminOverviewQueryHandler : IRequestHandler<GetAdminOverv
     private readonly IWebSearchService _web;
     private readonly IVideoSearchService _videos;
     private readonly ISpeechToTextService _speech;
+    private readonly RevenueCalculator _revenue;
     private readonly TimeProvider _clock;
 
     public GetAdminOverviewQueryHandler(
@@ -28,6 +29,7 @@ public sealed class GetAdminOverviewQueryHandler : IRequestHandler<GetAdminOverv
         IWebSearchService web,
         IVideoSearchService videos,
         ISpeechToTextService speech,
+        RevenueCalculator revenue,
         TimeProvider clock)
     {
         _store = store;
@@ -38,6 +40,7 @@ public sealed class GetAdminOverviewQueryHandler : IRequestHandler<GetAdminOverv
         _web = web;
         _videos = videos;
         _speech = speech;
+        _revenue = revenue;
         _clock = clock;
     }
 
@@ -49,6 +52,7 @@ public sealed class GetAdminOverviewQueryHandler : IRequestHandler<GetAdminOverv
 
         var counts = await _store.GetCountsAsync(now - _scheduler.StaleAfter, cancellationToken);
         var subscriptions = await _store.GetSubscriptionCountsAsync(now, now - _plans.PastDueGrace, cancellationToken);
+        var paidUp = await _store.ListPaidUpSubscriptionsAsync(now - _plans.PastDueGrace, cancellationToken);
         var current = await _store.GetRangeStatsAsync(StartOf(from), StartOf(to.AddDays(1)), cancellationToken);
         var daily = await _store.GetDailyAsync(StartOf(from), StartOf(to.AddDays(1)), cancellationToken);
 
@@ -64,7 +68,7 @@ public sealed class GetAdminOverviewQueryHandler : IRequestHandler<GetAdminOverv
             from, to, current, compare?.From, compare?.To, previous, previousDays, FillDays(daily, from, to),
             counts.Users, counts.GoogleUsers, counts.Guests, counts.Admins,
             counts.Notebooks, counts.ScheduledTasks, counts.EnabledScheduledTasks, counts.StuckRuns,
-            subscriptions.Active, subscriptions.PastDue, subscriptions.PaidUp * _plans.PaidPrice, _plans.Currency,
+            subscriptions.Active, subscriptions.PastDue, _revenue.MonthlyRecurring(paidUp, _plans.Currency).Amount, _plans.Currency,
             new SystemStatusDto(_ai.IsConfigured, _web.IsConfigured, _videos.IsConfigured, _speech.IsConfigured, _payments.IsConfigured, _payments.IsTestMode));
     }
 
@@ -196,9 +200,7 @@ public sealed class GetAdminUserQueryHandler : IRequestHandler<GetAdminUserQuery
             data.EnabledTasks,
             new AiUsageDto(aiUsed, limits.AiUsesPerMonth, end),
             new AiUsageDto(runsUsed, limits.TaskRunsPerMonth, end),
-            data.Subscription is null
-                ? null
-                : new AdminSubscriptionDto(user.Id, user.Email?.Value, data.Subscription.Status, data.Subscription.CurrentPeriodEnd, data.Subscription.CancelAtPeriodEnd, data.Subscription.UpdatedAt),
+            data.Subscription is null ? null : AdminSubscriptionDto.From(data.Subscription, user.Email?.Value),
             data.RecentRuns);
     }
 }
@@ -206,39 +208,71 @@ public sealed class GetAdminUserQueryHandler : IRequestHandler<GetAdminUserQuery
 public sealed class GetAdminRevenueQueryHandler : IRequestHandler<GetAdminRevenueQuery, AdminRevenueDto>
 {
     private const int ListedSubscriptions = 100;
+    private const int ListedPayments = 50;
 
     private readonly IAdminReadStore _store;
     private readonly PlanCatalog _plans;
     private readonly IPaymentGateway _payments;
+    private readonly RevenueCalculator _revenue;
     private readonly TimeProvider _clock;
 
-    public GetAdminRevenueQueryHandler(IAdminReadStore store, PlanCatalog plans, IPaymentGateway payments, TimeProvider clock)
+    public GetAdminRevenueQueryHandler(IAdminReadStore store, PlanCatalog plans, IPaymentGateway payments, RevenueCalculator revenue, TimeProvider clock)
     {
         _store = store;
         _plans = plans;
         _payments = payments;
+        _revenue = revenue;
         _clock = clock;
     }
 
     public async Task<AdminRevenueDto> Handle(GetAdminRevenueQuery request, CancellationToken cancellationToken)
     {
         var now = _clock.GetUtcNow();
+        var (from, to) = GetAdminOverviewQueryHandler.ResolveRange(request.From, request.To, DateOnly.FromDateTime(now.UtcDateTime));
+        var compare = GetAdminOverviewQueryHandler.ResolveCompare(request.Compare, from, to);
+        var currency = _plans.Currency;
+
         var counts = await _store.GetSubscriptionCountsAsync(now, now - _plans.PastDueGrace, cancellationToken);
+        var paidUp = await _store.ListPaidUpSubscriptionsAsync(now - _plans.PastDueGrace, cancellationToken);
         var subscriptions = await _store.ListSubscriptionsAsync(ListedSubscriptions, cancellationToken);
 
+        var (start, end) = (StartOf(from), StartOf(to.AddDays(1)));
+        var ledger = await _store.ListPaymentsAsync(start, end, cancellationToken);
+
+        RevenueTotalsDto? previous = null;
+        IReadOnlyList<RevenueDayDto>? previousDays = null;
+        if (compare is var (compareFrom, compareTo))
+        {
+            var compared = await _store.ListPaymentsAsync(StartOf(compareFrom), StartOf(compareTo.AddDays(1)), cancellationToken);
+            previous = RevenueTotalsDto.From(_revenue.Totals(compared, StartOf(compareFrom), StartOf(compareTo.AddDays(1)), currency));
+            previousDays = [.. _revenue.PerDay(compared, compareFrom, compareTo, currency).Select(RevenueDayDto.From)];
+        }
+
         return new AdminRevenueDto(
-            _plans.PaidPrice,
-            _plans.Currency,
+            from,
+            to,
+            compare?.From,
+            compare?.To,
+            currency,
+            RevenueTotalsDto.From(_revenue.Totals(ledger, start, end, currency)),
+            previous,
+            [.. _revenue.PerDay(ledger, from, to, currency).Select(RevenueDayDto.From)],
+            previousDays,
+            _revenue.MonthlyRecurring(paidUp, currency).Amount,
+            _revenue.MonthlyRecurring(paidUp, currency, withoutEnding: true).Amount,
+            paidUp.Count(s => !_revenue.IsCounted(s, currency)),
+            ledger.Count(p => !string.Equals(p.Currency, currency, StringComparison.OrdinalIgnoreCase)),
             counts.Active,
             counts.PastDue,
             counts.PaidUpEnding,
             counts.CanceledLast30Days,
-            counts.PaidUp * _plans.PaidPrice,
-            (counts.PaidUp - counts.PaidUpEnding) * _plans.PaidPrice,
             _payments.IsConfigured,
             _payments.IsTestMode,
-            subscriptions);
+            subscriptions,
+            await _store.ListRecentPaymentsAsync(ListedPayments, cancellationToken));
     }
+
+    private static DateTimeOffset StartOf(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
 }
 
 public sealed class GetAdminSettingsQueryHandler : IRequestHandler<GetAdminSettingsQuery, AdminSettingsDto>

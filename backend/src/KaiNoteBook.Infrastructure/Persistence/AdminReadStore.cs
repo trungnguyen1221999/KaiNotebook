@@ -105,9 +105,10 @@ internal sealed class AdminReadStore : IAdminReadStore
 
         var active = await subs.CountAsync(s => s.Status == SubscriptionStatus.Active, cancellationToken);
         var pastDue = await subs.CountAsync(s => s.Status == SubscriptionStatus.PastDue, cancellationToken);
-        // The same rule as Subscription.GrantsPro: active, or past due with the period ending no earlier than the grace cutoff.
-        var paidUp = await subs.CountAsync(s => s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.PastDue && s.CurrentPeriodEnd >= cutoff), cancellationToken);
-        var ending = await subs.CountAsync(s => s.CancelAtPeriodEnd && (s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.PastDue && s.CurrentPeriodEnd >= cutoff)), cancellationToken);
+        // "Paid up" is defined once, on Subscription, and the same rule is applied here.
+        var paidUpSubs = subs.Where(Subscription.PaidUpAt(cutoff));
+        var paidUp = await paidUpSubs.CountAsync(cancellationToken);
+        var ending = await paidUpSubs.CountAsync(s => s.CancelAtPeriodEnd, cancellationToken);
         var canceled = await subs.CountAsync(s => s.Status == SubscriptionStatus.Canceled && s.UpdatedAt >= recent, cancellationToken);
 
         return new AdminSubscriptionCounts(active, pastDue, paidUp, ending, canceled);
@@ -137,10 +138,12 @@ internal sealed class AdminReadStore : IAdminReadStore
                      from s in subs.DefaultIfEmpty()
                      select new { User = u, Subscription = s };
 
+        // The users who are on the paid plan because of a subscription, by the one rule on Subscription (an admin has the plan regardless).
+        var payingUsers = _db.Subscriptions.AsNoTracking().Where(Subscription.PaidUpAt(cutoff)).Select(s => s.UserId);
         if (filter.Plan == "Pro")
-            joined = joined.Where(x => x.User.Role == Role.Admin || (x.Subscription != null && (x.Subscription.Status == SubscriptionStatus.Active || (x.Subscription.Status == SubscriptionStatus.PastDue && x.Subscription.CurrentPeriodEnd >= cutoff))));
+            joined = joined.Where(x => x.User.Role == Role.Admin || payingUsers.Contains(x.User.Id));
         else if (filter.Plan == "Free")
-            joined = joined.Where(x => x.User.Role != Role.Admin && (x.Subscription == null || !(x.Subscription.Status == SubscriptionStatus.Active || (x.Subscription.Status == SubscriptionStatus.PastDue && x.Subscription.CurrentPeriodEnd >= cutoff))));
+            joined = joined.Where(x => x.User.Role != Role.Admin && !payingUsers.Contains(x.User.Id));
 
         var total = await joined.CountAsync(cancellationToken);
 
@@ -179,9 +182,7 @@ internal sealed class AdminReadStore : IAdminReadStore
     }
 
     private static bool IsPro(User user, Subscription? subscription, DateTimeOffset graceCutoff) =>
-        user.Role == Role.Admin
-        || subscription is { Status: SubscriptionStatus.Active }
-        || subscription is { Status: SubscriptionStatus.PastDue, CurrentPeriodEnd: { } end } && end >= graceCutoff;
+        user.Role == Role.Admin || subscription?.IsPaidUp(graceCutoff) == true;
 
     public async Task<AdminUserData?> GetUserAsync(Guid userId, int recentRuns, CancellationToken cancellationToken = default)
     {
@@ -216,10 +217,35 @@ internal sealed class AdminReadStore : IAdminReadStore
                           where s.Status != SubscriptionStatus.None
                           join u in _db.Users.AsNoTracking() on s.UserId equals u.Id
                           orderby s.UpdatedAt descending
-                          select new { s.UserId, u.Email, s.Status, s.CurrentPeriodEnd, s.CancelAtPeriodEnd, s.UpdatedAt })
+                          select new { Subscription = s, u.Email })
             .Take(take)
             .ToListAsync(cancellationToken);
 
-        return [.. rows.Select(r => new AdminSubscriptionDto(r.UserId, r.Email?.Value, r.Status, r.CurrentPeriodEnd, r.CancelAtPeriodEnd, r.UpdatedAt))];
+        return [.. rows.Select(r => AdminSubscriptionDto.From(r.Subscription, r.Email?.Value))];
+    }
+
+    public async Task<IReadOnlyList<Subscription>> ListPaidUpSubscriptionsAsync(DateTimeOffset graceCutoff, CancellationToken cancellationToken = default) =>
+        await _db.Subscriptions.AsNoTracking().Where(Subscription.PaidUpAt(graceCutoff.ToUniversalTime())).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Payment>> ListPaymentsAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken = default)
+    {
+        var start = from.ToUniversalTime();
+        var end = to.ToUniversalTime();
+        return await _db.Payments.AsNoTracking()
+            .Where(p => (p.OccurredAt >= start && p.OccurredAt < end) || (p.RefundedAt >= start && p.RefundedAt < end))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<AdminPaymentDto>> ListRecentPaymentsAsync(int take, CancellationToken cancellationToken = default)
+    {
+        var rows = await (from p in _db.Payments.AsNoTracking()
+                          join s in _db.Subscriptions.AsNoTracking() on p.SubscriptionId equals s.Id
+                          join u in _db.Users.AsNoTracking() on s.UserId equals u.Id
+                          orderby p.OccurredAt descending
+                          select new { Payment = p, u.Email })
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+        return [.. rows.Select(r => AdminPaymentDto.From(r.Payment, r.Email?.Value))];
     }
 }

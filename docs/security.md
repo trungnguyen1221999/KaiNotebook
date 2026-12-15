@@ -29,6 +29,7 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 - **Open redirects:** the "return to" path passed through sign-in is checked by `safeRedirect`: it must be a relative path on this site.
 - **Guests:** a guest account is protected only by its guest token (a random 32-character value kept in the browser's `localStorage`). Anyone holding it can reclaim that guest account, so treat it like a password. It is deleted from the account when the guest upgrades to Google.
 - **Admins** are chosen by email (`Admin:Emails`) and only when that address signs in with Google; nothing promotes a guest. Sign-in also demotes an admin whose email was removed from the list. The `/api/admin/*` routes use the `Admin` authorization policy, which reads the role from the database on each request, so a stale token cannot keep admin rights.
+- **Realtime (SignalR).** The hubs `/hubs/live` (admin) and `/hubs/me` (a user's own notices) are reached with a **ticket**, because a script can't read the HttpOnly cookie. The ticket is an HMAC-signed `userId.expiry.signature` valid for 2 minutes (`RealtimeTicketService`, a key derived from `Jwt:Secret`), issued only to a signed-in caller by `POST /api/realtime/ticket`. It is accepted **only on paths under `/hubs`**, so a leaked one (it travels in a WebSocket's query string and may reach a log) is useless against the API and expires fast. It only says who the user is: `/hubs/live` still applies the Admin policy against the database, and `/hubs/me` sends a user only their own notices. The browser closes and reopens its connection every 30 minutes, which checks the role again (an open connection otherwise outlives a demotion). Only WebSockets are used.
 
 ## Authorization
 
@@ -101,6 +102,7 @@ These are real risks that are not handled yet:
 
 - **Rate limiting is per instance and in memory.** Callers are limited by user id (or address when signed out), and new guest accounts are limited per address and in total ([configuration.md](configuration.md#rate-limiting)). With several API instances each keeps its own counters; share them (for example Redis) before scaling out. Behind a proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, or every user shares one address.
 - **JWTs cannot be revoked.** A stolen token works until it expires (up to 7 days). A deleted account's token stops working only because the account is gone.
+- **Live updates are per instance.** SignalR has no backplane, so with several API instances a live line reaches only the clients connected to the instance that handled the event. Add a Redis backplane before scaling out.
 - **Invite email can be abused** by a signed-in Google user to send up to 20 emails a request, repeatedly, to anyone. Add a daily cap per user.
 - **The guest token is a bearer secret in `localStorage`**, readable by any script on the page, so an XSS bug would expose guests' accounts.
 - **The audit log covers only changes to integrations** (`admin_audit_log`). The rest of the admin area is read-only today; add the audit log to each admin action (grant Pro, change a role, delete an account) when it is built.

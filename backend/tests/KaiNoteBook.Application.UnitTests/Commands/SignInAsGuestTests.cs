@@ -26,7 +26,7 @@ public class SignInAsGuestTests
     }
 
     private static SignInAsGuestCommandHandler Handler(FakeRepository<User> users, CountingLimiter limiter) =>
-        new(users, new FakeUnitOfWork(), new FakeJwt(), limiter);
+        new(users, new FakeUnitOfWork(), new FakeJwt(), limiter, new FakeLiveNotifier());
 
     [Fact]
     public async Task A_new_guest_is_created_and_counted_against_the_clients_allowance()

@@ -2,6 +2,7 @@ using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Commands.Billing;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.UnitTests.TestDoubles;
 using KaiNoteBook.Domain.Billing;
 using KaiNoteBook.Domain.Users.Entities;
@@ -173,13 +174,19 @@ public class PaymentTests
         payments.Checkouts["cs_open"] = new CheckoutOutcome(user.Id, null);
         payments.Checkouts["cs_theirs"] = new CheckoutOutcome(Guid.NewGuid(), paidState);
         var uow = new FakeUnitOfWork();
-        var handler = new ConfirmCheckoutCommandHandler(new FakeRepository<Subscription>(subscription), payments, uow, NullLogger<ConfirmCheckoutCommandHandler>.Instance);
+        var live = new FakeLiveNotifier();
+        var notices = new FakeUserNotifier();
+        var handler = new ConfirmCheckoutCommandHandler(new FakeRepository<Subscription>(subscription), payments, uow, live, notices, NullLogger<ConfirmCheckoutCommandHandler>.Instance);
 
         var theirs = await handler.Handle(new(user.Id, "cs_theirs"), CancellationToken.None);
         var unknown = await handler.Handle(new(user.Id, "cs_nope"), CancellationToken.None);
         var open = await handler.Handle(new(user.Id, "cs_open"), CancellationToken.None);
         Assert.False(subscription.GrantsPro(Now, Grace));
+        Assert.Empty(live.Published);
         var paid = await handler.Handle(new(user.Id, "cs_paid"), CancellationToken.None);
+        Assert.Equal(1, uow.Saves);
+        // Coming back twice (a reload) is not a second subscriber.
+        await handler.Handle(new(user.Id, "cs_paid"), CancellationToken.None);
 
         Assert.Equal(PaymentErrors.CheckoutNotFound, theirs.Error);
         Assert.Equal(PaymentErrors.CheckoutNotFound, unknown.Error);
@@ -187,7 +194,11 @@ public class PaymentTests
         Assert.True(paid.IsSuccess);
         Assert.True(subscription.GrantsPro(Now, Grace));
         Assert.Equal("sub_1", subscription.ProviderSubscriptionId);
-        Assert.Equal(1, uow.Saves);
+        Assert.Equal([(LiveEventKind.Subscription, "A new Pro subscriber")], live.Published);
+        // The user is told once too, with where to look.
+        var notice = Assert.Single(notices.Sent);
+        Assert.Equal((user.Id, UserEventKind.PlanChanged, "/dashboard/settings/billing"), (notice.UserId, notice.Kind, notice.Path));
+        Assert.Contains("Pro", notice.Message);
     }
 
     [Fact]
@@ -201,14 +212,14 @@ public class PaymentTests
         payments.Webhooks["not-about-subscriptions"] = null;
         payments.Webhooks["someone-else"] = new PaymentSubscriptionState("cus_unknown", "sub_9", SubscriptionStatus.Active, Now.AddDays(3), false, Now);
         var uow = new FakeUnitOfWork();
-        var handler = new HandlePaymentWebhookCommandHandler(new FakeRepository<Subscription>(subscription), payments, uow, NullLogger<HandlePaymentWebhookCommandHandler>.Instance);
+        var handler = new HandlePaymentWebhookCommandHandler(new FakeRepository<Subscription>(subscription), payments, uow, new FakeLiveNotifier(), new FakeUserNotifier(), NullLogger<HandlePaymentWebhookCommandHandler>.Instance);
 
         var forged = await handler.Handle(new("cancel-at-end", "forged"), CancellationToken.None);
         var applied = await handler.Handle(new("cancel-at-end", "valid"), CancellationToken.None);
         var late = await handler.Handle(new("late-past-due", "valid"), CancellationToken.None);
         var ignored = await handler.Handle(new("not-about-subscriptions", "valid"), CancellationToken.None);
         var stranger = await handler.Handle(new("someone-else", "valid"), CancellationToken.None);
-        var off = await new HandlePaymentWebhookCommandHandler(new FakeRepository<Subscription>(subscription), new FakePaymentGateway { IsConfigured = false }, uow, NullLogger<HandlePaymentWebhookCommandHandler>.Instance)
+        var off = await new HandlePaymentWebhookCommandHandler(new FakeRepository<Subscription>(subscription), new FakePaymentGateway { IsConfigured = false }, uow, new FakeLiveNotifier(), new FakeUserNotifier(), NullLogger<HandlePaymentWebhookCommandHandler>.Instance)
             .Handle(new("cancel-at-end", "valid"), CancellationToken.None);
 
         Assert.Equal(PaymentErrors.InvalidWebhook, forged.Error);

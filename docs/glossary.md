@@ -32,7 +32,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Integration** | One of the outside services whose key and model an admin can change from the dashboard without a restart (Gemini, Tavily, YouTube, Fish Audio, SendGrid, Stripe, IPinfo) |
 | **JWT** | The signed token the backend issues at sign-in; the frontend keeps it in the `an_session` cookie |
 | **Link access** | A notebook's setting for anyone signed in with the link: `Restricted`, `View` or `Edit` |
-| **Live View** | The admin page that shows who is on the site right now: visitors, a map, page views per minute and what they are doing |
+| **Live View** | The admin page that shows who is on the site right now: visitors, a map, page views per minute and what they are doing, updated live over SignalR |
 | **Master key** | `Integrations:MasterKey`: the key, kept outside the database, that encrypts the API keys an admin saves in the dashboard |
 | **MRR** | Monthly recurring revenue. Today an estimate: paid-up subscriptions times the plan price from settings |
 | **Notebook** | A set of pages with a title, emoji and cover, owned by one user |
@@ -47,6 +47,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Run now** | Starting a task early: either a trial or a replacement for the next scheduled run |
 | **Scheduled task** | An instruction for the agent plus a schedule and a destination; it runs by itself and can email the result |
 | **Share** | Giving someone access to a notebook, by email invite or by link |
+| **SignalR** | The library behind the realtime features: the backend pushes a message to the browser over a WebSocket instead of the page asking again and again |
 | **Stripe** | The payment provider. Pro is paid on Stripe's hosted pages; the app keeps a copy of the subscription. Used in test mode (a sandbox with fake money) for now |
 | **Subscription** | A user's paid Pro plan: its status (`Active`, `PastDue`, `Canceled`, `None`), when the paid period ends and whether it is set to end. Kept in step with Stripe |
 | **Visit / page view** | A visit is one anonymous visitor from their first page until 30 minutes without a sign of life; a page view is a page opened in it. Counted without cookies, with no address stored |
@@ -55,6 +56,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Slot** | A named, editable printed area of a page template; a user can rename, hide or move it |
 | **Specification** | A reusable definition of which rows to read (filter, includes, ordering) |
 | **Template** | A page's paper: one of 15 backgrounds with writing zones. The look is frontend code |
+| **Ticket** | A short-lived (2 minutes) signed proof of who a user is, used only to open a SignalR connection, because a script can't read the session cookie |
 | **Tool** | An action the AI can call, such as `add_element`, `draw_diagram` or `web_search` |
 | **Webhook** | A message Stripe sends to `/api/billing/webhook` when something happens to a subscription (renewal, cancellation, failed payment). The app trusts it only if its signature verifies |
 | **Unit of work** | The single save at the end of a use case; domain events are sent after it |

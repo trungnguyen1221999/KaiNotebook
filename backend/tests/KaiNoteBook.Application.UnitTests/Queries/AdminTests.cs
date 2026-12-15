@@ -81,7 +81,7 @@ public class AdminTests
         var stays = User.CreateFromGoogle("g-3", Email.Create("stays@example.com"), "Stays", null);
         stays.PromoteToAdmin();
         var users = new FakeRepository<User>(wasAdmin, member, stays);
-        var handler = new SignInWithGoogleCommandHandler(users, new FakeUnitOfWork(), new FakeAdminEmails("new-admin@example.com", "stays@example.com"), new FakeTokens());
+        var handler = new SignInWithGoogleCommandHandler(users, new FakeUnitOfWork(), new FakeAdminEmails("new-admin@example.com", "stays@example.com"), new FakeTokens(), new FakeLiveNotifier());
 
         await handler.Handle(new("g-1", "former@example.com", "Former", null, null), CancellationToken.None);
         await handler.Handle(new("g-2", "new-admin@example.com", "New", null, null), CancellationToken.None);

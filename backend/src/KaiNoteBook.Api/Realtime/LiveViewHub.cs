@@ -54,18 +54,24 @@ public sealed class LiveViewHub : Hub
     public override async Task OnConnectedAsync()
     {
         _connections.Opened();
-        await Groups.AddToGroupAsync(Context.ConnectionId, Group);
-        await Clients.Caller.SendAsync(HistoryMethod, _notifier.Recent(), Context.ConnectionAborted);
 
+        // This never throws: when it does, SignalR skips OnDisconnectedAsync, and the count of watchers would stay one too high for
+        // good. A connection that is already gone (the page was closed or reloaded while this ran) is simply left to disconnect.
         try
         {
+            await Groups.AddToGroupAsync(Context.ConnectionId, Group, Context.ConnectionAborted);
+            await Clients.Caller.SendAsync(HistoryMethod, _notifier.Recent(), Context.ConnectionAborted);
             // The first picture straight away, so the page is right before the next change.
             await Clients.Caller.SendAsync(SnapshotMethod, await _sender.Send(new GetLiveViewQuery(), Context.ConnectionAborted), Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // The next broadcast will bring it.
-            _logger.LogWarning(ex, "Could not send the first Live View snapshot");
+            _logger.LogWarning(ex, "Could not set up the Live View connection completely");
+        }
+        catch (OperationCanceledException)
+        {
+            // The connection was closed before it finished opening.
         }
 
         await base.OnConnectedAsync();
@@ -233,12 +239,13 @@ public sealed class LiveViewBroadcaster : BackgroundService
     }
 }
 
-public static class LiveViewExtensions
+public static class RealtimeExtensions
 {
-    public static IServiceCollection AddLiveView(this IServiceCollection services)
+    public static IServiceCollection AddRealtime(this IServiceCollection services)
     {
         // Enums go out as their names ("Signup"), like everywhere else in the API.
         services.AddSignalR().AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        services.AddSingleton<IUserNotifier, UserNotifier>();
         services.AddSingleton<LiveViewConnections>();
         services.AddSingleton<LiveViewNotifier>();
         services.AddSingleton<ILiveNotifier>(provider => provider.GetRequiredService<LiveViewNotifier>());
