@@ -5,6 +5,7 @@ using KaiNoteBook.Api.RateLimiting;
 using KaiNoteBook.Api.Realtime;
 using KaiNoteBook.Application;
 using KaiNoteBook.Infrastructure;
+using KaiNoteBook.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Formatters;
 
 const string FrontendCorsPolicy = "Frontend";
@@ -64,7 +65,12 @@ app.UseAppRateLimiting();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGet("/health", async (IServiceProvider services, CancellationToken cancellationToken) =>
+    await DatabaseSetup.CanConnectAsync(services, cancellationToken) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable))
+    .AllowAnonymous();
 app.MapHub<LiveViewHub>(LiveViewHub.Path);
 app.MapHub<UserHub>(UserHub.Path);
+
+await DatabaseSetup.ApplyMigrationsIfRequestedAsync(app.Services, app.Configuration);
 
 app.Run();

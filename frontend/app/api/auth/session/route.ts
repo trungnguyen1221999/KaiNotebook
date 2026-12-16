@@ -18,9 +18,11 @@ const bodySchema = z.object({
  * only that this really looks like one of our tokens.
  */
 export async function POST(request: NextRequest) {
-  // Same-origin check: only our own pages may call this.
+  // Same-origin check: only our own pages may call this. It compares the host the browser used with the page's, not `request.nextUrl`,
+  // which inside a container (or behind a proxy) holds the server's own address instead.
   const origin = request.headers.get("origin");
-  if (origin && origin !== request.nextUrl.origin) {
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (origin && (!host || new URL(origin).host !== host)) {
     return NextResponse.json({ message: "Forbidden." }, { status: 403 });
   }
 

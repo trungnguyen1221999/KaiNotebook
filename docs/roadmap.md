@@ -25,6 +25,7 @@ The app was first a Next.js app with its own database code; the logic has since 
 - An admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range, comparison to the previous period or the same period last year, and auto-refresh; Live View and traffic of visitors; users and plan settings; real revenue from a payment ledger (collected, refunded, net per day, monthly recurring revenue); and an Integrations page to change the services' keys and models without a restart.
 - Anonymous visitor tracking (no cookie) with places from IPinfo.
 - Admin actions with an audit log (give Pro, make or unmake an admin, delete an account), and **templates made by admins** (a page colour and basic parts, checked by the backend), and **the 15 built-in templates as backend data**, editable and retirable like any other.
+- **Docker, CI and deployment:** a Dockerfile for each app, `docker-compose.yml`, a GitHub Actions pipeline, a `/health` endpoint, optional migrate-on-start, a Render Blueprint for the API and a Netlify file for the web app ([deployment.md](deployment.md)).
 - A separate admin sign-in (`/admin/sign-in`) and an **admin demo** for visitors such as recruiters: a throwaway account that sees the admin site with emails and keys hidden and can make its own templates, but not act on other people's accounts, money or keys.
 
 ## Not built yet
@@ -36,7 +37,7 @@ The app was first a Next.js app with its own database code; the logic has since 
 | **Revenue: tax split and discounts** | A ledger amount includes tax, and monthly revenue is the list price | Record the tax of each invoice separately (and report revenue before tax), take coupons off the monthly figure, and convert between currencies |
 | **Rate limiting** (per caller, per kind of call, and guest sign-ups per address; all in `appsettings.json`) | Counters are in memory per instance | Share them (for example Redis) before running several API instances. See [configuration.md](configuration.md#rate-limiting) |
 | **Realtime across instances** | SignalR has no backplane; notices and live lines reach only clients connected to the instance that handled the event | Add a Redis backplane before running several API instances. More notices can follow the same way (a failed payment to the admin, a comment) |
-| **Automated checks** | No CI, no Dockerfile, no frontend tests, no controller or integration tests | See [deployment.md](deployment.md) and [testing.md](testing.md#gaps) |
+| **Automated checks** | A CI pipeline, Dockerfiles and a compose file exist; there are no frontend tests, no controller or integration tests, and the images are built but not started in CI | See [deployment.md](deployment.md#the-pipeline) and [testing.md](testing.md#gaps) |
 | **Daily cap on invite emails** | None | A signed-in user can send many invites |
 | **Key rotation** | Keys that were shared in chat should be replaced | See [security.md](security.md#secrets-and-keys) |
 

@@ -149,7 +149,9 @@ Open <http://localhost:3000>.
 
 ## 9. Deploying
 
-See [deployment.md](deployment.md): the production settings, building and running each app, migrations, running behind a proxy, and a release checklist.
+To run everything in containers with one command, copy `docker-compose.env.example` to `docker.env`, fill it in and run `docker compose --env-file docker.env up --build` ([deployment.md](deployment.md#docker-and-docker-compose)).
+
+For a real server see [deployment.md](deployment.md): Render and Netlify step by step, the production settings, building and running each app, migrations, running behind a proxy, and a release checklist.
 
 ## Troubleshooting
 

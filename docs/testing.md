@@ -120,6 +120,10 @@ Some behaviour only shows up against the real thing. Checks that have been usefu
 
 In PowerShell on Windows, use `Invoke-RestMethod`; `curl.exe` mangles JSON quoting. The development certificate is self-signed, so skip certificate validation for these calls.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`: it builds and tests the backend solution, runs `typecheck`, `lint` and `build` for the frontend, checks the committed drawing script is up to date and builds both Docker images ([deployment.md](deployment.md#the-pipeline)). Run the same commands before you push.
+
 ## Gaps
 
 - No tests for controllers (status-code mapping) or for EF mappings and migrations.
@@ -127,3 +131,4 @@ In PowerShell on Windows, use `Invoke-RestMethod`; `curl.exe` mangles JSON quoti
 - No tests in the Domain project.
 - No frontend tests: the editor, autosave and `apply-ops` are checked by hand in the browser.
 - Real provider behaviour (Gemini, SendGrid, Fish Audio, S3) is not tested automatically.
+- The Docker images are built in CI but not started there, so a broken start-up is only caught by running `docker compose up` yourself.

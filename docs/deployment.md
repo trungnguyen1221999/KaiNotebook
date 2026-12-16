@@ -1,8 +1,9 @@
 # Deployment
 
-How to put the app on a server. The repository has **no Dockerfile and no CI pipeline yet**; this page says what has to be done and shows what to add. For configuration keys see [setup.md](setup.md) and [external-services.md](external-services.md).
-
+How to put the app on a server. The repository has a Dockerfile for each app, a `docker-compose.yml` that runs everything with one command, a Render Blueprint for the API, a Netlify file for the web app, and a GitHub Actions pipeline. For configuration keys see [setup.md](setup.md) and [external-services.md](external-services.md).
 - [What gets deployed](#what-gets-deployed)
+- [Render and Netlify, step by step](#render-and-netlify-step-by-step)
+- [Docker and docker compose](#docker-and-docker-compose)
 - [Settings for production](#settings-for-production)
 - [Building and running the backend](#building-and-running-the-backend)
 - [Building and running the frontend](#building-and-running-the-frontend)
@@ -11,7 +12,7 @@ How to put the app on a server. The repository has **no Dockerfile and no CI pip
 - [Scaling and the scheduler](#scaling-and-the-scheduler)
 - [Monitoring and backups](#monitoring-and-backups)
 - [Release checklist](#release-checklist)
-- [Suggested pipeline](#suggested-pipeline)
+- [The pipeline](#the-pipeline)
 
 ## What gets deployed
 
@@ -62,22 +63,7 @@ dotnet KaiNoteBook.Api.dll
 
 By default it listens on the addresses in `ASPNETCORE_URLS`. Run it as a service that restarts on failure (a systemd unit, a container, or your platform's process manager).
 
-An example container build, which you would add as `backend/Dockerfile` (not in the repository yet):
-
-```dockerfile
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-WORKDIR /src
-COPY backend/ backend/
-RUN dotnet publish backend/src/KaiNoteBook.Api -c Release -o /app
-
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
-WORKDIR /app
-COPY --from=build /app .
-ENV ASPNETCORE_URLS=http://+:8080
-EXPOSE 8080
-ENTRYPOINT ["dotnet", "KaiNoteBook.Api.dll"]
-```
-
+The image is built from `backend/Dockerfile` (see [Docker and docker compose](#docker-and-docker-compose)). It listens on port 8080 as an unprivileged user, and `GET /health` answers `200` when the database can be reached, for a platform's health check.
 The drawing engine is a script embedded in the Application assembly, so nothing extra is copied. If you change the TypeScript in `backend/drawing-engine`, rebuild the script (`npm run build:drawing`) **before** publishing and commit it.
 
 ## Building and running the frontend
@@ -89,15 +75,61 @@ npm run build
 npm start
 ```
 
-Set `NEXT_PUBLIC_API_URL` when you build, since it is compiled into the browser bundle. The AI and voice route handlers can run for up to 300 seconds, so a platform with a short function time limit must allow that (or the chat will be cut off).
+Set `NEXT_PUBLIC_API_URL` when you build, since it is compiled into the browser bundle. `BACKEND_URL` is optional: the Next.js server uses it, when set, instead of `NEXT_PUBLIC_API_URL` to reach the API (inside Docker the API is a service name, not the address the browser uses). The AI and voice route handlers can run for up to 300 seconds, so a platform with a short function time limit must allow that (or the chat will be cut off).
 
 ## The database
 
 - Create the empty database and a user with rights to create tables.
 - Apply the migrations **before** starting the new backend version: `dotnet ef database update --project backend/src/KaiNoteBook.Infrastructure --startup-project backend/src/KaiNoteBook.Api` with the production connection string, or generate a script with `dotnet ef migrations script --idempotent` and run it with your usual tooling.
-- Nothing applies migrations on startup.
+- Nothing applies migrations on startup **unless** `Database__MigrateOnStart=true` is set. That is meant for a single-instance setup where nobody can run `dotnet ef` (the Docker and Render setups below set it); with several instances starting together EF takes a database lock, so it is still safe. The database address can be given as a `postgresql://user:password@host:port/name?sslmode=require` URL (what most hosts hand out) or as an Npgsql connection string.
 - Adding a column with a default is safe to do before the code that uses it. Anything else needs a plan for the moment between the migration and the deploy.
 
+## Render and Netlify, step by step
+
+The API runs on **Render** (from `backend/Dockerfile`, described by `render.yaml`) and the web app on **Netlify** (from `frontend/`, described by `frontend/netlify.toml`). The database can be any Postgres the API can reach; a free Render Postgres is deleted after 30 days, so use another one (for example the Postgres of your CloudHike project, or Neon) and put its address in `ConnectionStrings__DefaultConnection`.
+
+Each side needs the other's address, so the API goes first with a stand-in for the web app's address, and you come back to it once the web app exists:
+
+1. **Push the repository to GitHub** (Render and Netlify build from it). The Dockerfiles, `render.yaml` and the rebuilt `drawing-engine.js` have to be committed.
+2. **Render, create the API.** *New > Blueprint*, pick the repository (it finds `render.yaml`). Fill in what it asks for:
+
+   | Value | What to put |
+   | --- | --- |
+   | `ConnectionStrings__DefaultConnection` | The database address (URL or Npgsql string). Use a database of its own, not the one you develop against |
+   | `Authentication__Google__ClientId`, `...ClientSecret` | The Google OAuth client |
+   | `Frontend__Origin` | For now `https://kainotebook.netlify.app`, or any address; no slash at the end. Changed in step 5 |
+   | `Frontend__CallbackUrl` | For now that address plus `/auth/callback`. Changed in step 5 |
+   | `Admin__Emails__0`, `Admin__Emails__1` | Your admin Google address (twice, so the two in `appsettings.json` are replaced) |
+
+   `Jwt__Secret` is generated by Render. Add the optional keys (`Gemini__ApiKey`, `S3__*`, `SendGrid__*`, `Stripe__*`...) under *Environment* when you want those features. The first deploy builds the image (a few minutes) and creates the tables. When it finishes you have the API's address, for example `https://kainotebook-api.onrender.com`; open `/health` there and it should answer `{"status":"ok"}`.
+3. **Google Cloud console.** Add `https://<render address>/signin-google` as an authorized redirect URI of the OAuth client.
+4. **Netlify, create the web app.** *Add new site > Import from Git*, pick the repository, set the **base directory to `frontend`** (the build command comes from `netlify.toml`). Before the first deploy add the variable `NEXT_PUBLIC_API_URL` = the Render address (it is compiled into the browser bundle, so after changing it you must deploy again), then deploy. You now have the site's address, `https://<name>.netlify.app` (the name can be changed under *Site configuration > Change site name*).
+5. **Render, point the API at the web app.** In the API's *Environment* set `Frontend__Origin` to the Netlify address and `Frontend__CallbackUrl` to it plus `/auth/callback`. Render restarts the API by itself.
+6. **Check.** Open the Netlify site and try *Continue with Google* and *Explore the admin demo* at `/admin/sign-in`.
+What to know about these two hosts:
+
+- **A free Render service sleeps after 15 minutes without traffic** and takes about a minute to wake, so the first visitor sees a waiting page, and a Netlify page that calls the sleeping API can time out. Keep it awake by having a monitor (for example UptimeRobot, free) request `/health` every 5 minutes, or use a paid instance. The scheduler also only runs while the service is awake. Render says free instances are for previews, not production.
+- **A Netlify function may run for 60 seconds** (a fixed limit), and a buffered request body may be 6 MB. Normal chats, voice phrases and documents fit; a very long agent run (several searches and drawings in one answer) or a chat with several large attachments can be cut. The `maxDuration = 300` the AI routes declare is not honoured there. If that bites, deploy the web app from `frontend/Dockerfile` on a host without such a limit, or let the browser call the API for chat (it would need a short-lived ticket instead of the session cookie, which is not built).
+- **One CORS origin.** The API allows exactly `Frontend__Origin`, so a Netlify deploy-preview address or a custom domain needs that value changed.
+- Free Render instances have 512 MB of memory and an ephemeral disk; nothing the app needs is kept on disk (files go to the S3 bucket).
+
+## Docker and docker compose
+
+| File | What it is |
+| --- | --- |
+| `backend/Dockerfile` | .NET 10 build, then the ASP.NET runtime image, as the unprivileged `app` user, port 8080 |
+| `frontend/Dockerfile` | Node 22 build with `output: "standalone"`, then a small runtime image as the `node` user, port 3000. Needs `--build-arg NEXT_PUBLIC_API_URL=...` |
+| `docker-compose.yml` | Postgres, the API and the web app, wired together |
+| `docker-compose.env.example` | The settings compose needs; copy it to `docker.env` (git ignores it) |
+
+```bash
+cp docker-compose.env.example docker.env      # fill in the five required values
+docker compose --env-file docker.env up --build
+```
+
+Then open <http://localhost:3000>. The API is at <http://localhost:8080>; add `http://localhost:8080/signin-google` to the Google client's redirect URIs. The tables are created on the first start (`Database__MigrateOnStart`), and the data lives in the `db-data` volume (`docker compose down -v` deletes it). *Explore the admin demo* works without any Google setting.
+
+Inside compose the web server reaches the API as `http://api:8080` (`BACKEND_URL`) while the browser uses `http://localhost:8080` (`NEXT_PUBLIC_API_URL`, set at build time).
 ## Things that matter behind a proxy
 
 - **TLS termination and client addresses.** The API calls `UseHttpsRedirection`. Behind a proxy that terminates TLS, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the app sees the original scheme and does not redirect forever. The same setting makes the API see the real client address, which the rate limits use for signed-out callers and for new guest accounts, and which visitor tracking turns into a country and city; without it everyone shares the proxy's address (so every visit would look like it came from the proxy, and the map would show one place).
@@ -120,12 +152,12 @@ Set `NEXT_PUBLIC_API_URL` when you build, since it is compiled into the browser 
 
 - **Logs:** the API logs to the console (level Warning in Production). Look for `The task scheduler could not check for due tasks` (a database problem), `Could not email the result of run ...` (mail), `Gemini ...` failures and `Could not delete the files ...` (storage).
 - **Provider quotas:** keep an eye on Gemini usage, the Tavily credits, the YouTube Data API quota (about 100 searches a day by default) and Fish Audio credit. When one runs out, the matching feature reports an error to the user instead of working.
-- **Health:** there is no health endpoint yet. Add one (for example a `/health` route in `Program.cs` that checks the database) before putting the API behind a load balancer.
+- **Health:** `GET /health` answers `200` `{"status":"ok"}` when the database can be reached and `503` otherwise. Point the host's health check (and an uptime monitor) at it.
 - **Backups:** back up the database (daily, with a tested restore). The bucket holds users' files; enable versioning or a replica if losing them matters. A database restore does not bring back files deleted from the bucket.
 
 ## Release checklist
 
-1. `dotnet test backend/KaiNoteBook.sln`, `npm run typecheck`, `npm run lint` and `npm run build` pass.
+1. The CI pipeline is green (it runs `dotnet test`, `npm run typecheck`, `npm run lint` and `npm run build`).
 2. If the drawing TypeScript changed, `npm run build:drawing` was run and the result committed.
 3. New migrations are applied to production (before the backend update).
 4. New settings are set in production; secrets are not in git.
@@ -133,12 +165,13 @@ Set `NEXT_PUBLIC_API_URL` when you build, since it is compiled into the browser 
 6. Smoke test: sign in, create a notebook, send a chat message, run a task with **Run now**, check an email arrives.
 7. Update the docs for anything that changed ([index.md](index.md#keeping-the-docs-true)).
 
-## Suggested pipeline
+## The pipeline
 
-Not in the repository yet. A first CI workflow (for example GitHub Actions) would, on every pull request:
+`.github/workflows/ci.yml` runs on every pull request and on every push to `main`:
 
-1. `dotnet build` and `dotnet test` the backend solution.
-2. `npm ci`, `npm run typecheck`, `npm run lint` and `npm run build` in `frontend/`.
-3. Check the drawing script is up to date: run `npm run build:drawing` and fail if `git diff` shows a change.
+1. **Backend:** restore, build and `dotnet test` the solution.
+2. **Frontend:** `npm ci`, `npm run typecheck`, `npm run lint` and `npm run build`.
+3. **Drawing script:** rebuilds `drawing-engine.js` with `npm run build:drawing` and fails if it differs from the committed one (run it after changing the TypeScript or the frontend's dependencies, and commit the result).
+4. **Docker:** builds both images, without pushing them.
 
-and on a merge to the main branch, build and push the backend image and deploy both apps.
+Deploying is done by the hosts: Render rebuilds the API on every push to the branch (`autoDeploy`), and Netlify rebuilds the web app. Still to add: frontend tests, controller tests that start the API, and running the images in CI ([testing.md](testing.md#gaps)).

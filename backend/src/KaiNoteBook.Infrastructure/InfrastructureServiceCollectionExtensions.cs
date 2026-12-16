@@ -30,7 +30,7 @@ public static class InfrastructureServiceCollectionExtensions
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseNpgsql(configuration.GetConnectionString(AppSettings.ConnectionStrings.Default)));
+            options.UseNpgsql(PostgresConnectionString.Normalize(configuration.GetConnectionString(AppSettings.ConnectionStrings.Default))));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IDomainEventDispatcher, MediatRDomainEventDispatcher>();

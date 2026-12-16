@@ -59,3 +59,6 @@ secrets.json
 # IDE
 .idea/
 *.DotSettings.user
+
+# settings for docker compose (copy docker-compose.env.example to this name)
+docker.env

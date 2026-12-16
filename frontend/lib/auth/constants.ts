@@ -4,8 +4,13 @@ export const GUEST_TOKEN_STORAGE_KEY = "an_guest_token";
 
 export const DEFAULT_REDIRECT = "/dashboard";
 
+/**
+ * The backend's address. The browser always uses `NEXT_PUBLIC_API_URL`. The Next.js server may reach the backend by another address
+ * (inside Docker it is a service name, not `localhost`), so it uses `BACKEND_URL` when that is set.
+ */
 export function backendUrl(path: string) {
-  const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+  const serverUrl = typeof window === "undefined" ? process.env.BACKEND_URL : undefined;
+  const base = (serverUrl || process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
   return `${base}${path}`;
 }
 

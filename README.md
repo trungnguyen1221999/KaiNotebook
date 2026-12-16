@@ -35,6 +35,8 @@ You need the .NET 10 SDK, Node.js 20.9 or newer, a PostgreSQL database and a Goo
 
 The full steps, with every setting, are in [docs/setup.md](docs/setup.md).
 
+Or run everything in containers: copy `docker-compose.env.example` to `docker.env`, fill it in and run `docker compose --env-file docker.env up --build` (web at <http://localhost:3000>, API at <http://localhost:8080>). Deploying to Render (API) and Netlify (web) is explained in [docs/deployment.md](docs/deployment.md).
+
 ## Tech stack
 
 | Part | Tool |
@@ -162,6 +164,7 @@ All the docs are in [docs/](docs/index.md).
 | Where | Command | What it does |
 | --- | --- | --- |
 | `backend/` | `dotnet test` | Run the unit tests |
+| repository root | `docker compose --env-file docker.env up --build` | Run the database, API and web app in containers |
 | `frontend/` | `npm run dev` | Start the development server |
 | `frontend/` | `npm run build` | Build for production |
 | `frontend/` | `npm run lint` | Check code style |

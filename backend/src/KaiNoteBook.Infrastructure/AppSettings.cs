@@ -158,6 +158,13 @@ public static class AppSettings
         public const string Enabled = "Scheduler:Enabled";
     }
 
+    /// <summary>Keys under the "Database" section.</summary>
+    public static class Database
+    {
+        /// <summary>Set to true to apply pending migrations when the API starts. Off by default: see <c>DatabaseSetup</c>.</summary>
+        public const string MigrateOnStart = "Database:MigrateOnStart";
+    }
+
     /// <summary>Keys under the "Demo" section: the admin demo (a button that signs a visitor in with a throwaway account).</summary>
     public static class Demo
     {
