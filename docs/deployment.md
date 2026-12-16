@@ -1,8 +1,8 @@
 # Deployment
 
-How to put the app on a server. The repository has a Dockerfile for each app, a `docker-compose.yml` that runs everything with one command, a Render Blueprint for the API, a Netlify file for the web app, and a GitHub Actions pipeline. For configuration keys see [setup.md](setup.md) and [external-services.md](external-services.md).
+How to put the app on a server. The repository has a Dockerfile for each app, a `docker-compose.yml` that runs everything with one command, notes for deploying the API on Railway, a Netlify file for the web app, and a GitHub Actions pipeline. For configuration keys see [setup.md](setup.md) and [external-services.md](external-services.md).
 - [What gets deployed](#what-gets-deployed)
-- [Render and Netlify, step by step](#render-and-netlify-step-by-step)
+- [Railway and Netlify, step by step](#railway-and-netlify-step-by-step)
 - [Docker and docker compose](#docker-and-docker-compose)
 - [Settings for production](#settings-for-production)
 - [Building and running the backend](#building-and-running-the-backend)
@@ -81,38 +81,48 @@ Set `NEXT_PUBLIC_API_URL` when you build, since it is compiled into the browser 
 
 - Create the empty database and a user with rights to create tables.
 - Apply the migrations **before** starting the new backend version: `dotnet ef database update --project backend/src/KaiNoteBook.Infrastructure --startup-project backend/src/KaiNoteBook.Api` with the production connection string, or generate a script with `dotnet ef migrations script --idempotent` and run it with your usual tooling.
-- Nothing applies migrations on startup **unless** `Database__MigrateOnStart=true` is set. That is meant for a single-instance setup where nobody can run `dotnet ef` (the Docker and Render setups below set it); with several instances starting together EF takes a database lock, so it is still safe. The database address can be given as a `postgresql://user:password@host:port/name?sslmode=require` URL (what most hosts hand out) or as an Npgsql connection string.
+- Nothing applies migrations on startup **unless** `Database__MigrateOnStart=true` is set. That is meant for a single-instance setup where nobody can run `dotnet ef` (the Docker and Railway setups below set it); with several instances starting together EF takes a database lock, so it is still safe. The database address can be given as a `postgresql://user:password@host:port/name?sslmode=require` URL (what most hosts hand out) or as an Npgsql connection string.
 - Adding a column with a default is safe to do before the code that uses it. Anything else needs a plan for the moment between the migration and the deploy.
 
-## Render and Netlify, step by step
+## Railway and Netlify, step by step
 
-The API runs on **Render** (from `backend/Dockerfile`, described by `render.yaml`) and the web app on **Netlify** (from `frontend/`, described by `frontend/netlify.toml`). The database can be any Postgres the API can reach; a free Render Postgres is deleted after 30 days, so use another one (for example the Postgres of your CloudHike project, or Neon) and put its address in `ConnectionStrings__DefaultConnection`.
+The API runs on **Railway** and the web app on **Netlify** (from `frontend/`, described by `frontend/netlify.toml`). Railway builds the API **from the GitHub repository**: it finds `backend/Dockerfile` by itself, so there is no image to build or push (an image from a registry is only worth it when you want to pin an exact version). Railway also offers a one-click Postgres in the same project, which the API reaches over Railway's private network.
 
 Each side needs the other's address, so the API goes first with a stand-in for the web app's address, and you come back to it once the web app exists:
 
-1. **Push the repository to GitHub** (Render and Netlify build from it). The Dockerfiles, `render.yaml` and the rebuilt `drawing-engine.js` have to be committed.
-2. **Render, create the API.** *New > Blueprint*, pick the repository (it finds `render.yaml`). Fill in what it asks for:
+1. **Push the repository to GitHub** (Railway and Netlify build from it). The Dockerfiles and the rebuilt `drawing-engine.js` have to be committed.
+2. **Railway, create the project.** *New Project > Deploy from GitHub repo*, pick the repository. Open the service's *Settings* and set:
+   - **Root Directory:** `backend` (the build log then says `Using detected Dockerfile!`).
+   - **Healthcheck Path** (Deploy section): `/health`.
+3. **Add the database.** In the same project: *New > Database > Add PostgreSQL*.
+4. **Set the API's variables** (service > *Variables*). `${{Postgres.DATABASE_URL}}` is Railway's reference to the database service's address (use the name your database service has):
 
-   | Value | What to put |
+   | Variable | Value |
    | --- | --- |
-   | `ConnectionStrings__DefaultConnection` | The database address (URL or Npgsql string). Use a database of its own, not the one you develop against |
-   | `Authentication__Google__ClientId`, `...ClientSecret` | The Google OAuth client |
-   | `Frontend__Origin` | For now `https://kainotebook.netlify.app`, or any address; no slash at the end. Changed in step 5 |
-   | `Frontend__CallbackUrl` | For now that address plus `/auth/callback`. Changed in step 5 |
-   | `Admin__Emails__0`, `Admin__Emails__1` | Your admin Google address (twice, so the two in `appsettings.json` are replaced) |
+   | `ConnectionStrings__DefaultConnection` | `${{Postgres.DATABASE_URL}}` |
+   | `PORT` | `8080` (the port the image listens on) |
+   | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` (behind Railway's proxy; without it the Google sign-in redirect address comes out wrong) |
+   | `Database__MigrateOnStart` | `true` (nobody runs `dotnet ef` here) |
+   | `Authentication__Google__ClientId`, `Authentication__Google__ClientSecret` | The Google OAuth client |
+   | `Jwt__Secret` | A random string of at least 32 characters |
+   | `Jwt__Issuer`, `Jwt__Audience` | `KaiNoteBook.Api`, `KaiNoteBook.Client` |
+   | `Frontend__Origin` | For now `https://kainotebook.netlify.app` (or any address), no slash at the end. Changed in step 8 |
+   | `Frontend__CallbackUrl` | For now that address plus `/auth/callback`. Changed in step 8 |
+   | `Admin__Emails__0`, `Admin__Emails__1` | Your admin Google address, in both (so the two in `appsettings.json` are replaced) |
 
-   `Jwt__Secret` is generated by Render. Add the optional keys (`Gemini__ApiKey`, `S3__*`, `SendGrid__*`, `Stripe__*`...) under *Environment* when you want those features. The first deploy builds the image (a few minutes) and creates the tables. When it finishes you have the API's address, for example `https://kainotebook-api.onrender.com`; open `/health` there and it should answer `{"status":"ok"}`.
-3. **Google Cloud console.** Add `https://<render address>/signin-google` as an authorized redirect URI of the OAuth client.
-4. **Netlify, create the web app.** *Add new site > Import from Git*, pick the repository, set the **base directory to `frontend`** (the build command comes from `netlify.toml`). Before the first deploy add the variable `NEXT_PUBLIC_API_URL` = the Render address (it is compiled into the browser bundle, so after changing it you must deploy again), then deploy. You now have the site's address, `https://<name>.netlify.app` (the name can be changed under *Site configuration > Change site name*).
-5. **Render, point the API at the web app.** In the API's *Environment* set `Frontend__Origin` to the Netlify address and `Frontend__CallbackUrl` to it plus `/auth/callback`. Render restarts the API by itself.
-6. **Check.** Open the Netlify site and try *Continue with Google* and *Explore the admin demo* at `/admin/sign-in`.
+   Add the optional keys (`Gemini__ApiKey`, `S3__*`, `SendGrid__*`, `Stripe__*`...) when you want those features. The API needs a value for `Frontend__*` to start, which is why the first ones are stand-ins.
+5. **Give the API an address.** Service > *Settings > Networking > Generate Domain*, with the port `8080`. You get `https://<name>.up.railway.app`. After the deploy (a few minutes for the first build) open `/health` there: it should answer `{"status":"ok"}`, and the tables are created.
+6. **Google Cloud console.** Add `https://<railway address>/signin-google` as an authorized redirect URI of the OAuth client.
+7. **Netlify, create the web app.** *Add new site > Import from Git*, pick the repository, set the **base directory to `frontend`** (the build command comes from `netlify.toml`). Before the first deploy add the variable `NEXT_PUBLIC_API_URL` = the Railway address (it is compiled into the browser bundle, so after changing it you must deploy again), then deploy. You now have the site's address, `https://<name>.netlify.app` (the name can be changed under *Site configuration > Change site name*).
+8. **Railway, point the API at the web app.** Set `Frontend__Origin` to the Netlify address and `Frontend__CallbackUrl` to it plus `/auth/callback`. Railway redeploys the API.
+9. **Check.** Open the Netlify site and try *Continue with Google* and *Explore the admin demo* at `/admin/sign-in`.
+
 What to know about these two hosts:
 
-- **A free Render service sleeps after 15 minutes without traffic** and takes about a minute to wake, so the first visitor sees a waiting page, and a Netlify page that calls the sleeping API can time out. Keep it awake by having a monitor (for example UptimeRobot, free) request `/health` every 5 minutes, or use a paid instance. The scheduler also only runs while the service is awake. Render says free instances are for previews, not production.
+- **Railway's Free plan puts services to sleep** after 5 to 10 minutes without outbound traffic, and its $5 of monthly usage stops the services when it is used up. The **Hobby plan (5 USD a month, which includes 5 USD of usage)** keeps services always on; an API like this one, with a Postgres next to it, is meant to fit in that. The scheduler only runs while the API is awake, so for scheduled tasks use Hobby. Check Railway's current prices and limits before you rely on them.
 - **A Netlify function may run for 60 seconds** (a fixed limit), and a buffered request body may be 6 MB. Normal chats, voice phrases and documents fit; a very long agent run (several searches and drawings in one answer) or a chat with several large attachments can be cut. The `maxDuration = 300` the AI routes declare is not honoured there. If that bites, deploy the web app from `frontend/Dockerfile` on a host without such a limit, or let the browser call the API for chat (it would need a short-lived ticket instead of the session cookie, which is not built).
 - **One CORS origin.** The API allows exactly `Frontend__Origin`, so a Netlify deploy-preview address or a custom domain needs that value changed.
-- Free Render instances have 512 MB of memory and an ephemeral disk; nothing the app needs is kept on disk (files go to the S3 bucket).
-
+- The API keeps nothing it needs on disk (files go to the S3 bucket).
 ## Docker and docker compose
 
 | File | What it is |
@@ -174,4 +184,4 @@ Inside compose the web server reaches the API as `http://api:8080` (`BACKEND_URL
 3. **Drawing script:** rebuilds `drawing-engine.js` with `npm run build:drawing` and fails if it differs from the committed one (run it after changing the TypeScript or the frontend's dependencies, and commit the result).
 4. **Docker:** builds both images, without pushing them.
 
-Deploying is done by the hosts: Render rebuilds the API on every push to the branch (`autoDeploy`), and Netlify rebuilds the web app. Still to add: frontend tests, controller tests that start the API, and running the images in CI ([testing.md](testing.md#gaps)).
+Deploying is done by the hosts: Railway rebuilds the API and Netlify rebuilds the web app on every push to the branch. Still to add: frontend tests, controller tests that start the API, and running the images in CI ([testing.md](testing.md#gaps)).

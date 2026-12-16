@@ -61,7 +61,7 @@ Section `Database`. Code: `Infrastructure/Persistence/DatabaseSetup.cs`.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `Database:MigrateOnStart` | `false` | `true` applies pending migrations when the API starts. For a single-instance setup where nobody can run `dotnet ef` (the Docker and Render setups). Otherwise apply them on purpose ([deployment.md](deployment.md#the-database)) |
+| `Database:MigrateOnStart` | `false` | `true` applies pending migrations when the API starts. For a single-instance setup where nobody can run `dotnet ef` (the Docker and Railway setups). Otherwise apply them on purpose ([deployment.md](deployment.md#the-database)) |
 
 The connection string (`ConnectionStrings:DefaultConnection`) may be a `postgresql://user:password@host:port/name?sslmode=require` URL or an Npgsql string.
 

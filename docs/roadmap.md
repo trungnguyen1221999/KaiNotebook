@@ -25,7 +25,7 @@ The app was first a Next.js app with its own database code; the logic has since 
 - An admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range, comparison to the previous period or the same period last year, and auto-refresh; Live View and traffic of visitors; users and plan settings; real revenue from a payment ledger (collected, refunded, net per day, monthly recurring revenue); and an Integrations page to change the services' keys and models without a restart.
 - Anonymous visitor tracking (no cookie) with places from IPinfo.
 - Admin actions with an audit log (give Pro, make or unmake an admin, delete an account), and **templates made by admins** (a page colour and basic parts, checked by the backend), and **the 15 built-in templates as backend data**, editable and retirable like any other.
-- **Docker, CI and deployment:** a Dockerfile for each app, `docker-compose.yml`, a GitHub Actions pipeline, a `/health` endpoint, optional migrate-on-start, a Render Blueprint for the API and a Netlify file for the web app ([deployment.md](deployment.md)).
+- **Docker, CI and deployment:** a Dockerfile for each app, `docker-compose.yml`, a GitHub Actions pipeline, a `/health` endpoint, optional migrate-on-start, steps for deploying the API on Railway and a Netlify file for the web app ([deployment.md](deployment.md)).
 - A separate admin sign-in (`/admin/sign-in`) and an **admin demo** for visitors such as recruiters: a throwaway account that sees the admin site with emails and keys hidden and can make its own templates, but not act on other people's accounts, money or keys.
 
 ## Not built yet
