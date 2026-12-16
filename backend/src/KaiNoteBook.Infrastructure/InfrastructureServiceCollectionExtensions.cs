@@ -76,6 +76,7 @@ public static class InfrastructureServiceCollectionExtensions
             provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ServiceSettings>>()));
         services.AddSingleton<IServiceSettings>(provider => provider.GetRequiredService<ServiceSettings>());
         services.AddHostedService<ServiceSettingsHost>();
+        services.AddHostedService<Templates.BuiltInTemplateSeeder>();
         services.AddSingleton<IIntegrationProbe, ServiceProbe>();
         return services;
     }

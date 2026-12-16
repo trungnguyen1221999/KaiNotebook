@@ -13,49 +13,33 @@ export const TEMPLATE_CATEGORIES = [
 
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number]["id"];
 
-type TemplateDef = {
-  name: string;
-  description: string;
-  category: TemplateCategory;
-  /** Emoji used on the notebook cover badge. */
-  emoji: string;
-};
+/** The keys of the templates the app started with (the backend stores each one as a template of its own, by this key). */
+const BUILT_IN_KEYS = [
+  "blank",
+  "lined",
+  "grid",
+  "dotted",
+  "daily",
+  "weekly",
+  "monthly",
+  "content-plan",
+  "brainstorm",
+  "idea-journal",
+  "study-notes",
+  "cornell",
+  "research",
+  "project-plan",
+  "tech-notes",
+] as const;
 
-export const PAGE_TEMPLATES = {
-  // Basic
-  blank: { name: "Blank", description: "A clean page with no guides", category: "basic", emoji: "📓" },
-  lined: { name: "Lined", description: "Ruled lines for writing", category: "basic", emoji: "📝" },
-  grid: { name: "Grid", description: "Squares for sketches and tables", category: "basic", emoji: "📐" },
-  dotted: { name: "Dotted", description: "Dot grid for bullet journaling", category: "basic", emoji: "✒️" },
+/** One of the templates the app started with. What it is called, how it looks and what it belongs to is data from the backend (see `templateInfo`). */
+export type PageTemplate = (typeof BUILT_IN_KEYS)[number];
 
-  // Planners
-  daily: { name: "Daily planner", description: "Schedule, priorities and to-dos", category: "planners", emoji: "🗓️" },
-  weekly: { name: "Weekly planner", description: "Seven days at a glance", category: "planners", emoji: "📅" },
-  monthly: { name: "Monthly planner", description: "Calendar grid with goals", category: "planners", emoji: "🗂️" },
-
-  // Creators
-  "content-plan": { name: "Content planner", description: "Ideas, platforms and status", category: "creators", emoji: "🎬" },
-  brainstorm: { name: "Brainstorm", description: "Mind map around one idea", category: "creators", emoji: "🧠" },
-  "idea-journal": { name: "Idea journal", description: "Capture sparks as cards", category: "creators", emoji: "💡" },
-
-  // Learning
-  "study-notes": { name: "Study notes", description: "Headings, key points, recap", category: "learning", emoji: "📚" },
-  cornell: { name: "Cornell notes", description: "Cues, notes and summary", category: "learning", emoji: "🎓" },
-  research: { name: "Research", description: "Question, sources, findings", category: "learning", emoji: "🔬" },
-
-  // Developers
-  "project-plan": { name: "Project plan", description: "Milestones and a task board", category: "developers", emoji: "🚀" },
-  "tech-notes": { name: "Technical notes", description: "Context, code and decisions", category: "developers", emoji: "💻" },
-} as const satisfies Record<string, TemplateDef>;
-
-export type PageTemplate = keyof typeof PAGE_TEMPLATES;
-
-export const TEMPLATE_KEYS = Object.keys(PAGE_TEMPLATES) as PageTemplate[];
+export const TEMPLATE_KEYS: PageTemplate[] = [...BUILT_IN_KEYS];
 
 export function isTemplate(value: string): value is PageTemplate {
-  return Object.hasOwn(PAGE_TEMPLATES, value);
+  return (BUILT_IN_KEYS as readonly string[]).includes(value);
 }
-
 /* ---------------------- Templates an admin made ---------------------- */
 
 /**
@@ -80,9 +64,12 @@ export const isTemplateKey = (value: string): value is TemplateKey => isTemplate
 /** The built-in template for code that only knows those (the AI's page guides, zone placement): an admin-made page counts as blank. */
 export const baseTemplate = (key: TemplateKey): PageTemplate => (isCustomKey(key) ? "blank" : key);
 
-/** One part of an admin-made template, as the backend sends it. The page draws these in order, first drawn first. */
+/**
+ * One part of a template, as the backend sends it. The page draws these in order, first drawn first. A colour is `#rrggbb` (or `#rrggbbaa`),
+ * or two of them joined by `|`: the first for the light themes and the second for the dark one.
+ */
 export type TemplateLayer = {
-  kind: "Lines" | "Grid" | "Dots" | "Box" | "Label";
+  kind: "Lines" | "Grid" | "Dots" | "Box" | "Label" | "Ellipse" | "Connector";
   x: number;
   y: number;
   width: number;
@@ -97,11 +84,77 @@ export type TemplateLayer = {
   bold: boolean;
   align: "Left" | "Center" | "Right";
   opacity: number;
+  /** What a person can rename, hide or move this part as; parts with one key go together. */
+  key: string | null;
+  dashed: boolean;
+  /** Degrees. */
+  rotation: number;
+  /** A label's letter spacing in em, and whether it is capitals or monospaced. */
+  tracking: number;
+  uppercase: boolean;
+  mono: boolean;
+  shadow: boolean;
+  /** The keys of the parts a connector joins. */
+  from: string | null;
+  to: string | null;
+  /** Whether the keyed part can be dragged somewhere else on the page. */
+  movable: boolean;
 };
 
-export type TemplateSpec = { background: string; layers: TemplateLayer[] };
+export type TemplateSpec = {
+  background: string;
+  layers: TemplateLayer[];
+  /** Writing areas the AI and the voice writer put text into. */
+  zones: TemplateZone[];
+  /** The section a "#" title goes to, or null for the first one that suits. */
+  titleZone: string | null;
+  /** A note to the AI on how to shape notes for this paper, or null for one made from the sections. */
+  guidance: string | null;
+  /** The sections text goes to when no heading names one, in order; none means every writing area. */
+  defaultZones: string[];
+};
 
-/** A template an admin made. */
+/** One box of a writing area made of separate boxes. */
+export type TemplateSpot = { key: string; x: number; y: number; width: number; height: number; follows: string | null };
+
+/** A printed column of a table made of rows. */
+export type TemplateColumn = { key: string; x: number; width: number };
+
+/** A writing area of a template, as the backend sends it (see `TemplateZone` in the domain). */
+export type TemplateZone = {
+  id: string;
+  label: string;
+  aliases: string[];
+  purpose: string;
+  kind: "Flow" | "Field" | "Rows" | "Cells" | "Box" | "Spots";
+  sit: "Line" | "Row" | "Top" | "Middle";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  count: number;
+  columns: number;
+  gap: number;
+  rule: number;
+  inset: number;
+  top: number;
+  marker: "None" | "Check" | "Number";
+  keys: "Index" | "Hours" | "Weekdays" | "Days";
+  firstKey: number;
+  maxSize: "Sm" | "Md" | "Lg";
+  center: boolean;
+  guides: boolean;
+  color: string;
+  opacity: number;
+  accent: string | null;
+  inverse: boolean;
+  placeholder: boolean;
+  accepts: string[];
+  tableColumns: TemplateColumn[];
+  spots: TemplateSpot[];
+};
+
+/** A template an admin made, or one of the templates the app started with (`builtInKey` is its key). */
 export type CustomTemplate = {
   id: string;
   name: string;
@@ -111,16 +164,35 @@ export type CustomTemplate = {
   version: number;
   published: boolean;
   spec: TemplateSpec;
+  builtInKey: string | null;
 };
 
-/** The admin-made templates a screen knows about, by id. */
+/**
+ * The templates a screen knows about: each one under its id and, for one of the templates the app started with, also under its key, so a
+ * page's template key (`cornell` or `custom:<id>`) finds its template either way (see `templateFor`).
+ */
 export type CustomTemplates = Record<string, CustomTemplate>;
 
-/** What to show for a template: its name, short description, emoji and category, whether built-in or admin-made. A custom template that isn't known (yet) reads as "Custom". */
-export function templateInfo(key: TemplateKey, customs: CustomTemplates): { name: string; description: string; emoji: string; category: TemplateCategory } {
-  if (!isCustomKey(key)) return PAGE_TEMPLATES[key];
-  const custom = customs[customIdOf(key)];
-  return custom
-    ? { name: custom.name, description: custom.description, emoji: custom.emoji, category: custom.category }
-    : { name: "Custom template", description: "", emoji: "📄", category: "basic" };
+/** A list of templates as a lookup by id and by key. */
+export function indexTemplates(list: Iterable<CustomTemplate>): CustomTemplates {
+  const index: CustomTemplates = {};
+  for (const t of list) {
+    index[t.id] = t;
+    if (t.builtInKey) index[t.builtInKey] = t;
+  }
+  return index;
+}
+
+/** The template a page's template key names, if the screen knows it. */
+export function templateFor(key: TemplateKey, templates: CustomTemplates): CustomTemplate | undefined {
+  return templates[isCustomKey(key) ? customIdOf(key) : key];
+}
+
+const prettyKey = (key: string) => key.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** What to show for a template: its name, short description, emoji and category. One that isn't known (yet) reads as its key (or "Custom template"). */
+export function templateInfo(key: TemplateKey, templates: CustomTemplates): { name: string; description: string; emoji: string; category: TemplateCategory } {
+  const template = templateFor(key, templates);
+  if (template) return { name: template.name, description: template.description, emoji: template.emoji, category: template.category };
+  return { name: isCustomKey(key) ? "Custom template" : prettyKey(key), description: "", emoji: "📄", category: "basic" };
 }

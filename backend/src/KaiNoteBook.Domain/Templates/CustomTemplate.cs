@@ -1,4 +1,5 @@
 using KaiNoteBook.Domain.Common;
+using KaiNoteBook.Domain.Notebooks.ValueObjects;
 
 namespace KaiNoteBook.Domain.Templates;
 
@@ -35,12 +36,30 @@ public sealed class CustomTemplate : AuditableEntity
     /// <summary>The admin who made it; not a foreign key, so the template outlives the account.</summary>
     public Guid CreatedBy { get; private set; }
 
+    /// <summary>For one of the templates the app started with (see <see cref="BuiltInTemplates"/>), its key; null for one an admin made. It can be changed and retired but never deleted.</summary>
+    public string? BuiltInKey { get; private set; }
+
+    public bool IsBuiltIn => BuiltInKey is not null;
+
     private CustomTemplate() { }
 
     public static CustomTemplate Create(string name, string? description, string category, string emoji, TemplateSpec spec, Guid createdBy)
     {
         var now = DateTimeOffset.UtcNow;
         var template = new CustomTemplate { Id = Guid.NewGuid(), Version = 1, CreatedBy = createdBy, CreatedAt = now, UpdatedAt = now };
+        template.Describe(name, description, category, emoji);
+        template.Spec = spec;
+        return template;
+    }
+
+    /// <summary>One of the templates the app started with, offered from the start, under the id its key gives.</summary>
+    public static CustomTemplate CreateBuiltIn(Template which, string name, string? description, string category, string emoji, TemplateSpec spec)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var template = new CustomTemplate
+        {
+            Id = BuiltInTemplates.IdOf(which), BuiltInKey = BuiltInTemplates.KeyOf(which), Version = 1, Published = true, CreatedBy = Guid.Empty, CreatedAt = now, UpdatedAt = now,
+        };
         template.Describe(name, description, category, emoji);
         template.Spec = spec;
         return template;

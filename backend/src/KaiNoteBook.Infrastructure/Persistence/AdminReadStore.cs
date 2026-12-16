@@ -1,7 +1,9 @@
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Domain.Billing;
+using KaiNoteBook.Domain.Notebooks.ValueObjects;
 using KaiNoteBook.Domain.Scheduling.ValueObjects;
+using KaiNoteBook.Domain.Templates;
 using KaiNoteBook.Domain.Users.Entities;
 using KaiNoteBook.Domain.Users.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -242,20 +244,24 @@ internal sealed class AdminReadStore : IAdminReadStore
     {
         if (templateIds.Count == 0) return new Dictionary<Guid, TemplateUsage>();
 
+        // A built-in template is in use wherever a page or notebook names its enum value and no admin-made template.
+        var builtIns = Enum.GetValues<Template>().ToDictionary(BuiltInTemplates.IdOf);
+        var wanted = templateIds.Where(builtIns.ContainsKey).Select(id => builtIns[id]).ToList();
         var ids = templateIds.Select(id => (Guid?)id).ToList();
+
         var pages = await _db.Pages.AsNoTracking()
-            .Where(p => ids.Contains(p.CustomTemplateId))
-            .GroupBy(p => p.CustomTemplateId!.Value)
-            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .Where(p => ids.Contains(p.CustomTemplateId) || (p.CustomTemplateId == null && wanted.Contains(p.Template)))
+            .GroupBy(p => new { p.CustomTemplateId, p.Template })
+            .Select(g => new { g.Key.CustomTemplateId, g.Key.Template, Count = g.Count() })
             .ToListAsync(cancellationToken);
         var notebooks = await _db.Notebooks.AsNoTracking()
-            .Where(n => ids.Contains(n.DefaultCustomTemplateId))
-            .GroupBy(n => n.DefaultCustomTemplateId!.Value)
-            .Select(g => new { Id = g.Key, Count = g.Count() })
+            .Where(n => ids.Contains(n.DefaultCustomTemplateId) || (n.DefaultCustomTemplateId == null && wanted.Contains(n.DefaultTemplate)))
+            .GroupBy(n => new { n.DefaultCustomTemplateId, n.DefaultTemplate })
+            .Select(g => new { g.Key.DefaultCustomTemplateId, g.Key.DefaultTemplate, Count = g.Count() })
             .ToListAsync(cancellationToken);
 
-        var pageCounts = pages.ToDictionary(p => p.Id, p => p.Count);
-        var notebookCounts = notebooks.ToDictionary(n => n.Id, n => n.Count);
+        var pageCounts = pages.GroupBy(p => p.CustomTemplateId ?? BuiltInTemplates.IdOf(p.Template)).ToDictionary(g => g.Key, g => g.Sum(p => p.Count));
+        var notebookCounts = notebooks.GroupBy(n => n.DefaultCustomTemplateId ?? BuiltInTemplates.IdOf(n.DefaultTemplate)).ToDictionary(g => g.Key, g => g.Sum(n => n.Count));
         return pageCounts.Keys.Union(notebookCounts.Keys).ToDictionary(id => id, id => new TemplateUsage(notebookCounts.GetValueOrDefault(id), pageCounts.GetValueOrDefault(id)));
     }
 

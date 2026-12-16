@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace KaiNoteBook.Api.Controllers;
 
-/// <summary>The templates an admin made that people can choose, for the notebook and page pickers. Any signed-in user, guests included.</summary>
-[Authorize]
+/// <summary>The templates people can choose, for the notebook and page pickers (and the public landing page): admin-made ones and the ones the app started with, as long as they are offered.</summary>
+[AllowAnonymous]
 [ApiController]
 [Route("api/templates")]
 public sealed class TemplatesController : ControllerBase

@@ -2,7 +2,11 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/* `dark:` applies under the dark theme, except on an admin-made paper that is light (.paper-light), and also on one that is dark (.paper-dark): such a paper looks the same in both themes, so what is written on it follows the paper. A paper that has a light and a dark colour (.paper-themed) follows the theme, and so do its `light-dark()` colours. */
+@custom-variant dark (&:is(.dark *, .paper-dark *):not(:where(.paper-light *)));
+
+.paper-light, .paper-themed { color-scheme: light; }
+.paper-dark, .dark .paper-themed { color-scheme: dark; }
 
 @theme inline {
     /* Retro blackboard branding: headings (and the logo) use the print handwriting face. */

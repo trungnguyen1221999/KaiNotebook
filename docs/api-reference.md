@@ -74,7 +74,7 @@ Limits: a notebook title is 1 to 80 characters; an element's `dataJson` is at mo
 
 | Method and path | Role | Returns |
 | --- | --- | --- |
-| `GET /api/templates` | signed in | The admin-made page templates on offer (published only), in `[{ id, name, description, category, emoji, version, published, spec }]`. `spec` is `{ background, layers }`; a layer is `{ kind, x, y, width, height, color, fill, spacing, thickness, radius, text, fontSize, bold, align, opacity }` with `kind` `Lines`, `Grid`, `Dots`, `Box` or `Label` and `align` `Left`, `Center` or `Right`. The built-in 15 are not listed: the frontend has them |
+| `GET /api/templates` | signed in | The admin-made page templates on offer (published only), in `[{ id, name, description, category, emoji, version, published, spec }]`. `spec` is `{ background, layers, zones, titleZone, guidance }`; a layer is `{ kind, x, y, width, height, color, fill, spacing, thickness, radius, text, fontSize, bold, align, opacity }` with `kind` `Lines`, `Grid`, `Dots`, `Box` or `Label` and `align` `Left`, `Center` or `Right`; a zone (a writing section) is `{ id, label, aliases, purpose, kind, sit, x, y, width, height, count, columns, gap, rule, inset, top, marker, keys, firstKey, maxSize, center, guides, color, opacity }` with `kind` `Flow`, `Field`, `Rows` or `Cells`, `sit` `Line`, `Row`, `Top` or `Middle`, `marker` `None`, `Check` or `Number`, `keys` `Index`, `Hours`, `Weekdays` or `Days` and `maxSize` `Sm`, `Md` or `Lg`. `titleZone` is a zone id or `null`, `guidance` a note to the AI or `null`. The built-in 15 are not listed: the frontend has them |
 
 The admin side is under [Admin](#admin).
 

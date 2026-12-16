@@ -29,7 +29,7 @@ import { PageThumbnail } from "@/components/workspace/page-thumbnail";
 import type { WorkspacePage } from "@/components/workspace/types";
 import type { PageElement } from "@/lib/notebooks/elements";
 import { useCustomTemplates } from "@/components/templates/custom-templates-context";
-import { PAGE_TEMPLATES, TEMPLATE_CATEGORIES, TEMPLATE_KEYS, customIdOf, customKey, isCustomKey, templateInfo, type TemplateKey } from "@/lib/notebooks/templates";
+import { TEMPLATE_CATEGORIES, customKey, templateFor, templateInfo, type TemplateKey } from "@/lib/notebooks/templates";
 import { cn } from "@/lib/utils";
 
 const NO_ELEMENTS: PageElement[] = [];
@@ -167,8 +167,8 @@ function PageMenu({
 }) {
   const { byId, offered } = useCustomTemplates();
   // The templates on offer, and the one this page has even if an admin has stopped offering it, so the page's own choice is always listed.
-  const used = isCustomKey(page.template) ? byId[customIdOf(page.template)] : undefined;
-  const customs = [...offered, ...(used && !offered.some((t) => t.id === used.id) ? [used] : [])];
+  const used = templateFor(page.template, byId);
+  const choices = [...offered, ...(used && !offered.some((t) => t.id === used.id) ? [used] : [])];
 
   return (
     <DropdownMenu>
@@ -202,16 +202,10 @@ function PageMenu({
                 <DropdownMenuGroup key={c.id}>
                   {ci > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuLabel>{c.label}</DropdownMenuLabel>
-                  {TEMPLATE_KEYS.filter((k) => PAGE_TEMPLATES[k].category === c.id).map((k) => (
-                    <DropdownMenuRadioItem key={k} value={k}>
-                      <span aria-hidden>{PAGE_TEMPLATES[k].emoji}</span>
-                      {PAGE_TEMPLATES[k].name}
-                    </DropdownMenuRadioItem>
-                  ))}
-                  {customs
+                  {choices
                     .filter((t) => t.category === c.id)
                     .map((t) => (
-                      <DropdownMenuRadioItem key={t.id} value={customKey(t.id)}>
+                      <DropdownMenuRadioItem key={t.id} value={t.builtInKey ?? customKey(t.id)}>
                         <span aria-hidden>{t.emoji}</span>
                         {t.name}
                       </DropdownMenuRadioItem>

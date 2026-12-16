@@ -57,7 +57,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Skill** | A playbook added to the AI's prompt when a request calls for it (for example how to write a sketchnote) |
 | **Slot** | A named, editable printed area of a page template; a user can rename, hide or move it |
 | **Specification** | A reusable definition of which rows to read (filter, includes, ordering) |
-| **Template** | A page's paper: one of 15 built-in backgrounds with writing zones (frontend code), or one an admin made (backend data: a colour and basic parts, no zones) |
+| **Template** | A page's paper: one of 15 built-in backgrounds with writing zones (frontend code), or one an admin made (backend data: a colour, basic parts and, if the admin wants, writing sections) |
 | **Ticket** | A short-lived (2 minutes) signed proof of who a user is, used only to open a SignalR connection, because a script can't read the session cookie |
 | **Tool** | An action the AI can call, such as `add_element`, `draw_diagram` or `web_search` |
 | **Webhook** | A message Stripe sends to `/api/billing/webhook` when something happens to a subscription (renewal, cancellation, failed payment). The app trusts it only if its signature verifies |

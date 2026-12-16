@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <!-- Generated from the frontend's AI agent code: how the AI shapes notes for each page template, its tools, and its skill playbooks. -->
-    <EmbeddedResource Include="Ai\template-guides.json" LogicalName="template-guides.json" />
+    <!-- How the AI shapes notes for the templates' sections is made from the templates themselves; its tools and skill playbooks are generated from the frontend's AI agent code. -->
+    <EmbeddedResource Include="Templates\builtin-templates.json" LogicalName="builtin-templates.json" />
     <EmbeddedResource Include="Ai\agent-tools.json" LogicalName="agent-tools.json" />
     <EmbeddedResource Include="Ai\agent-skills.json" LogicalName="agent-skills.json" />
     <!-- Built from the frontend's drawing code by `npm run build:drawing` (in frontend/); the backend runs it with Jint. -->

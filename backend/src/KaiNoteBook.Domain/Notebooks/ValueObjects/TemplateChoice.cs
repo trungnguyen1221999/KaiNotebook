@@ -18,6 +18,9 @@ public sealed record TemplateChoice
 
     public bool IsCustom => CustomTemplateId is not null;
 
+    /// <summary>The id of the stored template this names: the admin-made one, or the one the built-in template is stored as (see <see cref="Templates.BuiltInTemplates"/>).</summary>
+    public Guid TemplateId => CustomTemplateId ?? Templates.BuiltInTemplates.IdOf(Template);
+
     // Private: every TemplateChoice must go through BuiltIn or Custom, so an invalid one can never exist.
     private TemplateChoice(Template template, Guid? customTemplateId)
     {

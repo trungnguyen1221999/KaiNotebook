@@ -10,14 +10,13 @@ import {
   type TextSize,
 } from "@/lib/notebooks/elements";
 import { derivedId } from "@/lib/notebooks/ids";
-import { TEMPLATE_GUIDES, WEEKDAYS, weekdayOf, type ZoneDef } from "@/lib/notebooks/template-guides";
-import type { PageTemplate } from "@/lib/notebooks/templates";
+import { customZones } from "@/components/workspace/custom-zones";
+import { WEEKDAYS, customTemplateFor, guideFor, weekdayOf, type ZoneDef } from "@/lib/notebooks/template-guides";
+import type { TemplateKey } from "@/lib/notebooks/templates";
 
 /**
- * Template-aware placement. Each template's writing areas are measured once
- * from a hidden render of its page surface (`data-zone` / `data-slot`
- * attributes), then content is written into them the way a person would:
- * on the lines, in the right section, one entry per row or card.
+ * Template-aware placement. A template's writing areas are stated as numbers (see `custom-zones.ts`), and content is written into them the way
+ * a person would: on the lines, in the right section, one entry per row or card.
  */
 
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -25,37 +24,11 @@ export type Rect = { x: number; y: number; w: number; h: number };
 export type Slot = Rect & { key: string; rule?: number; inset: number; top: number };
 export type MeasuredZone = { def: ZoneDef; slots: Slot[]; cols: { key: string; x: number; w: number }[] };
 
-/* -------------------------------------------------------------------------- */
-/* Measuring                                                                  */
-/* -------------------------------------------------------------------------- */
-
-const cache = new Map<PageTemplate, MeasuredZone[]>();
-
-/**
- * Measures a template's zones from a hidden render of its page surface. It
- * needs the DOM, so the browser registers it (see `template-zones-dom.ts`);
- * on the server none is registered and zoned content falls back to free space.
- */
-type ZoneMeasurer = (template: PageTemplate) => { zones: MeasuredZone[]; final: boolean } | null;
-let measurer: ZoneMeasurer | null = null;
-
-export function registerZoneMeasurer(fn: ZoneMeasurer) {
-  measurer = fn;
+/** The template's zones in page pixels. A template that isn't known, or has no sections, has none. */
+export function templateZones(template: TemplateKey): MeasuredZone[] {
+  const known = customTemplateFor(template);
+  return known ? customZones(known) : [];
 }
-
-/** The template's zones in page pixels, or null outside the browser. */
-export function templateZones(template: PageTemplate): MeasuredZone[] | null {
-  const guide = TEMPLATE_GUIDES[template];
-  if (!guide.zones.length) return [];
-  const hit = cache.get(template);
-  if (hit) return hit;
-  const measured = measurer?.(template);
-  if (!measured) return null;
-  // Fonts change label heights; only keep measurements taken with the real ones.
-  if (measured.final) cache.set(template, measured.zones);
-  return measured.zones;
-}
-
 /* -------------------------------------------------------------------------- */
 /* Keys: which row or cell an entry's leading text names                       */
 /* -------------------------------------------------------------------------- */
@@ -111,7 +84,7 @@ type SlotState = { cursor: number; used: boolean };
 type PageState = { pageId: string; slots: Map<string, SlotState[]>; groups: Map<string, number> };
 
 export type ZonePlacementInput = {
-  template: PageTemplate;
+  template: TemplateKey;
   pageId: string;
   drafts: ZoneDraft[];
   /** Boxes already on a page. */
@@ -146,7 +119,7 @@ const snapUp = (y: number, origin: number, rule: number) => origin + Math.max(0,
 export function placeInZones(input: ZonePlacementInput): ZonePlacementResult {
   const zones = templateZones(input.template);
   if (!zones?.length) return { placed: [], rest: input.drafts };
-  const guide = TEMPLATE_GUIDES[input.template];
+  const guide = guideFor(input.template);
   const byId = new Map(zones.map((z) => [z.def.id, z]));
   const placed: PageElement[] = [];
   const rest: ZoneDraft[] = [];

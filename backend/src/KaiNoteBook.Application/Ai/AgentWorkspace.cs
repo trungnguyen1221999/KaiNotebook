@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using KaiNoteBook.Application.Drawing;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
+using KaiNoteBook.Domain.Templates;
 
 namespace KaiNoteBook.Application.Ai;
 
@@ -150,7 +151,7 @@ public sealed class AgentWorkspace
         return Emit(op, new JsonObject { ["page_id"] = pageId });
     }
 
-    private static readonly HashSet<string> TemplateKeys = [.. Enum.GetValues<Template>().Select(TemplateGuides.KeyOf)];
+    private static readonly HashSet<string> TemplateKeys = [.. Enum.GetValues<Template>().Select(BuiltInTemplates.KeyOf)];
 
     /* ------------------------------ Drawings ------------------------------ */
 

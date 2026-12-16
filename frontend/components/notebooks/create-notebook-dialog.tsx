@@ -6,7 +6,6 @@ import { Check, ImagePlus, NotebookPen, Plus, TriangleAlert, X } from "lucide-re
 
 import { useBilling } from "@/components/billing/billing-provider";
 import { CoverArt } from "@/components/notebooks/cover-art";
-import { TemplatePreview } from "@/components/notebooks/template-preview";
 import { BrandIcon } from "@/components/ui/brand-icon";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,9 +29,7 @@ import {
 import { CustomTemplatePreview } from "@/components/templates/custom-template-preview";
 import { useCustomTemplates } from "@/components/templates/custom-templates-context";
 import {
-  PAGE_TEMPLATES,
   TEMPLATE_CATEGORIES,
-  TEMPLATE_KEYS,
   customKey,
   templateInfo,
   type TemplateCategory,
@@ -409,30 +406,16 @@ function CreateNotebookDialog({
                         </h4>
                       )}
                       <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 xl:grid-cols-4">
-                        {TEMPLATE_KEYS.filter((k) => PAGE_TEMPLATES[k].category === c.id).map((key) => (
-                          <OptionTile
-                            key={key}
-                            name="template"
-                            checked={template === key}
-                            onSelect={() => setTemplate(key)}
-                            label={PAGE_TEMPLATES[key].name}
-                            description={PAGE_TEMPLATES[key].description}
-                            disabled={busy}
-                            variant="template"
-                          >
-                            <TemplatePreview template={key} />
-                          </OptionTile>
-                        ))}
                         {offered
                           .filter((t) => t.category === c.id)
                           .map((t) => {
-                            const key = customKey(t.id);
+                            const key = t.builtInKey ?? customKey(t.id);
                             return (
                               <OptionTile
-                                key={key}
+                                key={t.id}
                                 name="template"
                                 checked={template === key}
-                                onSelect={() => setTemplate(key)}
+                                onSelect={() => setTemplate(key as TemplateKey)}
                                 label={t.name}
                                 description={t.description}
                                 disabled={busy}
@@ -442,6 +425,7 @@ function CreateNotebookDialog({
                               </OptionTile>
                             );
                           })}
+
                       </div>
                     </div>
                   ))}

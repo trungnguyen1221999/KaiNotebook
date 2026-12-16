@@ -54,7 +54,7 @@ How the app protects users and itself, what each safeguard relies on, and the kn
 | Tasks | A name of 100 characters, instructions of 4,000. Run gap, run time and parallel runs are settings ([configuration.md](configuration.md#scheduler)) |
 | Request rate | Per caller, per kind of call, and guest sign-ups per address: all settings ([configuration.md](configuration.md#rate-limiting)). Over the limit: `429` |
 | Element data | At most 200,000 characters |
-| Admin-made templates | A name of 60 characters, a description of 120, at most 60 parts; every number, colour (`#rrggbb`) and text is range-checked by the domain before it is saved |
+| Admin-made templates | A name of 60 characters, a description of 120, at most 60 parts and 12 sections (a section's label 40 characters, its purpose 120, a note to the AI 800); every number, colour (`#rrggbb`) and text is range-checked by the domain before it is saved |
 
 A template an admin makes is **data, not markup**: there is no field that takes HTML, SVG, CSS or a script, the page draws it with a fixed renderer that reads only numbers, colours and text (React escapes the text), and only an admin (checked in the database) can make one.
 

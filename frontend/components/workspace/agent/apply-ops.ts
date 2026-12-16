@@ -11,7 +11,7 @@ import {
   type Rect,
 } from "@/components/workspace/element-factory";
 import type { AgentOp, AuthoredElement } from "@/lib/agent/protocol";
-import { TEMPLATE_KEYS, type PageTemplate } from "@/lib/notebooks/templates";
+import { TEMPLATE_KEYS, type PageTemplate, type TemplateKey } from "@/lib/notebooks/templates";
 import type { NotebookDoc, NotebookPage, PageElement } from "@/lib/notebooks/elements";
 
 /** Agent-made changes waiting for Keep or Discard. */
@@ -83,7 +83,7 @@ function itemFor(op: Extract<AgentOp, { op: "add" }>): PlacementItem {
 export function applyAgentOps(
   doc: NotebookDoc,
   ops: AgentOp[],
-  opts: { currentPageId: string; template: PageTemplate; measure?: (el: PageElement) => Rect | null },
+  opts: { currentPageId: string; template: TemplateKey; measure?: (el: PageElement) => Rect | null },
 ): AppliedRun {
   let next = doc;
   const pageIds: string[] = [];
@@ -91,7 +91,7 @@ export function applyAgentOps(
 
   for (const op of ops) {
     if (op.op !== "create_page" || next.pages.some((p) => p.id === op.pageId)) continue;
-    const template = (TEMPLATE_KEYS as readonly string[]).includes(op.template ?? "") ? (op.template as PageTemplate) : opts.template;
+    const template: TemplateKey = (TEMPLATE_KEYS as readonly string[]).includes(op.template ?? "") ? (op.template as PageTemplate) : opts.template;
     next = insertPage(next, { id: op.pageId, template }, lastNewPage);
     lastNewPage = op.pageId;
     pageIds.push(op.pageId);

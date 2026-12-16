@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import { CalendarClock, Check, Cloud, Mic, Send, Share2, Sparkles } from "lucide-react";
 
-import { TemplatePreview } from "@/components/notebooks/template-preview";
+import { CustomTemplatePreview } from "@/components/templates/custom-template-preview";
+import type { CustomTemplate } from "@/lib/notebooks/templates";
 import { BrandIcon } from "@/components/ui/brand-icon";
 import { cn } from "@/lib/utils";
 
@@ -223,7 +224,9 @@ function AgentPanel() {
   );
 }
 
-export function HeroMockup() {
+export function HeroMockup({ templates }: { templates: CustomTemplate[] }) {
+  // The page thumbnails down the side: a few of the templates the app started with, as the backend has them.
+  const thumbnails = (["study-notes", "cornell", "blank", "research"] as const).map((key) => templates.find((t) => t.builtInKey === key));
   return (
     <div className="relative mx-auto max-w-6xl">
       <div className="overflow-hidden rounded-2xl border bg-card shadow-2xl shadow-brand/10 ring-1 ring-black/5 dark:ring-white/10">
@@ -253,9 +256,9 @@ export function HeroMockup() {
         <div className="grid md:grid-cols-[1fr_290px] lg:grid-cols-[92px_1fr_310px]">
           {/* Page thumbnails */}
           <div className="hidden flex-col gap-3 border-r bg-muted/20 p-3 lg:flex">
-            {(["study-notes", "cornell", "blank", "research"] as const).map((t, i) => (
-              <div key={t} className="space-y-1">
-                <TemplatePreview template={t} className={cn(i === 2 && "ring-2 ring-brand-accent")} />
+            {thumbnails.map((t, i) => (
+              <div key={i} className="space-y-1">
+                {t ? <CustomTemplatePreview spec={t.spec} className={cn(i === 2 && "ring-2 ring-brand-accent")} /> : <div className="aspect-[3/4] rounded-lg bg-background ring-1 ring-black/5 dark:ring-white/10" />}
                 <p className={cn("text-center text-[10px] tabular-nums", i === 2 ? "font-medium text-foreground" : "text-muted-foreground")}>{i + 1}</p>
               </div>
             ))}

@@ -7,8 +7,10 @@ using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Specifications.Notebooks;
+using KaiNoteBook.Application.Specifications.Templates;
 using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.Entities;
+using KaiNoteBook.Domain.Templates;
 using MediatR;
 
 namespace KaiNoteBook.Application.Queries.Ai;
@@ -29,16 +31,18 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
 
     private readonly IRepository<Notebook> _notebooks;
     private readonly IRepository<Page> _pages;
+    private readonly IRepository<CustomTemplate> _templates;
     private readonly IAiClient _ai;
     private readonly SearchTools _search;
     private readonly AgentLoop _loop;
     private readonly TimeProvider _clock;
     private readonly EntitlementService _entitlements;
 
-    public ChatWithNotebookQueryHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IAiClient ai, SearchTools search, TimeProvider clock, EntitlementService entitlements)
+    public ChatWithNotebookQueryHandler(IRepository<Notebook> notebooks, IRepository<Page> pages, IRepository<CustomTemplate> templates, IAiClient ai, SearchTools search, TimeProvider clock, EntitlementService entitlements)
     {
         _notebooks = notebooks;
         _pages = pages;
+        _templates = templates;
         _ai = ai;
         _search = search;
         _loop = new AgentLoop(ai, search);
@@ -105,7 +109,8 @@ public sealed class ChatWithNotebookQueryHandler : IStreamRequestHandler<ChatWit
 
         var write = request.Mode == "write";
         var ask = request.Turns[^1].Content;
-        var context = NotebookContextFactory.Create(notebook, pages, current);
+        var template = (await _templates.ListAsync(new TemplatesByIdsSpecification([current.Choice.TemplateId]), cancellationToken)).FirstOrDefault();
+        var context = NotebookContextFactory.Create(notebook, pages, current, template);
 
         var system = ChatPrompt.Build(context, request.Documents, write, ask, _clock.GetUtcNow(), _search.Definitions().Count > 0);
         var history = request.Turns

@@ -7,6 +7,7 @@ import { PricingFaq } from "@/components/billing/pricing-plans";
 import { getCurrentUser } from "@/lib/auth/session";
 import { describePlan } from "@/lib/billing/plans";
 import { getPlans } from "@/lib/billing/service";
+import { getPublicTemplates } from "@/lib/notebooks/queries";
 import { FeatureGrid } from "@/components/landing/feature-grid";
 import { HeroMockup } from "@/components/landing/hero-mockup";
 import { LandingNav } from "@/components/landing/landing-nav";
@@ -53,7 +54,7 @@ const STEPS = [
 
 export default async function Home() {
   const user = await getCurrentUser();
-  const plans = await getPlans();
+  const [plans, templates] = await Promise.all([getPlans(), getPublicTemplates()]);
   const signedIn = user !== null;
   // Signed-out visitors go through the sign-in page, which also offers "Continue as guest".
   const primary = signedIn ? { href: "/dashboard", label: "Open notebooks" } : { href: "/sign-in", label: "Start writing — it’s free" };
@@ -122,7 +123,7 @@ export default async function Home() {
           </div>
 
           <div className="mt-16 sm:mt-20">
-            <HeroMockup />
+            <HeroMockup templates={templates} />
           </div>
         </section>
 
@@ -177,7 +178,7 @@ export default async function Home() {
             />
           </div>
           <div className="mt-12">
-            <TemplateShowcase />
+            <TemplateShowcase templates={templates} />
           </div>
         </section>
 

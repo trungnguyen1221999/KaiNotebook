@@ -14,7 +14,7 @@ import {
 import type { NotebookRole } from "@/lib/notebooks/sharing";
 import type { NotebookDoc, PageElement } from "@/lib/notebooks/elements";
 import type { NotebookCover } from "@/lib/notebooks/covers";
-import type { CustomTemplate, CustomTemplates, TemplateKey } from "@/lib/notebooks/templates";
+import { indexTemplates, type CustomTemplate, type CustomTemplates, type TemplateKey } from "@/lib/notebooks/templates";
 
 export type Notebook = {
   id: string;
@@ -121,18 +121,26 @@ export async function getNotebookContent(notebookId: string): Promise<{ doc: Not
     ),
   };
 
-  return { doc, customTemplates: Object.fromEntries((data.customTemplates ?? []).map((t) => [t.id, t])) };
+  return { doc, customTemplates: indexTemplates(data.customTemplates ?? []) };
 }
 
-/**
- * The templates an admin made that people can choose, for the pickers. If the backend can't be reached it returns none, so the built-in
- * templates are still there.
- */
+/** The templates people can choose, for the pickers: admin-made ones and the ones the app started with. If the backend can't be reached it returns none. */
 export async function getPublishedTemplates(): Promise<CustomTemplate[]> {
   try {
     return (await (await backendApi("/api/templates")).json()) as CustomTemplate[];
   } catch (err) {
     console.error("getPublishedTemplates failed", err);
+    return [];
+  }
+}
+
+/** The same list for the public pages (no account needed), kept for a minute so the landing page doesn't ask the backend on every visit. */
+export async function getPublicTemplates(): Promise<CustomTemplate[]> {
+  try {
+    const res = await fetch(backendUrl("/api/templates"), { next: { revalidate: 60 } });
+    return res.ok ? ((await res.json()) as CustomTemplate[]) : [];
+  } catch (err) {
+    console.error("getPublicTemplates failed", err);
     return [];
   }
 }

@@ -30,9 +30,9 @@ public sealed class GetNotebookContentQueryHandler : IRequestHandler<GetNotebook
 
         var pages = await _pages.ListAsync(new PagesByNotebookSpecification(request.NotebookId), cancellationToken);
 
-        // The admin-made templates the pages use, so they can be drawn even if an admin has since stopped offering them.
-        var ids = pages.Select(p => p.CustomTemplateId).Append(notebook.DefaultCustomTemplateId).OfType<Guid>().Distinct().ToList();
-        var templates = ids.Count == 0 ? [] : await _templates.ListAsync(new TemplatesByIdsSpecification(ids), cancellationToken);
+        // The stored templates the pages use (admin-made ones, and the ones the app started with), so they can be drawn even if an admin has since stopped offering them.
+        var ids = pages.Select(p => p.Choice.TemplateId).Append(notebook.DefaultChoice.TemplateId).Distinct().ToList();
+        var templates = await _templates.ListAsync(new TemplatesByIdsSpecification(ids), cancellationToken);
 
         return NotebookContentDto.FromEntities(pages, [.. templates.Select(CustomTemplateDto.From)]);
     }

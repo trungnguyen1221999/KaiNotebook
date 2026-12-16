@@ -15,12 +15,12 @@ The app was first a Next.js app with its own database code; the logic has since 
 - Sharing by email and by link, with view and edit roles, and the invite email.
 - Google and guest sign-in, a guest upgrading to Google without losing anything, admin by email, account deletion.
 - The AI assistant (chat, write, Explain, documents, drawings, web and YouTube search) fully in the backend.
-- Voice notes through Fish Audio (not yet tested end to end: the Fish account needs API credit).
+- Voice notes through Fish Audio.
 - Scheduled tasks with a background scheduler, Run now, run history and result emails.
 - Settings: profile, notification switches, appearance, plan and usage.
 - Two plans with limits enforced in the backend; guests need Google to use AI.
 - Paying for Pro through Stripe (test mode): checkout, customer portal, webhooks, grace period after a failed payment, and the subscription cancelled when an account is deleted.
-- Docs, and about 302 unit tests of the backend.
+- Docs, and about 311 unit tests of the backend.
 - Realtime with SignalR: the admin's Live View and activity feed, and toasts for users when a task finishes, a notebook is shared with them or their plan changes.
 - An admin dashboard ([admin-dashboard.md](admin-dashboard.md)): overview with a date range, comparison to the previous period or the same period last year, and auto-refresh; Live View and traffic of visitors; users and plan settings; real revenue from a payment ledger (collected, refunded, net per day, monthly recurring revenue); and an Integrations page to change the services' keys and models without a restart.
 - Anonymous visitor tracking (no cookie) with places from IPinfo.
@@ -31,8 +31,7 @@ The app was first a Next.js app with its own database code; the logic has since 
 | Item | What is missing | Notes |
 | --- | --- | --- |
 | **Payments in production** | Paying works in Stripe's **test mode** (sandbox) only | Activate a Stripe account, switch to live keys and a live price and webhook ([external-services.md](external-services.md#going-live-later)). Not built: a yearly plan, an in-app refund flow (refund in Stripe's dashboard), invoices inside the app (they are in Stripe's customer portal) |
-| **Admin templates, next step** | The 15 built-in templates are still frontend code; admin-made ones have no zones and no background image | Describe the built-ins in the same format (which needs writing zones and a background image part) so they can be edited and retired too; let the AI place text into an admin template's areas. Also later: suspending an account, an audit-log filter |
-| **Voice end-to-end test** | Needs Fish Audio API credit | |
+| **Admin templates, next step** | The 15 built-in templates are still frontend code; admin-made ones have no background image part and no editable slot labels | Describe the built-ins in the same format (it now has sections, rows, cells and markers; what is missing is a background image part, parts for the built-ins' fancier shapes and the editable slot labels) so they can be edited and retired too. Also later: suspending an account, an audit-log filter |
 | **Revenue: tax split and discounts** | A ledger amount includes tax, and monthly revenue is the list price | Record the tax of each invoice separately (and report revenue before tax), take coupons off the monthly figure, and convert between currencies |
 | **Rate limiting** (per caller, per kind of call, and guest sign-ups per address; all in `appsettings.json`) | Counters are in memory per instance | Share them (for example Redis) before running several API instances. See [configuration.md](configuration.md#rate-limiting) |
 | **Realtime across instances** | SignalR has no backplane; notices and live lines reach only clients connected to the instance that handled the event | Add a Redis backplane before running several API instances. More notices can follow the same way (a failed payment to the admin, a comment) |

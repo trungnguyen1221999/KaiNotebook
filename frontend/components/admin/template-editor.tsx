@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus, Trash2, TriangleAlert } from "lucide-react";
 
 import { CustomPaper, PAPER_HEIGHT, PAPER_WIDTH } from "@/components/templates/custom-paper";
+import { ColorInput, Field, NumField } from "@/components/admin/editor-fields";
+import { MAX_ZONES, ZONE_KINDS, ZoneEditor, aliasesOf, newZone, zoneItem, type ZoneItem } from "@/components/admin/zone-editor";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -21,10 +23,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { createTemplate, deleteTemplate, setTemplatePublished, updateTemplate } from "@/lib/admin/actions";
 import type { AdminTemplate } from "@/lib/admin/types";
-import { TEMPLATE_CATEGORIES, type TemplateCategory, type TemplateLayer } from "@/lib/notebooks/templates";
+import { TEMPLATE_CATEGORIES, type TemplateCategory, type TemplateLayer, type TemplateSpec, type TemplateZone } from "@/lib/notebooks/templates";
 
 type Kind = TemplateLayer["kind"];
 
@@ -33,11 +36,13 @@ const KINDS: { kind: Kind; label: string }[] = [
   { kind: "Grid", label: "Grid" },
   { kind: "Dots", label: "Dots" },
   { kind: "Box", label: "Box" },
+  { kind: "Ellipse", label: "Ellipse" },
   { kind: "Label", label: "Label" },
+  { kind: "Connector", label: "Connector" },
 ];
 
 /** The most parts one template may have (the backend refuses more). */
-const MAX_LAYERS = 60;
+const MAX_LAYERS = 100;
 
 const BASE: TemplateLayer = {
   kind: "Lines",
@@ -55,6 +60,16 @@ const BASE: TemplateLayer = {
   bold: false,
   align: "Left",
   opacity: 1,
+  key: null,
+  dashed: false,
+  rotation: 0,
+  tracking: 0,
+  uppercase: false,
+  mono: false,
+  shadow: false,
+  from: null,
+  to: null,
+  movable: false,
 };
 
 /** A new part of a kind, with values that are valid and look reasonable on the page. */
@@ -68,6 +83,10 @@ function newLayer(kind: Kind): TemplateLayer {
       return { ...BASE, kind, spacing: 24, thickness: 2, opacity: 0.7 };
     case "Box":
       return { ...BASE, kind, y: 48, height: 120, thickness: 1.5, radius: 12 };
+    case "Ellipse":
+      return { ...BASE, kind, y: 48, height: 120, thickness: 1.5 };
+    case "Connector":
+      return { ...BASE, kind, x: 0, y: 0, width: 816, height: 1056, thickness: 1.5, dashed: true };
     default:
       return { ...BASE, kind, y: 40, height: 40, color: "#0f172a", text: "Title", fontSize: 24, bold: true };
   }
@@ -90,10 +109,31 @@ export function TemplateEditor({ existing }: { existing?: AdminTemplate }) {
   const [emoji, setEmoji] = useState(t?.emoji ?? "📄");
   const [background, setBackground] = useState(t?.spec.background ?? "#ffffff");
   const [items, setItems] = useState<Item[]>(() => (t?.spec.layers ?? [newLayer("Lines")]).map(item));
+  const [zones, setZones] = useState<ZoneItem[]>(() => (t?.spec.zones ?? []).map(zoneItem));
+  const [titleZone, setTitleZone] = useState(t?.spec.titleZone ?? "");
+  const [guidance, setGuidance] = useState(t?.spec.guidance ?? "");
+  const [outlines, setOutlines] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const spec = { background, layers: items.map((i) => i.layer) };
+  const spec: TemplateSpec = {
+    background,
+    layers: items.map((i) => i.layer),
+    zones: zones.map((z) => ({ ...z.zone, aliases: aliasesOf(z.aliases) })),
+    titleZone: titleZone && zones.some((z) => z.zone.id === titleZone) ? titleZone : null,
+    guidance: guidance.trim() || null,
+  defaultZones: (t?.spec.defaultZones ?? []).filter((d) => zones.some((z) => z.zone.id === d)),
+  };
   const inUse = saved ? saved.usage.notebooks + saved.usage.pages : 0;
+
+  const changeZone = (key: number, patch: Partial<TemplateZone>) => setZones((all) => all.map((z) => (z.key === key ? { ...z, zone: { ...z.zone, ...patch } } : z)));
+  const moveZone = (index: number, by: -1 | 1) =>
+    setZones((all) => {
+      const to = index + by;
+      if (to < 0 || to >= all.length) return all;
+      const copy = [...all];
+      [copy[index], copy[to]] = [copy[to], copy[index]];
+      return copy;
+    });
 
   const change = (key: number, patch: Partial<TemplateLayer>) => setItems((all) => all.map((i) => (i.key === key ? { ...i, layer: { ...i.layer, ...patch } } : i)));
   const remove = (key: number) => setItems((all) => all.filter((i) => i.key !== key));
@@ -134,7 +174,8 @@ export function TemplateEditor({ existing }: { existing?: AdminTemplate }) {
       <div className="space-y-6">
         <header className="flex flex-wrap items-center gap-3">
           <h2 className="text-lg font-semibold tracking-tight">{saved ? "Edit template" : "New template"}</h2>
-          {saved && <Badge className={t?.published ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"}>{t?.published ? "Offered" : "Draft"}</Badge>}
+          {saved && <Badge className={t?.published ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"}>{t?.published ? "Offered" : t?.builtInKey ? "Retired" : "Draft"}</Badge>}
+          {saved && t?.builtInKey && <Badge variant="secondary">Built-in</Badge>}
           {saved && (
             <span className="text-xs text-muted-foreground">
               Used by {saved.usage.notebooks} {saved.usage.notebooks === 1 ? "notebook" : "notebooks"} and {saved.usage.pages} {saved.usage.pages === 1 ? "page" : "pages"} · version {t?.version}
@@ -203,6 +244,63 @@ export function TemplateEditor({ existing }: { existing?: AdminTemplate }) {
           </CardContent>
         </Card>
 
+        <Card>
+          <CardHeader>
+            <CardTitle>Sections for the AI</CardTitle>
+            <CardDescription>
+              Where the AI and voice notes may write on this paper, so notes land under the printed headings, on the lines, in the right row or card. Without sections, they treat the page as blank.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {zones.length === 0 && <p className="text-sm text-muted-foreground">No sections.</p>}
+            {zones.map((z, index) => (
+              <ZoneEditor
+                key={z.key}
+                zone={z.zone}
+                aliases={z.aliases}
+                first={index === 0}
+                last={index === zones.length - 1}
+                onChange={(patch) => changeZone(z.key, patch)}
+                onAliases={(text) => setZones((all) => all.map((x) => (x.key === z.key ? { ...x, aliases: text } : x)))}
+                onMove={(by) => moveZone(index, by)}
+                onRemove={() => setZones((all) => all.filter((x) => x.key !== z.key))}
+              />
+            ))}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {ZONE_KINDS.map((k) => (
+                <Button
+                  key={k.kind}
+                  variant="outline"
+                  size="sm"
+                  title={k.hint}
+                  disabled={zones.length >= MAX_ZONES}
+                  onClick={() => setZones((all) => [...all, zoneItem(newZone(k.kind, all.map((z) => z.zone.id)))])}
+                >
+                  <Plus data-icon="inline-start" />
+                  {k.label}
+                </Button>
+              ))}
+            </div>
+            {zones.length > 0 && (
+              <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+                <Field label="A “#” title goes to">
+                  <NativeSelect className="w-full" value={spec.titleZone ?? ""} onChange={(e) => setTitleZone(e.target.value)}>
+                    <NativeSelectOption value="">The first single line, or the first section</NativeSelectOption>
+                    {zones.map((z) => (
+                      <NativeSelectOption key={z.key} value={z.zone.id}>
+                        {z.zone.label || z.zone.id}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </Field>
+                <Field label="A note to the AI about this paper (optional)" className="sm:col-span-2">
+                  <Textarea value={guidance} maxLength={800} rows={3} onChange={(e) => setGuidance(e.target.value)} placeholder="Leave empty and one is made from the sections." />
+                </Field>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         {error && (
           <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" />
@@ -220,62 +318,27 @@ export function TemplateEditor({ existing }: { existing?: AdminTemplate }) {
               {t?.published ? "Stop offering" : "Offer to everyone"}
             </Button>
           )}
-          {saved && <DeleteTemplateButton id={saved.template.id} name={t?.name ?? ""} inUse={inUse > 0} />}
+          {saved && !t?.builtInKey && <DeleteTemplateButton id={saved.template.id} name={t?.name ?? ""} inUse={inUse > 0} />}
         </div>
+        {saved && t?.builtInKey && <p className="text-xs text-muted-foreground">One of the templates the app started with: you can change it or stop offering it, but not delete it.</p>}
         {saved && <p className="text-xs text-muted-foreground">Saving restyles every page that uses this template at once. Offering it also needs it saved first.</p>}
       </div>
 
       <aside aria-label="Preview" className="lg:sticky lg:top-8">
-        <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Preview</p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Preview</p>
+          {zones.length > 0 && (
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <input type="checkbox" checked={outlines} onChange={(e) => setOutlines(e.target.checked)} className="size-3.5" />
+              Show sections
+            </label>
+          )}
+        </div>
         <div className="relative mx-auto aspect-[816/1056] w-full max-w-72 overflow-hidden rounded-lg shadow-md ring-1 ring-black/10">
-          <CustomPaper spec={spec} />
+          <CustomPaper spec={spec} showZones={outlines} />
         </div>
       </aside>
     </div>
-  );
-}
-
-function Field({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
-  return (
-    <label className={`grid gap-1.5 text-sm ${className ?? ""}`}>
-      <span className="font-medium">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function ColorInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <span className="flex items-center gap-2">
-      <input
-        type="color"
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-8 w-12 cursor-pointer rounded-md border border-input bg-transparent p-0.5"
-      />
-      <span className="font-mono text-xs text-muted-foreground">{value}</span>
-    </span>
-  );
-}
-
-/** A number the admin types: it keeps what is being typed and only passes on a finished number. */
-function NumField({ label, value, onChange, step = 1 }: { label: string; value: number; onChange: (value: number) => void; step?: number }) {
-  const [text, setText] = useState(String(value));
-  return (
-    <Field label={label}>
-      <Input
-        type="number"
-        inputMode="decimal"
-        step={step}
-        value={Number(text) === value ? text : String(value)}
-        onChange={(e) => {
-          setText(e.target.value);
-          const n = Number(e.target.value);
-          if (e.target.value !== "" && Number.isFinite(n)) onChange(n);
-        }}
-      />
-    </Field>
   );
 }
 
@@ -295,7 +358,6 @@ function LayerEditor({
   onRemove: () => void;
 }) {
   const label = KINDS.find((k) => k.kind === l.kind)?.label ?? l.kind;
-  const regionOnly = l.kind === "Label";
 
   return (
     <fieldset className="space-y-3 rounded-xl border p-3">
@@ -313,42 +375,60 @@ function LayerEditor({
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <NumField label="Left" value={l.x} onChange={(x) => onChange({ x })} />
-        <NumField label="Top" value={l.y} onChange={(y) => onChange({ y })} />
-        <NumField label="Width" value={l.width} onChange={(width) => onChange({ width })} />
-        <NumField label="Height" value={l.height} onChange={(height) => onChange({ height })} />
-      </div>
+      {l.kind !== "Connector" && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <NumField label="Left" value={l.x} onChange={(x) => onChange({ x })} />
+          <NumField label="Top" value={l.y} onChange={(y) => onChange({ y })} />
+          <NumField label="Width" value={l.width} onChange={(width) => onChange({ width })} />
+          <NumField label="Height" value={l.height} onChange={(height) => onChange({ height })} />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Field label={l.kind === "Label" ? "Text colour" : l.kind === "Box" ? "Border colour" : "Colour"}>
+        <Field label={l.kind === "Label" ? "Text colour" : l.kind === "Box" || l.kind === "Ellipse" ? "Border colour" : "Colour"}>
           <ColorInput label="Colour" value={l.color} onChange={(color) => onChange({ color })} />
         </Field>
         <NumField label="Strength (0.05–1)" value={l.opacity} step={0.05} onChange={(opacity) => onChange({ opacity })} />
 
         {(l.kind === "Lines" || l.kind === "Grid" || l.kind === "Dots") && <NumField label="Spacing" value={l.spacing} onChange={(spacing) => onChange({ spacing })} />}
-        {l.kind !== "Label" && <NumField label={l.kind === "Dots" ? "Dot size" : l.kind === "Box" ? "Border width" : "Line width"} value={l.thickness} step={0.25} onChange={(thickness) => onChange({ thickness })} />}
+        {l.kind !== "Label" && (
+          <NumField
+            label={l.kind === "Dots" ? "Dot size" : l.kind === "Box" || l.kind === "Ellipse" ? "Border width" : "Line width"}
+            value={l.thickness}
+            step={0.25}
+            onChange={(thickness) => onChange({ thickness })}
+          />
+        )}
 
-        {l.kind === "Box" && (
-          <>
-            <NumField label="Corner radius" value={l.radius} onChange={(radius) => onChange({ radius })} />
-            <Field label="Fill">
-              <span className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  aria-label="Fill the box"
-                  checked={l.fill !== null}
-                  onChange={(e) => onChange({ fill: e.target.checked ? "#e2e8f0" : null })}
-                  className="size-4"
-                />
-                {l.fill !== null && <ColorInput label="Fill colour" value={l.fill} onChange={(fill) => onChange({ fill })} />}
-              </span>
-            </Field>
-          </>
+        {l.kind === "Box" && <NumField label="Corner radius" value={l.radius} onChange={(radius) => onChange({ radius })} />}
+        {(l.kind === "Box" || l.kind === "Ellipse") && (
+          <Field label="Fill">
+            <span className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                aria-label="Fill it"
+                checked={l.fill !== null}
+                onChange={(e) => onChange({ fill: e.target.checked ? "#e2e8f0" : null })}
+                className="size-4"
+              />
+              {l.fill !== null && <ColorInput label="Fill colour" value={l.fill} onChange={(fill) => onChange({ fill })} />}
+            </span>
+          </Field>
         )}
       </div>
 
-      {regionOnly && (
+      {l.kind === "Connector" && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Field label="From (name of a part)">
+            <Input value={l.from ?? ""} maxLength={24} className="font-mono" onChange={(e) => onChange({ from: e.target.value })} />
+          </Field>
+          <Field label="To (name of a part)">
+            <Input value={l.to ?? ""} maxLength={24} className="font-mono" onChange={(e) => onChange({ to: e.target.value })} />
+          </Field>
+        </div>
+      )}
+
+      {l.kind === "Label" && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Field label="Text" className="col-span-2">
             <Input value={l.text ?? ""} maxLength={80} onChange={(e) => onChange({ text: e.target.value })} />
@@ -361,13 +441,36 @@ function LayerEditor({
               <NativeSelectOption value="Right">Right</NativeSelectOption>
             </NativeSelect>
           </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={l.bold} onChange={(e) => onChange({ bold: e.target.checked })} className="size-4" />
-            Bold
-          </label>
+          <NumField label="Letter spacing (em)" value={l.tracking} step={0.02} onChange={(tracking) => onChange({ tracking })} />
+          <Check label="Bold" checked={l.bold} onChange={(bold) => onChange({ bold })} />
+          <Check label="Capitals" checked={l.uppercase} onChange={(uppercase) => onChange({ uppercase })} />
+          <Check label="Monospaced" checked={l.mono} onChange={(mono) => onChange({ mono })} />
+        </div>
+      )}
+
+      {l.kind !== "Lines" && l.kind !== "Grid" && l.kind !== "Dots" && (
+        <div className="grid grid-cols-2 gap-3 border-t pt-3 sm:grid-cols-4">
+          {l.kind !== "Connector" && (
+            <Field label="Name (people can rename, hide or move it)">
+              <Input value={l.key ?? ""} maxLength={24} className="font-mono" onChange={(e) => onChange({ key: e.target.value.toLowerCase().replace(/[^a-z0-9:-]/g, "") || null })} />
+            </Field>
+          )}
+          {l.key && l.kind !== "Connector" && <Check label="Can be dragged" checked={l.movable} onChange={(movable) => onChange({ movable })} />}
+          {(l.kind === "Box" || l.kind === "Ellipse" || l.kind === "Connector") && <Check label="Dashed" checked={l.dashed} onChange={(dashed) => onChange({ dashed })} />}
+          {l.kind !== "Connector" && <NumField label="Turn (degrees)" value={l.rotation} step={0.1} onChange={(rotation) => onChange({ rotation })} />}
+          {(l.kind === "Box" || l.kind === "Ellipse") && <Check label="Shadow" checked={l.shadow} onChange={(shadow) => onChange({ shadow })} />}
         </div>
       )}
     </fieldset>
+  );
+}
+
+function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-2 self-end pb-2 text-sm">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4" />
+      {label}
+    </label>
   );
 }
 

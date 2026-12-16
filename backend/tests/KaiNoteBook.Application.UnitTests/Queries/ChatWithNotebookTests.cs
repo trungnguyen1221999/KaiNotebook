@@ -3,10 +3,12 @@ using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Queries.Ai;
+using KaiNoteBook.Application.Templates;
 using KaiNoteBook.Application.UnitTests.TestDoubles;
 using KaiNoteBook.Domain.Common;
 using KaiNoteBook.Domain.Notebooks.Entities;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
+using KaiNoteBook.Domain.Templates;
 using KaiNoteBook.Domain.Users.Entities;
 using static KaiNoteBook.Application.UnitTests.TestDoubles.FakeAiClient;
 
@@ -30,8 +32,8 @@ public class ChatWithNotebookTests
         string ask = "What is a cell membrane?", ChatTurn[]? turns = null, AttachedDocument[]? documents = null) =>
         new(notebook.Id, page.Id, userId ?? OwnerId, email, mode, turns ?? [new ChatTurn(true, ask, null, [])], documents ?? []);
 
-    private static ChatWithNotebookQueryHandler Handler(Notebook notebook, Page page, FakeAiClient ai, FakeSearch? web = null, FakeSearch? videos = null, FakeAiUsageStore? usage = null, User? user = null) =>
-        new(new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), ai,
+    private static ChatWithNotebookQueryHandler Handler(Notebook notebook, Page page, FakeAiClient ai, FakeSearch? web = null, FakeSearch? videos = null, FakeAiUsageStore? usage = null, User? user = null, IEnumerable<CustomTemplate>? templates = null) =>
+        new(new FakeRepository<Notebook>(notebook), new FakeRepository<Page>(page), new FakeRepository<CustomTemplate>([.. BuiltInTemplateCatalog.All, .. templates ?? []]), ai,
             new SearchTools(web ?? new FakeSearch { IsConfigured = false }, videos ?? new FakeSearch { IsConfigured = false }), TimeProvider.System,
             TestEntitlements.For(user ?? Owner, usage: usage));
 
@@ -64,6 +66,28 @@ public class ChatWithNotebookTests
         Assert.Equal("What is a cell membrane?", ai.LastChat.Messages.Single().Text);
         // An ordinary question is answered in text: no tools at all.
         Assert.Null(ai.LastChat.Tools);
+    }
+
+    [Fact]
+    public async Task A_page_with_an_admin_made_template_gets_its_sections_in_the_prompt_and_one_without_sections_gets_none()
+    {
+        var sections = CustomTemplate.Create("Reading log", "d", "learning", "📖", TemplateSpec.Create("#ffffff", [],
+            [TemplateZone.Create("title", "Title", "the book's title", ZoneKind.Field, 60, 60, 600, 40), TemplateZone.Create("notes", "Notes", "what stood out", ZoneKind.Flow, 60, 140, 700, 800)]), Guid.NewGuid());
+        var paper = CustomTemplate.Create("Cream", "d", "basic", "📜", TemplateSpec.Blank, Guid.NewGuid());
+        var notebook = Notebook.Create(OwnerId, "Reading", Template.Blank);
+        var withSections = notebook.AddPage(0, TemplateChoice.Custom(sections.Id));
+        var plain = notebook.AddPage(1, TemplateChoice.Custom(paper.Id));
+        var ai = new FakeAiClient();
+
+        await Run(Handler(notebook, withSections, ai, templates: [sections, paper]), Query(notebook, withSections, mode: "write"));
+        var systemWithSections = ai.LastChat!.System;
+        await Run(Handler(notebook, plain, ai, templates: [sections, paper]), Query(notebook, plain, mode: "write"));
+
+        Assert.Contains($"template custom:{sections.Id}", systemWithSections);
+        Assert.Contains("Page template: Reading log.", systemWithSections);
+        Assert.Contains("- notes (\"Notes\"): what stood out", systemWithSections);
+        Assert.Contains("a title (zone title)", systemWithSections);
+        Assert.DoesNotContain("Page template:", ai.LastChat.System);
     }
 
     [Fact]

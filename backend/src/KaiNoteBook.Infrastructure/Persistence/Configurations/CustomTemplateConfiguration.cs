@@ -28,6 +28,7 @@ public sealed class CustomTemplateConfiguration : IEntityTypeConfiguration<Custo
         builder.Property(t => t.Version).HasColumnName("version").IsRequired();
         builder.Property(t => t.Published).HasColumnName("published").IsRequired();
         builder.Property(t => t.CreatedBy).HasColumnName("created_by").IsRequired();
+        builder.Property(t => t.BuiltInKey).HasColumnName("built_in_key").HasMaxLength(32);
         builder.Property(t => t.CreatedAt).HasColumnName("created_at");
         builder.Property(t => t.UpdatedAt).HasColumnName("updated_at");
 
@@ -46,5 +47,6 @@ public sealed class CustomTemplateConfiguration : IEntityTypeConfiguration<Custo
             .IsRequired();
 
         builder.HasIndex(t => t.Published);
+        builder.HasIndex(t => t.BuiltInKey).IsUnique();
     }
 }

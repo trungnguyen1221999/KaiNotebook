@@ -213,7 +213,7 @@ Page templates made by admins. A template is plain data, never markup.
 | `emoji` | At most 16 characters |
 | `version` | Starts at 1 and goes up when the look changes |
 | `published` | False for a draft or a retired template; only published ones are offered |
-| `spec` | `jsonb`: `{ background, layers: [...] }`, validated by the domain before it is saved (see [admin-dashboard.md](admin-dashboard.md#templates)) |
+| `spec` | `jsonb`: `{ background, layers: [...], zones: [...], titleZone, guidance }`, validated by the domain before it is saved (see [admin-dashboard.md](admin-dashboard.md#templates)). A template saved before sections existed has no `zones` and reads back with none |
 | `created_by` | The admin who made it. **Not a foreign key**, so it outlives the account |
 | `created_at`, `updated_at` | Index on `published` |
 

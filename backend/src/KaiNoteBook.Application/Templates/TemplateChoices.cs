@@ -10,15 +10,21 @@ namespace KaiNoteBook.Application.Templates;
 internal static class TemplateChoices
 {
     /// <summary>
-    /// The built-in template, or the admin-made one named by <paramref name="customTemplateId"/>. A custom template can be chosen when it exists and is
-    /// published; one that was retired (unpublished) can still be kept by a notebook or page that already uses it (<paramref name="alreadyUses"/>), so
-    /// saving a page that has it never fails.
+    /// The built-in template, or the admin-made one named by <paramref name="customTemplateId"/>. A template can be chosen when it is published (a
+    /// built-in one counts as published until it is stored and retired); one that was retired (unpublished) can still be kept by a notebook or page that
+    /// already uses it (<paramref name="alreadyUses"/>, asked with the template's stored id), so saving a page that has it never fails.
     /// </summary>
     public static async Task<Result<TemplateChoice>> ResolveAsync(
         IRepository<CustomTemplate> templates, Template builtIn, Guid? customTemplateId, Func<Guid, bool> alreadyUses, CancellationToken cancellationToken)
     {
         if (customTemplateId is not { } id)
-            return Enum.IsDefined(builtIn) ? Result.Success(TemplateChoice.BuiltIn(builtIn)) : Result.Failure<TemplateChoice>(TemplateApplicationErrors.NotAvailable);
+        {
+            if (!Enum.IsDefined(builtIn)) return Result.Failure<TemplateChoice>(TemplateApplicationErrors.NotAvailable);
+            var stored = await templates.FindByIdAsync(BuiltInTemplates.IdOf(builtIn), cancellationToken);
+            return stored is { Published: false } && !alreadyUses(stored.Id)
+                ? Result.Failure<TemplateChoice>(TemplateApplicationErrors.NotAvailable)
+                : Result.Success(TemplateChoice.BuiltIn(builtIn));
+        }
 
         var template = await templates.FindByIdAsync(id, cancellationToken);
         if (template is null || (!template.Published && !alreadyUses(id))) return Result.Failure<TemplateChoice>(TemplateApplicationErrors.NotAvailable);

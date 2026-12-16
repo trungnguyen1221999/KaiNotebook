@@ -13,7 +13,7 @@ public sealed record NotebookContext(
     int PageNumber,
     int PageCount,
     Guid PageId,
-    Template Template,
+    PageGuide Guide,
     string PageSummary,
     string ElementsJson,
     string FreeAreas,
@@ -121,11 +121,11 @@ public static partial class ChatPrompt
             {(search ? $"\n{SearchRules}\n" : "")}            {(docs.Length > 0 ? $"\nAttached documents:\n{docs}\n" : "")}
             Today is {now.UtcDateTime.ToString("ddd, dd MMM yyyy", CultureInfo.InvariantCulture)}.
 
-            {TemplateSection(write, notebook.Template)}
+            {TemplateSection(write, notebook.Guide)}
             {(DrawingIntent.Wants(request) ? $"\n{DiagramRules}\n" : "")}
             {(skills.Length > 0 ? $"\nSkills for this request. Follow every instruction in them: plan with them before your first tool call and check your work against their quality gates. Where a skill and this notebook's tool rules differ, the tool rules decide how to carry it out:\n{skills}\n" : "")}
             <notebook title="{notebook.Title.Replace('"', '\'')}">
-            Current page: {notebook.PageNumber} of {notebook.PageCount} (id {notebook.PageId}, template {TemplateGuides.KeyOf(notebook.Template)}).
+            Current page: {notebook.PageNumber} of {notebook.PageCount} (id {notebook.PageId}, template {notebook.Guide.Key}).
 
             Summary of the current page:
             {(notebook.PageSummary.Length > 0 ? notebook.PageSummary : "(empty page)")}
@@ -142,9 +142,9 @@ public static partial class ChatPrompt
     }
 
     /// <summary>How content should be shaped for the current page's paper, in each mode.</summary>
-    private static string TemplateSection(bool write, Template template)
+    private static string TemplateSection(bool write, PageGuide guide)
     {
-        var (name, format, zones, titleZone) = TemplateGuides.Describe(template);
+        var (_, name, format, zones, titleZone) = guide;
         if (format is null) return "";
         if (!write)
         {

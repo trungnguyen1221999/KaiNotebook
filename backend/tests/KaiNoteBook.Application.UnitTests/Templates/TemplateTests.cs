@@ -91,7 +91,7 @@ public class TemplateTests
     }
 
     [Fact]
-    public void A_spec_has_a_valid_background_at_most_sixty_parts_and_reads_back_from_the_json_it_is_stored_as()
+    public void A_spec_has_a_valid_background_a_limit_on_parts_and_reads_back_from_the_json_it_is_stored_as()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var spec = Spec(Lines(), TemplateLayer.Create(TemplateLayerKind.Label, 60, 40, 300, 36, "#111827", text: "Title", fontSize: 24));
@@ -102,7 +102,7 @@ public class TemplateTests
         Assert.Contains("\"kind\":\"Lines\"", JsonSerializer.Serialize(spec, options));
         Assert.Equal(TemplateErrors.ColorInvalid, Assert.Throws<DomainException>(() => TemplateSpec.Create("white", [])).Message);
         Assert.Equal(TemplateErrors.TooManyLayers(TemplateSpec.MaxLayers), Assert.Throws<DomainException>(() => TemplateSpec.Create("#ffffff", Enumerable.Repeat(Lines(), TemplateSpec.MaxLayers + 1))).Message);
-        Assert.Equal(60, TemplateSpec.Create("#ffffff", Enumerable.Repeat(Lines(), TemplateSpec.MaxLayers)).Layers.Count);
+        Assert.Equal(TemplateSpec.MaxLayers, TemplateSpec.Create("#ffffff", Enumerable.Repeat(Lines(), TemplateSpec.MaxLayers)).Layers.Count);
     }
 
     // ---- The template itself
@@ -298,7 +298,7 @@ public class TemplateTests
     private sealed record Rig(FakeRepository<CustomTemplate> Templates, FakeUnitOfWork Uow, FakeAudit Audit, FakeAdminReadStore Store);
 
     /// <summary>Only the usage lookup is used here.</summary>
-    private sealed class FakeAdminReadStore : KaiNoteBook.Application.Common.Interfaces.IAdminReadStore
+    internal sealed class FakeAdminReadStore : KaiNoteBook.Application.Common.Interfaces.IAdminReadStore
     {
         public Dictionary<Guid, TemplateUsage> Uses { get; } = [];
 
@@ -412,5 +412,25 @@ public class TemplateTests
         Assert.Equal(new TemplateUsage(0, 0), all.Single(t => t.Template.Name == "Draft").Usage);
         Assert.Equal("#fffbeb", one.Template.Spec.Background);
         Assert.Null(none);
+    }
+
+    [Fact]
+    public async Task An_admin_saves_sections_with_a_template_and_changing_only_a_section_counts_as_a_new_look()
+    {
+        var rig = NewRig();
+        var create = new CreateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Audit);
+        var update = new UpdateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Store, rig.Audit);
+        TemplateInput WithNotes(string purpose, double height = 500) => new("Planner", "With sections", "planners", "🗓️",
+            new TemplateSpecDto("#ffffff", [], [TemplateZoneDto.Of(TemplateZone.Create("notes", "Notes", purpose, ZoneKind.Flow, 60, 400, 700, 500, rule: 32)) with { Height = height }], "notes"));
+
+        var made = await create.Handle(new(Admin, WithNotes("free notes")), CancellationToken.None);
+        var id = made.Value.Template.Id;
+        var same = await update.Handle(new(Admin, id, WithNotes("free notes")), CancellationToken.None);
+        var changed = await update.Handle(new(Admin, id, WithNotes("things to remember")), CancellationToken.None);
+        var tooBig = await create.Handle(new(Admin, WithNotes("free notes", height: 5000)), CancellationToken.None);
+
+        Assert.Equal(("notes", "notes"), (made.Value.Template.Spec.Zones!.Single().Id, made.Value.Template.Spec.TitleZone));
+        Assert.Equal((1, 2), (same.Value.Template.Version, changed.Value.Template.Version));
+        Assert.Equal(TemplateErrors.RegionInvalid, tooBig.Error);
     }
 }

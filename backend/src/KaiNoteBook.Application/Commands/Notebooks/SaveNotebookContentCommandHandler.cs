@@ -44,7 +44,7 @@ public sealed class SaveNotebookContentCommandHandler : IRequestHandler<SaveNote
         {
             var choice = await TemplateChoices.ResolveAsync(
                 _templates, order.Template, order.CustomTemplateId,
-                id => notebook.DefaultCustomTemplateId == id || pages.Values.Any(p => p.CustomTemplateId == id), cancellationToken);
+                id => notebook.DefaultChoice.TemplateId == id || pages.Values.Any(p => p.Choice.TemplateId == id), cancellationToken);
             if (choice.IsFailure) return Result.Failure(choice.Error!);
             choices[order.Id] = choice.Value;
         }

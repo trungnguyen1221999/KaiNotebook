@@ -21,8 +21,8 @@ export default async function AdminTemplatesPage() {
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Templates</h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Page templates people can choose next to the built-in ones. A template is a page colour and basic parts (lines, grid, dots, boxes, labels), never HTML. A draft is
-            visible only here until you offer it.
+            Page templates people can choose: the ones the app started with and the ones you make. A template is a page colour, basic parts (lines, grid, dots, boxes, labels) and the sections the AI writes
+            into, never HTML. A draft is visible only here until you offer it, and one you stop offering keeps working on the pages that already use it.
           </p>
         </div>
         <Button nativeButton={false} render={<Link href="/admin/templates/new" />}>
@@ -50,8 +50,9 @@ export default async function AdminTemplatesPage() {
                   <p className="line-clamp-2 text-xs text-muted-foreground">{t.description || "No description"}</p>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge className={t.published ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"}>
-                      {t.published ? "Offered" : "Draft"}
+                      {t.published ? "Offered" : t.builtInKey ? "Retired" : "Draft"}
                     </Badge>
+                    {t.builtInKey && <Badge variant="secondary">Built-in</Badge>}
                     <Badge variant="outline">{categoryLabel(t.category)}</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground">

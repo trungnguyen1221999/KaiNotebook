@@ -16,8 +16,8 @@ import {
   type PageElement,
 } from "@/lib/notebooks/elements";
 import { parseMarkdown, stripInline } from "@/lib/notebooks/markdown";
-import { TEMPLATE_GUIDES, matchHeading, zoneDef } from "@/lib/notebooks/template-guides";
-import { baseTemplate, type PageTemplate } from "@/lib/notebooks/templates";
+import { guideFor, matchHeading, zoneDef } from "@/lib/notebooks/template-guides";
+import type { TemplateKey } from "@/lib/notebooks/templates";
 import { PAGE_HEIGHT, PAGE_WIDTH } from "@/components/workspace/page-surface";
 import { placeInZones, type ZoneDraft } from "@/components/workspace/template-zones";
 
@@ -231,8 +231,8 @@ export type AuthoredPiece = { element: AuthoredElement; place: Placement };
  * already printed, so it is dropped), and a leading `#` title goes on the
  * template's title line.
  */
-export function markdownToPieces(markdown: string, template: PageTemplate = "blank"): AuthoredPiece[] {
-  const guide = TEMPLATE_GUIDES[template];
+export function markdownToPieces(markdown: string, template: TemplateKey = "blank"): AuthoredPiece[] {
+  const guide = guideFor(template);
   const out: AuthoredPiece[] = [];
   let body: string[] = [];
   let section: { zone?: string; slot?: string } = {};
@@ -451,9 +451,9 @@ export function placeDrafts(doc: NotebookDoc, pageId: string, items: PlacementIt
   };
 
   // On a templated page, written content goes into the paper's sections and lines first.
-  const template = baseTemplate(doc.pages.find((p) => p.id === pageId)?.template ?? "blank");
+  const template = doc.pages.find((p) => p.id === pageId)?.template ?? "blank";
   let rest: PlacementItem[] = items;
-  if (TEMPLATE_GUIDES[template].zones.length) {
+  if (guideFor(template).zones.length) {
     const writable = items.filter((d): d is PlacementDraft => !isBlock(d) && !d.anchored);
     const zoneZ = new Map<string, number>([[pageId, z]]);
     const chain = [pageId];

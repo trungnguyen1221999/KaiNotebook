@@ -14,8 +14,6 @@ import { withAttachedNotes, type PendingNote } from "@/components/workspace/ai-c
 import { useAiCursor } from "@/components/workspace/ai-cursor/use-ai-cursor";
 import { queueReveal } from "@/components/workspace/agent/reveal";
 import { useAgentChat } from "@/components/workspace/agent/use-agent-chat";
-// Registers the DOM measurer for template zones (writing on a template's printed lines).
-import "@/components/workspace/template-zones-dom";
 import {
   DEFAULT_DATA,
   DEFAULT_SIZE,
@@ -74,7 +72,7 @@ import {
 import { DEFAULT_TOOL_SETTINGS, parseToolSettings, type ToolSettings } from "@/lib/notebooks/ink";
 import { fetchLinkPreview } from "@/lib/notebooks/link-preview";
 import { useCustomTemplates } from "@/components/templates/custom-templates-context";
-import { baseTemplate, templateInfo, type TemplateKey } from "@/lib/notebooks/templates";
+import { templateInfo, type TemplateKey } from "@/lib/notebooks/templates";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { AgentOp } from "@/lib/agent/protocol";
 import { bounds } from "@/lib/notebooks/elements";
@@ -551,7 +549,7 @@ export function NotebookWorkspace({
         live = { messageId, base: state.current.doc, pageId: activePage.current, seen: new Set(), lastPage: activePage.current };
         liveRun.current = live;
       }
-      const result = applyAgentOps(live.base, ops, { currentPageId: live.pageId, template: baseTemplate(notebook.template), measure });
+      const result = applyAgentOps(live.base, ops, { currentPageId: live.pageId, template: notebook.template, measure });
       update(() => result.doc, { record: false });
       const byId = new Map(result.doc.elements.map((el) => [el.id, el]));
       const fresh = result.addedIds.filter((id) => !live.seen.has(id)).map((id) => byId.get(id)!);
@@ -593,7 +591,7 @@ export function NotebookWorkspace({
       liveRun.current = null;
       if (live) {
         // The run is already on the page; commit it as the step the preview's checkpoint opened.
-        const opts = { currentPageId: live.pageId, template: baseTemplate(notebook.template), measure };
+        const opts = { currentPageId: live.pageId, template: notebook.template, measure };
         const result = applyAgentOps(live.base, ops, opts);
         if (!result.changed) {
           update(() => live.base, { record: false });
@@ -619,7 +617,7 @@ export function NotebookWorkspace({
       // A new run accepts whatever was still waiting for review.
       if (pendingRef.current) keepAgentRun();
       const base = state.current.doc;
-      const opts = { currentPageId: activePage.current, template: baseTemplate(notebook.template), measure };
+      const opts = { currentPageId: activePage.current, template: notebook.template, measure };
       const result = applyAgentOps(base, ops, opts);
       if (!result.changed) return null;
       const tag = newId();
@@ -691,7 +689,7 @@ export function NotebookWorkspace({
       const authored =
         kind === "sticky"
           ? [{ type: "sticky" as const, data: { text: text.trim().slice(0, 2_000), color: state.current.stickyColor } }]
-          : markdownToPieces(text, baseTemplate(state.current.doc.pages.find((p) => p.id === pageId)?.template ?? notebook.template));
+          : markdownToPieces(text, state.current.doc.pages.find((p) => p.id === pageId)?.template ?? notebook.template);
       if (!authored.length) return 0;
       return applyRun(authoredToOps(authored, pageId), null)?.count ?? 0;
     },
@@ -732,7 +730,7 @@ export function NotebookWorkspace({
         cursorId: voiceCursor.current,
         pageId: activePage.current,
         newId: newId(),
-        template: baseTemplate(notebook.template),
+        template: notebook.template,
         measure,
         editingId: s.editingId,
       };

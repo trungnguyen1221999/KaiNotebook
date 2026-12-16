@@ -9,7 +9,8 @@ import { NextRun, RelativeTime, TaskActions, TaskStatusBadge } from "@/component
 import { requireUser } from "@/lib/auth/session";
 import { formatInZone } from "@/lib/scheduler/cron";
 import { getTask, listRuns, notebookOptions } from "@/lib/scheduler/service";
-import { PAGE_TEMPLATES, isTemplate } from "@/lib/notebooks/templates";
+import { getPublishedTemplates } from "@/lib/notebooks/queries";
+import { indexTemplates, isTemplate, templateInfo } from "@/lib/notebooks/templates";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -34,7 +35,7 @@ export default async function ScheduledTaskPage({ params }: Props) {
   await requireUser(`/dashboard/tasks/${id}`);
   const task = await getTask(id);
   if (!task) notFound();
-  const [runs, notebooks] = await Promise.all([listRuns({ taskId: id, limit: 50 }), notebookOptions()]);
+  const [runs, notebooks, templates] = await Promise.all([listRuns({ taskId: id, limit: 50 }), notebookOptions(), getPublishedTemplates()]);
 
   const finished = runs.filter((r) => r.status === "succeeded" || r.status === "failed");
   const succeeded = finished.filter((r) => r.status === "succeeded").length;
@@ -91,7 +92,7 @@ export default async function ScheduledTaskPage({ params }: Props) {
           <Detail label="Agent">
             Searches the web and YouTube
             <span className="block text-xs font-normal text-muted-foreground">
-              {isTemplate(task.template) ? PAGE_TEMPLATES[task.template].name : "Blank"} pages
+              {isTemplate(task.template) ? templateInfo(task.template, indexTemplates(templates)).name : "Blank"} pages
             </span>
           </Detail>
           <Detail label="Runs">

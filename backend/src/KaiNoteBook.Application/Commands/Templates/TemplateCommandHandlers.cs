@@ -133,6 +133,7 @@ public sealed class DeleteTemplateCommandHandler : IRequestHandler<DeleteTemplat
     {
         var template = await _templates.FindByIdAsync(request.TemplateId, cancellationToken);
         if (template is null) return Result.Failure(TemplateApplicationErrors.NotFound);
+        if (template.IsBuiltIn) return Result.Failure(TemplateApplicationErrors.BuiltIn);
 
         // Deleting a template that pages use would change how those pages look under the people who wrote on them.
         var usage = (await _store.GetTemplateUsageAsync([template.Id], cancellationToken)).GetValueOrDefault(template.Id, new TemplateUsage(0, 0));

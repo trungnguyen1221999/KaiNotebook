@@ -12,7 +12,8 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { PAGE_TEMPLATES, TEMPLATE_KEYS } from "@/lib/notebooks/templates";
+import { TEMPLATE_KEYS, templateInfo } from "@/lib/notebooks/templates";
+import { useCustomTemplates } from "@/components/templates/custom-templates-context";
 import {
   FREQUENCY_KINDS,
   WEEKDAY_NAMES,
@@ -89,6 +90,7 @@ function Section({ icon: Icon, title, children }: { icon: typeof Clock; title: s
 }
 
 export function ScheduleForm({ initial, notebooks, submitLabel, onSubmit, onCancel, cancelLabel = "Cancel", compact }: Props) {
+  const { byId, offered } = useCustomTemplates();
   const [draft, setDraft] = useState<ScheduleDraft>(initial);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
@@ -328,9 +330,10 @@ export function ScheduleForm({ initial, notebooks, submitLabel, onSubmit, onCanc
 
       <Section icon={BookOpen} title="Page template">
         <NativeSelect aria-label="Page template" className={field} value={draft.template} onChange={(e) => set("template", e.target.value)}>
-          {TEMPLATE_KEYS.map((t) => (
+          {/* A task writes on one of the templates the app started with: the ones on offer, and the one it has even if it has been retired. */}
+          {TEMPLATE_KEYS.filter((t) => offered.length === 0 || offered.some((o) => o.builtInKey === t) || draft.template === t).map((t) => (
             <NativeSelectOption key={t} value={t}>
-              {PAGE_TEMPLATES[t].emoji} {PAGE_TEMPLATES[t].name}
+              {templateInfo(t, byId).emoji} {templateInfo(t, byId).name}
             </NativeSelectOption>
           ))}
         </NativeSelect>

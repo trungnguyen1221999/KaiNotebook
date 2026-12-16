@@ -6,6 +6,7 @@ import { CreateNotebookButton } from "@/components/notebooks/create-notebook-dia
 import { NewNotebookCard } from "@/components/shelf/new-notebook-card";
 import { NotebookCard } from "@/components/shelf/notebook-card";
 import { requireUser } from "@/lib/auth/session";
+import { indexTemplates } from "@/lib/notebooks/templates";
 import { getNotebooks, getPublishedTemplates, getSharedNotebooks } from "@/lib/notebooks/queries";
 
 export const metadata: Metadata = { title: "Notebooks · Kai NoteBook" };
@@ -66,7 +67,7 @@ export default async function NotebookShelfPage({
     // Names the admin-made templates that notebooks use.
     getPublishedTemplates(),
   ]);
-  const customTemplates = Object.fromEntries(offered.map((t) => [t.id, t]));
+  const customTemplates = indexTemplates(offered);
   const firstName = user.name?.trim().split(/\s+/)[0];
 
   return (
