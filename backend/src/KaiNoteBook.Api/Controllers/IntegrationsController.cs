@@ -37,12 +37,14 @@ public sealed class IntegrationsController : ControllerBase
 
     /// <summary>Changes the settings of one service. Takes effect at once, with no restart.</summary>
     [HttpPut("{serviceId}")]
+    [Authorize(Policy = AuthorizationPolicies.FullAdmin)]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<IntegrationDto>> Update(string serviceId, [FromBody] UpdateRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await _sender.Send(new UpdateIntegrationCommand(User.GetUserId(), serviceId, request.Values ?? []), cancellationToken));
 
     /// <summary>Asks the provider whether it accepts the service's current settings. Some providers count it as one use.</summary>
     [HttpPost("{serviceId}/test")]
+    [Authorize(Policy = AuthorizationPolicies.FullAdmin)]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<IntegrationTestDto>> Test(string serviceId, CancellationToken cancellationToken) =>
         ToActionResult(await _sender.Send(new TestIntegrationCommand(serviceId), cancellationToken));

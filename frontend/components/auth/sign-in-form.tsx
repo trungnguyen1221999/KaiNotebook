@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { AlertCircle } from "lucide-react";
 
 import { GoogleButton } from "@/components/auth/google-button";
@@ -31,6 +32,13 @@ export function SignInForm({
         <GoogleButton next={next} />
         <GuestButton next={next} />
       </div>
+
+      <p className="text-center text-xs text-muted-foreground">
+        Recruiter or reviewer?{" "}
+        <Link href="/admin/sign-in" className="font-medium text-foreground underline-offset-4 hover:underline">
+          Take the admin tour
+        </Link>
+      </p>
     </div>
   );
 }

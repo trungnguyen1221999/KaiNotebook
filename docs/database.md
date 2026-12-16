@@ -24,7 +24,7 @@ PostgreSQL, accessed only by the backend through Entity Framework Core (Npgsql).
 | --- | --- |
 | `id` | Primary key |
 | `account_type` | `Guest` or `Google` |
-| `role` | `Member` or `Admin` |
+| `role` | `Member`, `Admin` or `DemoAdmin` (a throwaway account for the [admin demo](admin-dashboard.md#the-admin-demo), deleted after a day; no migration was needed, the column is text) |
 | `admin_granted_by_hand` | Default false. True when an admin made this user an admin by hand (not because the address is on `Admin:Emails`), so sign-in doesn't take the role away |
 | `complimentary_pro_until` | When a Pro plan an admin gave ends; empty if none was given. The plan applies while it is in the future |
 | `name`, `avatar_url` | From Google; empty for a guest |
@@ -203,7 +203,7 @@ The settings an admin saved from the dashboard's Integrations page: keys and mod
 
 ### `custom_templates`
 
-Page templates made by admins. A template is plain data, never markup.
+Page templates: the 15 built-ins and those made by admins. A template is plain data, never markup. A built-in's id is a fixed GUID derived from its key, so it is the same in every database.
 
 | Column | Notes |
 | --- | --- |
@@ -213,7 +213,8 @@ Page templates made by admins. A template is plain data, never markup.
 | `emoji` | At most 16 characters |
 | `version` | Starts at 1 and goes up when the look changes |
 | `published` | False for a draft or a retired template; only published ones are offered |
-| `spec` | `jsonb`: `{ background, layers: [...], zones: [...], titleZone, guidance }`, validated by the domain before it is saved (see [admin-dashboard.md](admin-dashboard.md#templates)). A template saved before sections existed has no `zones` and reads back with none |
+| `built_in_key` | `varchar(32)`, null for admin-made templates; the key of one of the 15 built-ins (`cornell`, `content-plan`...). Unique index. Seeded at API start by `BuiltInTemplateSeeder` (adds missing rows, never overwrites) |
+| `spec` | `jsonb`: `{ background, layers: [...], zones: [...], titleZone, defaultZones, guidance }`, validated by the domain before it is saved (see [admin-dashboard.md](admin-dashboard.md#templates)). A template saved before sections existed has no `zones` and reads back with none |
 | `created_by` | The admin who made it. **Not a foreign key**, so it outlives the account |
 | `created_at`, `updated_at` | Index on `published` |
 
@@ -270,6 +271,7 @@ notebooks.user_id  ·····  users.id                 (no foreign key)
 | `AddPaymentLedger` | `payments`, and the `price_*` columns on `subscriptions` |
 | `AddAdminActions` | `users.complimentary_pro_until`, `users.admin_granted_by_hand` |
 | `AddCustomTemplates` | `custom_templates`, and `custom_template_id` on `notebooks` and `pages` |
+| `AddBuiltInTemplates` | `custom_templates.built_in_key` and its unique index |
 
 Apply and create migrations as described in [setup.md](setup.md#4-create-the-database-tables). Rules:
 

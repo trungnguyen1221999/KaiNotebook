@@ -46,26 +46,27 @@ public sealed class AdminTemplatesController : ControllerBase
     [HttpPost]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<AdminTemplateDto>> Create([FromBody] TemplateInput input, CancellationToken cancellationToken) =>
-        ToActionResult(await _sender.Send(new CreateTemplateCommand(User.GetUserId(), input), cancellationToken));
+        ToActionResult(await _sender.Send(new CreateTemplateCommand(User.GetUserId(), input, User.IsDemo()), cancellationToken));
 
     /// <summary>Changes a template. Every page that uses it looks different at once.</summary>
     [HttpPut("{id:guid}")]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<AdminTemplateDto>> Update(Guid id, [FromBody] TemplateInput input, CancellationToken cancellationToken) =>
-        ToActionResult(await _sender.Send(new UpdateTemplateCommand(User.GetUserId(), id, input), cancellationToken));
+        ToActionResult(await _sender.Send(new UpdateTemplateCommand(User.GetUserId(), id, input, User.IsDemo()), cancellationToken));
 
     /// <summary>Offers the template to everyone, or stops offering it. Pages that already use it keep working.</summary>
     [HttpPost("{id:guid}/publish")]
+    [Authorize(Policy = AuthorizationPolicies.FullAdmin)]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<AdminTemplateDto>> SetPublished(Guid id, [FromBody] SetPublishedRequest request, CancellationToken cancellationToken) =>
-        ToActionResult(await _sender.Send(new SetTemplatePublishedCommand(User.GetUserId(), id, request.Published), cancellationToken));
+        ToActionResult(await _sender.Send(new SetTemplatePublishedCommand(User.GetUserId(), id, request.Published, User.IsDemo()), cancellationToken));
 
     /// <summary>Deletes a template nobody uses; one in use is refused (unpublish it instead).</summary>
     [HttpDelete("{id:guid}")]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(new DeleteTemplateCommand(User.GetUserId(), id), cancellationToken);
+        var result = await _sender.Send(new DeleteTemplateCommand(User.GetUserId(), id, User.IsDemo()), cancellationToken);
         if (result.IsSuccess) return NoContent();
         return result.Error == TemplateApplicationErrors.NotFound ? NotFound(result.Error) : BadRequest(result.Error);
     }

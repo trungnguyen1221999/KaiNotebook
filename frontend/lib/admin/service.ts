@@ -3,9 +3,9 @@ import "server-only";
 import { redirect } from "next/navigation";
 
 import type { AdminOverview, AdminRevenue, AdminSettings, AdminTemplate, AdminUser, AdminUserRow, AuditEntry, Integrations, LiveView, Paged, Traffic, UserListQuery } from "@/lib/admin/types";
-import { requireUser } from "@/lib/auth/session";
+import { getCurrentUser } from "@/lib/auth/session";
 import { BackendApiError, backendApi, backendApiOrNull } from "@/lib/notebooks/api";
-import { getMe } from "@/lib/settings/service";
+import { getMe, type Me } from "@/lib/settings/service";
 
 export const USERS_PAGE_SIZE = 25;
 
@@ -14,16 +14,19 @@ export const USERS_PAGE_SIZE = 25;
  * token, so someone taken off the admin list is out at once. The backend enforces it again on every `/api/admin` call; this
  * only decides what the browser is shown.
  */
-export async function requireAdmin(next = "/admin") {
-  await requireUser(next);
-  let isAdmin = false;
+export async function requireAdmin(next = "/admin"): Promise<Me> {
+  const signIn = `/admin/sign-in?next=${encodeURIComponent(next)}`;
+  if (!(await getCurrentUser())) redirect(signIn);
+
+  let me: Me;
   try {
-    isAdmin = (await getMe()).isAdmin;
+    me = await getMe();
   } catch (err) {
-    if (err instanceof BackendApiError && (err.status === 401 || err.status === 404)) redirect(`/sign-in?next=${encodeURIComponent(next)}`);
+    if (err instanceof BackendApiError && (err.status === 401 || err.status === 404)) redirect(signIn);
     throw err;
   }
-  if (!isAdmin) redirect("/dashboard");
+  if (!me.isAdmin) redirect("/dashboard");
+  return me;
 }
 
 /** The days to look at, as `YYYY-MM-DD` (leave both out for the last 30 days), and what to compare them with. */

@@ -43,7 +43,7 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Period** | The month over which AI uses and task runs are counted, starting on the account's monthly anniversary |
 | **Pro** | See *Free / Pro* |
 | **Result** | The outcome of a use case that can fail in an expected way, carrying a value or a user-safe message |
-| **Role** | `Member` or `Admin` for the app; `View`, `Edit` or `Owner` for a notebook |
+| **Role** | `Member`, `Admin` or `DemoAdmin` (the admin demo's throwaway account) for the app; `View`, `Edit` or `Owner` for a notebook |
 | **Run** | One execution of a scheduled task, kept in the history with its steps and outcome |
 | **Task run (allowance)** | The unit of the scheduled-task allowance: each run, on a schedule or with Run now, uses one. A failed run is given back. Separate from AI uses |
 | **Run now** | Starting a task early: either a trial or a replacement for the next scheduled run |
@@ -57,7 +57,8 @@ The words this project uses, with what they mean here. Terms are in alphabetical
 | **Skill** | A playbook added to the AI's prompt when a request calls for it (for example how to write a sketchnote) |
 | **Slot** | A named, editable printed area of a page template; a user can rename, hide or move it |
 | **Specification** | A reusable definition of which rows to read (filter, includes, ordering) |
-| **Template** | A page's paper: one of 15 built-in backgrounds with writing zones (frontend code), or one an admin made (backend data: a colour, basic parts and, if the admin wants, writing sections) |
+| **Admin demo** | A button on `/admin/sign-in` that signs a visitor in with a throwaway `DemoAdmin` account: it can look at the admin site (emails and keys hidden) and make its own templates, but not act on other people's accounts, money or keys. Deleted after a day |
+| **Template** | A page's paper: backend data: a colour, basic parts and writing sections. 15 come built in (seeded at start, editable and retirable), and admins can make more |
 | **Ticket** | A short-lived (2 minutes) signed proof of who a user is, used only to open a SignalR connection, because a script can't read the session cookie |
 | **Tool** | An action the AI can call, such as `add_element`, `draw_diagram` or `web_search` |
 | **Webhook** | A message Stripe sends to `/api/billing/webhook` when something happens to a subscription (renewal, cancellation, failed payment). The app trusts it only if its signature verifies |

@@ -23,6 +23,7 @@ import { toast } from "@/components/ui/toast";
 import { changeRole, deleteUser, grantPro, revokePro } from "@/lib/admin/actions";
 import { formatDate } from "@/lib/admin/format";
 import type { AdminUser } from "@/lib/admin/types";
+import { DEMO_DISABLED, useIsDemo } from "@/components/admin/demo-context";
 
 const DAYS = [
   { days: 7, label: "7 days" },
@@ -36,6 +37,7 @@ type Outcome = { ok: true } | { ok: false; error: string };
 /** What an admin can do to this user. The backend checks every one (and refuses the ones that aren't allowed); the buttons are disabled where that is already known. */
 export function UserActions({ user, isSelf }: { user: AdminUser; isSelf: boolean }) {
   const router = useRouter();
+  const demo = useIsDemo();
   const [pending, start] = useTransition();
   const [days, setDays] = useState(30);
 
@@ -50,6 +52,17 @@ export function UserActions({ user, isSelf }: { user: AdminUser; isSelf: boolean
       toast.add({ title: done, type: "success" });
       router.refresh();
     });
+
+  if (demo) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Actions</CardTitle>
+          <CardDescription>Giving Pro, changing the admin role and deleting an account change real people&apos;s accounts. {DEMO_DISABLED}</CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
 
   return (
     <Card>

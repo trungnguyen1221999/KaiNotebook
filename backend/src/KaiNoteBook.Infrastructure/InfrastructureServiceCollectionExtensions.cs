@@ -1,7 +1,9 @@
 using KaiNoteBook.Application.Billing;
 using KaiNoteBook.Application.Common.Interfaces;
+using KaiNoteBook.Application.Demo;
 using KaiNoteBook.Application.Scheduling;
 using KaiNoteBook.Infrastructure.Analytics;
+using KaiNoteBook.Infrastructure.Demo;
 using KaiNoteBook.Infrastructure.ExternalServices.Ai;
 using KaiNoteBook.Infrastructure.ExternalServices.Documents;
 using KaiNoteBook.Infrastructure.ExternalServices.Geo;
@@ -41,6 +43,10 @@ public static class InfrastructureServiceCollectionExtensions
         scheduler.Validate();
         services.AddSingleton(scheduler);
         if (configuration.GetValue(AppSettings.Scheduler.Enabled, true)) services.AddHostedService<ScheduledTaskService>();
+        var demo = Bind<DemoOptions>(configuration, AppSettings.Demo.Section);
+        demo.Validate();
+        services.AddSingleton(demo);
+        services.AddHostedService<DemoAccountCleanupService>();
         services.AddSingleton<IAdminEmailPolicy, ConfiguredAdminEmailPolicy>();
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IAiUsageStore, AiUsageStore>();

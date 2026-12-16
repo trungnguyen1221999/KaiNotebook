@@ -28,7 +28,7 @@ internal sealed class AdminReadStore : IAdminReadStore
         var stuck = stuckBefore.ToUniversalTime();
 
         // One after the other: a DbContext runs one query at a time.
-        var users = _db.Users.AsNoTracking();
+        var users = _db.Users.AsNoTracking().Where(u => u.Role != Role.DemoAdmin);
         var total = await users.CountAsync(cancellationToken);
         var google = await users.CountAsync(u => u.AccountType == AccountType.Google, cancellationToken);
         var admins = await users.CountAsync(u => u.Role == Role.Admin, cancellationToken);
@@ -47,7 +47,7 @@ internal sealed class AdminReadStore : IAdminReadStore
         var start = from.ToUniversalTime();
         var end = to.ToUniversalTime();
 
-        var signups = await _db.Users.AsNoTracking().CountAsync(u => u.CreatedAt >= start && u.CreatedAt < end, cancellationToken);
+        var signups = await _db.Users.AsNoTracking().CountAsync(u => u.CreatedAt >= start && u.CreatedAt < end && u.Role != Role.DemoAdmin, cancellationToken);
         var notebooks = await _db.Notebooks.AsNoTracking().CountAsync(n => n.CreatedAt >= start && n.CreatedAt < end, cancellationToken);
 
         var events = _db.Set<UsageEventRow>().AsNoTracking().Where(e => e.OccurredAt >= start && e.OccurredAt < end);
@@ -126,7 +126,9 @@ internal sealed class AdminReadStore : IAdminReadStore
         {
             // The email is stored through a value converter, so a substring search is written in SQL; % and _ in what was typed are literal.
             var pattern = "%" + search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-            users = _db.Users.FromSqlInterpolated($"SELECT * FROM users WHERE email ILIKE {pattern} ESCAPE '\\' OR name ILIKE {pattern} ESCAPE '\\'").AsNoTracking();
+            users = filter.SearchEmails
+                ? _db.Users.FromSqlInterpolated($"SELECT * FROM users WHERE email ILIKE {pattern} ESCAPE '\\' OR name ILIKE {pattern} ESCAPE '\\'").AsNoTracking()
+                : _db.Users.FromSqlInterpolated($"SELECT * FROM users WHERE name ILIKE {pattern} ESCAPE '\\'").AsNoTracking();
         }
         else
         {

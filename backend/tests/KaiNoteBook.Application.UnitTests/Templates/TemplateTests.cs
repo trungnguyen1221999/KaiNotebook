@@ -5,6 +5,7 @@ using KaiNoteBook.Application.Commands.Templates;
 using KaiNoteBook.Application.Common;
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Application.Demo;
 using KaiNoteBook.Application.Queries.Notebooks;
 using KaiNoteBook.Application.Queries.Templates;
 using KaiNoteBook.Application.UnitTests.TestDoubles;
@@ -323,7 +324,7 @@ public class TemplateTests
     public async Task An_admin_makes_a_template_as_a_draft_changes_it_and_publishes_it_and_each_step_is_logged()
     {
         var rig = NewRig();
-        var create = new CreateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Audit);
+        var create = new CreateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Audit, new DemoOptions());
         var update = new UpdateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Store, rig.Audit);
         var publish = new SetTemplatePublishedCommandHandler(rig.Templates, rig.Uow, rig.Store, rig.Audit);
 
@@ -353,7 +354,7 @@ public class TemplateTests
         var rig = NewRig();
         var existing = Made();
         rig.Templates.Add(existing);
-        var create = new CreateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Audit);
+        var create = new CreateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Audit, new DemoOptions());
         var update = new UpdateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Store, rig.Audit);
         var bad = LinesDto(spacing: 1);
 
@@ -418,7 +419,7 @@ public class TemplateTests
     public async Task An_admin_saves_sections_with_a_template_and_changing_only_a_section_counts_as_a_new_look()
     {
         var rig = NewRig();
-        var create = new CreateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Audit);
+        var create = new CreateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Audit, new DemoOptions());
         var update = new UpdateTemplateCommandHandler(rig.Templates, rig.Uow, rig.Store, rig.Audit);
         TemplateInput WithNotes(string purpose, double height = 500) => new("Planner", "With sections", "planners", "🗓️",
             new TemplateSpecDto("#ffffff", [], [TemplateZoneDto.Of(TemplateZone.Create("notes", "Notes", purpose, ZoneKind.Flow, 60, 400, 700, 500, rule: 32)) with { Height = height }], "notes"));

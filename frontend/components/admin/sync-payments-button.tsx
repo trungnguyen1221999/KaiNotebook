@@ -6,9 +6,11 @@ import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { syncPayments } from "@/lib/admin/actions";
+import { DEMO_DISABLED, useIsDemo } from "@/components/admin/demo-context";
 
 /** Reads every customer's subscription, invoices and refunds from Stripe and fills in what the app is missing. Safe to press again. */
 export function SyncPaymentsButton() {
+  const demo = useIsDemo();
   const [pending, start] = useTransition();
 
   const run = () =>
@@ -33,7 +35,7 @@ export function SyncPaymentsButton() {
     });
 
   return (
-    <Button variant="outline" size="sm" onClick={run} disabled={pending}>
+    <Button variant="outline" size="sm" onClick={run} disabled={pending || demo} title={demo ? DEMO_DISABLED : undefined}>
       <RefreshCw data-icon="inline-start" className={pending ? "animate-spin" : undefined} />
       {pending ? "Syncing…" : "Sync from Stripe"}
     </Button>

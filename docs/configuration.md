@@ -55,6 +55,19 @@ Section `Scheduler`. Code: `Application/Scheduling/SchedulerOptions.cs`, used by
 
 ---
 
+## Demo
+
+Section `Demo`. Code: `Application/Demo/DemoOptions.cs`. The admin demo is described in [admin-dashboard.md](admin-dashboard.md#the-admin-demo).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Demo:AdminEnabled` | `true` | Whether *Explore the admin demo* works. `false` hides the button and makes `POST /api/auth/demo` answer `404` |
+| `Demo:SessionHours` | `24` | How long a demo account lives before it, its notebooks and its templates are deleted. Must be at least 1 while the demo is on |
+| `Demo:MaxTemplates` | `10` | The most page templates one demo account may make |
+| `Demo:CleanupMinutes` | `30` | How often the background service looks for demo accounts to delete |
+
+---
+
 ## Rate limiting
 
 Section `RateLimiting`. Code: `Api/RateLimiting/`. Each rule allows `Permits` calls in each window of `WindowSeconds` seconds, for one caller. A caller is the signed-in user, or the client address when signed out. A call over the limit gets `429 Too Many Requests` with a `Retry-After` header and a message.

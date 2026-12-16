@@ -7,7 +7,7 @@ The app is two parts: a **.NET 10 backend** that owns all the logic and data, an
 ## Features
 
 - **Notebook workspace:** text, sticky notes, lists, tables, code, equations, shapes, links, images, files and pen drawing, on pages that never run out.
-- **15 page templates:** planners, Cornell notes, research, project plans and more. Template slots can be renamed, hidden and moved. Admins can make more templates (a page colour plus lines, grids, dots, boxes and labels) and offer them next to the built-in ones.
+- **15 page templates:** planners, Cornell notes, research, project plans and more. Template slots can be renamed, hidden and moved. All 15 are data in the backend, so an admin can restyle or retire any of them and make new ones (a page colour plus lines, grids, dots, boxes, ellipses, connectors and labels).
 - **AI assistant:** _chat_ mode answers questions; _write_ mode edits the page.
 - **AI drawing:** hand-drawn diagrams, labelled illustrations and full illustrated note pages.
 - **AI cursor:** select anything on a page, then explain it or ask about it.
@@ -19,6 +19,7 @@ The app is two parts: a **.NET 10 backend** that owns all the logic and data, an
 - **Plans:** Free (5 notebooks, 20 AI uses and 10 scheduled task runs a month) and Pro at €29.99 a month (unlimited notebooks and AI, 250 task runs a month). The numbers are settings. You can pay for Pro through Stripe in test mode (no real money).
 - **Guests and Google:** start as a guest with no sign-up; AI, tasks and voice notes need a Google account, and everything a guest made carries over when they sign in.
 - **Admin dashboard:** for the owner only. A Shopify-style overview with a date range and comparison to the previous period or last year, a **Live View** of visitors with a map and an activity feed that update the moment something happens (SignalR), a traffic report with a sign-up funnel, users and plan settings, real **revenue** worked out from a payment ledger (collected, refunded, net per day, monthly recurring revenue, a sync from Stripe), **actions on users** (give Pro for a number of days, make or unmake an admin, delete an account) with an **audit log**, **templates** made by admins, and an **Integrations** page to change the API keys and models of the outside services without restarting. Visitors are counted without cookies and without storing anyone's address. See [docs/admin-dashboard.md](docs/admin-dashboard.md).
+- **Admin demo:** `/admin/sign-in` has a button for visitors who are not admins (a recruiter, a reviewer). It opens the real admin site with a throwaway account that can look around and make its own templates, with emails and keys hidden and nothing that touches other people's accounts or money. It is deleted after a day.
 - **Realtime notices:** a signed-in user gets a toast, with no reload, when a scheduled task finishes, a notebook is shared with them or their plan changes.
 
 The rules behind these are in [docs/business-logic.md](docs/business-logic.md).
@@ -66,7 +67,7 @@ Browser ──► Next.js frontend ──► .NET backend ──► PostgreSQL
 ```
 
 - **The backend owns every rule and every edit.** Plan limits, permissions, AI, scheduling, payments and email are enforced there. The frontend never decides them; it displays results and calls the API.
-- **The frontend keeps only what is visual:** the look of the built-in page templates, the editor, animations and the pages' layout. User edits to a template, and the templates admins make, are stored and checked by the backend.
+- **The frontend keeps only what is visual:** how things are drawn (the page papers, the editor, animations and the pages' layout). Every template, its sections and what users change on it are stored and checked by the backend.
 - **Sessions:** the backend issues a JWT after Google or guest sign-in; the frontend keeps it in an HTTP-only cookie and sends it with each call. Server components and route handlers call the backend on the user's behalf.
 - **Backend layers** (Clean Architecture): `Domain` has the entities and rules and depends on nothing; `Application` has the use cases (commands and queries sent through MediatR) and the interfaces for outside things; `Infrastructure` implements those interfaces (EF Core, Gemini, SendGrid, S3...); `Api` is the thin HTTP layer.
 

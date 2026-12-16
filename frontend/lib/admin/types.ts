@@ -39,7 +39,7 @@ export type AdminOverview = {
 };
 
 export type AccountType = "Google" | "Guest";
-export type Role = "Member" | "Admin";
+export type Role = "Member" | "Admin" | "DemoAdmin";
 export type SubscriptionStatus = "None" | "Active" | "PastDue" | "Canceled";
 
 export type AdminUserRow = {

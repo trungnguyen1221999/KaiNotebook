@@ -45,7 +45,7 @@ public sealed class AdminController : ControllerBase
     [HttpGet("users")]
     public async Task<ActionResult<PagedDto<AdminUserRowDto>>> Users(
         string? search, AccountType? accountType, Role? role, string? plan, string? sort, int page = 1, int pageSize = ListAdminUsersQuery.DefaultPageSize, CancellationToken cancellationToken = default) =>
-        Ok(await _sender.Send(new ListAdminUsersQuery(search, accountType, role, plan, sort, page, pageSize), cancellationToken));
+        Ok(await _sender.Send(new ListAdminUsersQuery(search, accountType, role, plan, sort, page, pageSize, SearchEmails: !base.User.IsDemo()), cancellationToken));
 
     [HttpGet("users/{id:guid}")]
     public async Task<ActionResult<AdminUserDto>> User(Guid id, CancellationToken cancellationToken)
@@ -56,24 +56,28 @@ public sealed class AdminController : ControllerBase
 
     /// <summary>Gives a user the Pro plan for the given number of days, without paying.</summary>
     [HttpPost("users/{id:guid}/pro")]
+    [Authorize(Policy = AuthorizationPolicies.FullAdmin)]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<IActionResult> GrantPro(Guid id, [FromBody] GrantProRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await _sender.Send(new GrantProCommand(base.User.GetUserId(), id, request.Days), cancellationToken));
 
     /// <summary>Takes back a Pro plan an admin gave. One the user pays for is not affected.</summary>
     [HttpDelete("users/{id:guid}/pro")]
+    [Authorize(Policy = AuthorizationPolicies.FullAdmin)]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<IActionResult> RevokePro(Guid id, CancellationToken cancellationToken) =>
         ToActionResult(await _sender.Send(new RevokeProCommand(base.User.GetUserId(), id), cancellationToken));
 
     /// <summary>Makes a user an admin ("Admin") or takes the role away ("Member"). Not your own, and not one that comes from <c>Admin:Emails</c>.</summary>
     [HttpPut("users/{id:guid}/role")]
+    [Authorize(Policy = AuthorizationPolicies.FullAdmin)]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<IActionResult> ChangeRole(Guid id, [FromBody] ChangeRoleRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await _sender.Send(new ChangeRoleCommand(base.User.GetUserId(), id, request.Role), cancellationToken));
 
     /// <summary>Permanently deletes a user's account and everything they own. Not your own, and not an admin's.</summary>
     [HttpDelete("users/{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.FullAdmin)]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<IActionResult> DeleteUser(Guid id, CancellationToken cancellationToken) =>
         ToActionResult(await _sender.Send(new DeleteUserCommand(base.User.GetUserId(), id), cancellationToken));
@@ -102,6 +106,7 @@ public sealed class AdminController : ControllerBase
     /// they are missing. Safe to run again. Looks at up to 200 subscriptions, most recently changed first.
     /// </summary>
     [HttpPost("revenue/sync")]
+    [Authorize(Policy = AuthorizationPolicies.FullAdmin)]
     [EnableRateLimiting(RateLimitPolicies.Create)]
     public async Task<ActionResult<PaymentSyncDto>> SyncPayments(CancellationToken cancellationToken)
     {

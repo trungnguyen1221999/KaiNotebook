@@ -15,7 +15,7 @@ export type AuthUser = {
   name: string | null;
   /** Alias of the JWT's avatar claim, kept under the old field name a lot of components already use. */
   image: string | null;
-  role: "Admin" | "Member";
+  role: "Admin" | "Member" | "DemoAdmin";
   accountType: "Google" | "Guest";
 };
 
@@ -46,7 +46,7 @@ type JwtClaims = {
   name?: string;
   picture?: string;
   account_type?: "Google" | "Guest";
-  "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"?: "Admin" | "Member";
+  "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"?: "Admin" | "Member" | "DemoAdmin";
   exp?: number;
 };
 

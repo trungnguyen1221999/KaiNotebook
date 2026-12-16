@@ -229,7 +229,7 @@ internal sealed class VisitorStore : IVisitorStore
         var visits = await _db.Set<VisitorSessionRow>().AsNoTracking().CountAsync(s => s.StartedAt >= start && s.StartedAt < end, cancellationToken);
 
         // The people who signed up in the range (the owner's own and test accounts are left out) and how far each got.
-        var cohort = _db.Users.AsNoTracking().Where(u => u.CreatedAt >= start && u.CreatedAt < end && u.Role != Role.Admin);
+        var cohort = _db.Users.AsNoTracking().Where(u => u.CreatedAt >= start && u.CreatedAt < end && u.Role == Role.Member);
         var signups = await cohort.CountAsync(cancellationToken);
         var notebooks = await cohort.CountAsync(u => _db.Notebooks.Any(n => n.OwnerId == u.Id), cancellationToken);
         var usedAi = await cohort.CountAsync(u => _db.Set<UsageEventRow>().Any(e => e.UserId == u.Id && e.Kind == UsageEventRow.AiUse), cancellationToken);

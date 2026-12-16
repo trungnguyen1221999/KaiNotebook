@@ -84,13 +84,30 @@ public sealed class User : AuditableEntity
         };
     }
 
+    /// <summary>A throwaway account for trying the admin site. It has no email and no guest token, so nothing can sign in to it again or upgrade it.</summary>
+    public static User CreateDemoAdmin()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new User
+        {
+            Id = Guid.NewGuid(),
+            AccountType = AccountType.Guest,
+            Role = Role.DemoAdmin,
+            Name = "Demo admin",
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+    }
+
+    public bool IsDemo => Role == Role.DemoAdmin;
+
     /// <summary>
     /// Upgrades a guest to a Google account, keeping this same <see cref="Entity.Id"/>
     /// — so everything the guest created (notebooks...) stays linked to it.
     /// </summary>
     public void UpgradeToGoogle(string googleId, Email email, string? name, string? avatarUrl)
     {
-        if (AccountType != AccountType.Guest) throw new DomainException(UserErrors.OnlyGuestsCanUpgrade);
+        if (AccountType != AccountType.Guest || IsDemo) throw new DomainException(UserErrors.OnlyGuestsCanUpgrade);
         if (string.IsNullOrWhiteSpace(googleId)) throw new DomainException(UserErrors.GoogleIdRequired);
 
         AccountType = AccountType.Google;

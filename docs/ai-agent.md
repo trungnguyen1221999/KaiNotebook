@@ -31,7 +31,7 @@ Code: `backend/src/KaiNoteBook.Application/Ai`, `Queries/Ai`, `Drawing/`, `Sched
 | Search | `Ai/SearchTools.cs` | The `web_search` and `youtube_search` tools |
 | Drawing | `Ai/DrawingIntent.cs`, `Drawing/DrawingEngine.cs` | Decides when to draw, builds the drawings |
 | Skills | `Ai/AiSkills.cs`, `agent-skills.json` | Extra playbooks added to the prompt for some requests |
-| Template guides | `Ai/TemplateGuides.cs`, `template-guides.json` | How to write into each template's printed sections |
+| Template guides | `Ai/TemplateGuides.cs` | How to write into each template's printed sections, built from the template's data |
 | Model client | `Infrastructure/ExternalServices/Ai/GeminiAiClient.cs` | Talks to Gemini behind `IAiClient` |
 
 ## One chat request
@@ -135,7 +135,7 @@ The drawing itself is built by the **drawing engine**: TypeScript that runs insi
 | `illustrated-handwritten-notes` (and any other skill not named in `AiSkills.Applies`) | the request asks for any drawing |
 | `handwritten-notes` | write mode, the request is about notes, summaries or study material (English or Vietnamese keywords), and it is not a drawing request |
 
-**Template guides** (`template-guides.json`) describe, for each of the 15 templates, whether it has printed zones, how its sections are named, and which zone is the title. In write mode the model is told the zone names and passes one as `zone` so the browser aligns text to the paper's lines. In chat mode the same names shape the Markdown so "Add to notebook" puts each part in the right section.
+**Template guides** are built from the template's own data (`TemplateGuides.Describe`): for every template, built-in or admin-made, its sections, their names, purposes and kinds, which section is the title and an optional note to the AI. In write mode the model is told the section names and passes one as `zone` so the browser aligns text to the paper's lines. In chat mode the same names shape the Markdown so "Add to notebook" puts each part in the right section. There is no per-template guide file: the chat handler loads the page's template row and builds the guide from it.
 
 ## Scheduled tasks
 
@@ -163,7 +163,7 @@ See [business-logic.md](business-logic.md#8-scheduled-tasks).
 
 **A new skill:** add an entry to `agent-skills.json` and the rule that selects it in `AiSkills`.
 
-**A new template:** add it to the `Template` enum, to `template-guides.json` and to the frontend's template catalogue and page background (the visual lives in `frontend/components/workspace/page-surface.tsx`).
+**A new template:** make it in `/admin/templates` ([admin-dashboard.md](admin-dashboard.md#templates)); no code or release is needed. Giving it sections is what lets the AI write into it.
 
 **Changing the model:** set `Gemini:Model`. One model serves every feature.
 

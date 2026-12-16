@@ -20,5 +20,6 @@ public static class AdminActionErrors
     public const string CannotChangeOwnRole = "You can't change your own role. Ask another admin.";
     public const string AdminFromList = "This address is on the Admin:Emails list, so it is an admin because of the list. Take it off the list to remove the role.";
     public const string CannotDeleteSelf = "You can't delete your own account here. Use Settings → Delete account.";
+    public const string DemoRole = "The role of a demo account can't be changed, and nobody can be made one.";
     public const string CannotDeleteAdmin = "Take the admin role away first, then delete the account.";
 }

@@ -87,8 +87,15 @@ public static class GoogleAndJwtAuthenticationExtensions
             });
 
         services.AddAuthorization(options =>
-            options.AddPolicy(AuthorizationPolicies.Admin, policy => policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement())));
+        {
+            options.AddPolicy(AuthorizationPolicies.Admin, policy => policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement()));
+            options.AddPolicy(AuthorizationPolicies.FullAdmin, policy => policy.RequireAuthenticatedUser().AddRequirements(new AdminRequirement(), new FullAdminRequirement()));
+        });
         services.AddScoped<IAuthorizationHandler, AdminAuthorizationHandler>();
+        services.AddScoped<IAuthorizationHandler, FullAdminAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, DemoAuthorizationResultHandler>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<IDemoSession, HttpDemoSession>();
 
         return services;
     }

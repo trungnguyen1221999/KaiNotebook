@@ -158,6 +158,13 @@ public static class AppSettings
         public const string Enabled = "Scheduler:Enabled";
     }
 
+    /// <summary>Keys under the "Demo" section: the admin demo (a button that signs a visitor in with a throwaway account).</summary>
+    public static class Demo
+    {
+        /// <summary>The section holding <c>AdminEnabled</c>, <c>SessionHours</c>, <c>MaxTemplates</c> and <c>CleanupMinutes</c>.</summary>
+        public const string Section = "Demo";
+    }
+
     /// <summary>Keys under the "Plans" section: what the Free and Paid plans include, and the paid plan's price.</summary>
     public static class Plans
     {

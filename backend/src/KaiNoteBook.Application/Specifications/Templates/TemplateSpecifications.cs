@@ -28,3 +28,11 @@ public sealed class TemplatesByIdsSpecification : BaseSpecification<CustomTempla
     {
     }
 }
+
+/// <summary>The templates one admin made, whether or not they are still offered.</summary>
+public sealed class TemplatesByCreatorSpecification : BaseSpecification<CustomTemplate>
+{
+    public TemplatesByCreatorSpecification(Guid creatorId) : base(t => t.CreatedBy == creatorId && t.BuiltInKey == null)
+    {
+    }
+}

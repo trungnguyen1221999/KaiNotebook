@@ -14,6 +14,8 @@ export type Me = {
   notifyOnTaskRun: boolean;
   /** Read from the database by the backend, so it is right even when the session token is older than a role change. */
   isAdmin: boolean;
+  /** The admin demo's throwaway account: it sees the admin site with emails and keys hidden, and can't act on other people's accounts. */
+  isDemo: boolean;
 };
 
 export async function getMe(): Promise<Me> {

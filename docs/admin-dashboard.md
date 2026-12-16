@@ -21,6 +21,7 @@ The admin area (`/admin`) is where the owner watches the business and changes ho
 - **An admin is a user whose role is `Admin` in the database.** The role comes from one of two places. An email listed in `Admin:Emails` (`appsettings.json`) makes a Google user an admin when they sign in, and takes the role away at the next sign-in if the email is no longer listed. Or an existing admin makes another Google user an admin by hand (see [Actions on users](#actions-on-users)); that role stays until an admin takes it away. A guest is never an admin. Admins also get Pro for free.
 - **The check reads the database on every request**, not the role inside the sign-in token (which can be up to 7 days old), so a demoted admin loses access at once. A non-admin gets `403` from the API and is sent to `/dashboard` by the page. Without a token the API answers `401`.
 - The pages call the backend with the signed-in user's token; the frontend decides nothing about who may look. See [security.md](security.md#authorization).
+- **Signing in** is at `/admin/sign-in`: **Continue with Google** (only an account that is an admin gets past the next step) or **Explore the admin demo** (see [The admin demo](#the-admin-demo)). A signed-out visitor who opens any `/admin` page is sent there. The user sign-in page has a small *Take the admin tour* link to it.
 
 ## The pages
 
@@ -113,16 +114,45 @@ On a user's page (`/admin/users/[id]`) an admin can give Pro, change the admin r
 
 ## Templates
 
-An admin can make page templates at `/admin/templates` that people choose **next to the 15 built-in ones**: in the create-notebook dialog, as a notebook's default, and from a page's *Change template* menu. The built-in ones stay frontend code (they carry zones the AI writes into) and are not replaced.
+`/admin/templates` lists every page template people can choose: in the create-notebook dialog, as a notebook's default, and from a page's *Change template* menu. An admin can make new ones, and can also edit or retire **the 15 built-in ones**: they are stored in the same table and use the same format (see [Built-in templates](#built-in-templates)).
 
-- **A template is data, never markup.** It is a page colour (`#rrggbb`) and up to 60 *parts*, drawn first to last: **ruled lines**, a **grid**, **dots**, a **box** (fill and/or border, rounded corners) and a **label** (a line of text). Each part has a region on the 816 × 1056 page, a colour and an opacity, plus what its kind needs (spacing, line width, dot size, corner radius, text, font size, bold, alignment). There is no HTML, SVG or script to put in, so a template can't run code; the one place it becomes SVG is `CustomPaper` in the frontend, which reads only numbers, colours and text.
-- **The backend checks it** (`Domain/Templates`: `CustomTemplate`, `TemplateSpec`, `TemplateLayer`, `TemplateZone`): every region has to lie on the page, colours must be `#rrggbb`, spacing 6 to 200, opacity 0.05 to 1, a label 1 to 80 characters with a font size from 8 to 72, a name up to 60 characters and a description up to 120; a section needs a readable id (unique in the template), a label up to 40 characters, a purpose up to 120, rows or cells big enough to write in (at least 12 pixels), at most 40 rows or 42 cells in 1 to 8 columns, and a note to the AI up to 800 characters. The editor shows the message when something is refused.
+- **A template is data, never markup.** It is a page colour and up to 100 *parts*, drawn first to last: **ruled lines**, a **grid**, **dots**, a **box** (fill and/or border, rounded corners), an **ellipse**, a **connector** (a line between two named parts) and a **label** (a line of text). Each part has a region on the 816 × 1056 page, a colour and an opacity, plus what its kind needs (spacing, line width, dot size, corner radius, text, font size, bold, alignment, dashed, turn, letter spacing, upper case, monospace, shadow). A colour is `#rrggbb`, `#rrggbbaa` or a pair `light|dark` (for example `#ffffff|#18181b`), drawn with the CSS `light-dark()` function so one template can have a light and a dark paper. A part can be given a **key**; parts with the same key are one *slot* that people can rename, hide and (if marked movable) drag, and a connector follows the slots it joins. There is no HTML, SVG or script to put in, so a template can't run code; the one place it becomes SVG is `CustomPaper` in the frontend, which reads only numbers, colours and text.
+- **The backend checks it** (`Domain/Templates`: `CustomTemplate`, `TemplateSpec`, `TemplateLayer`, `TemplateZone`): every region has to lie on the page, colours must be written as above, spacing 6 to 200, opacity 0.05 to 1, a label 1 to 80 characters with a font size from 8 to 72, a name up to 60 characters and a description up to 120; a section needs a readable id (unique in the template), a label up to 40 characters, a purpose up to 120, rows or cells big enough to write in (at least 12 pixels), at most 40 rows or 42 cells in 1 to 8 columns, and a note to the AI up to 800 characters. The editor shows the message when something is refused.
 - **Draft, offered, retired.** A new template is a **draft**, seen only by admins. *Offer to everyone* publishes it (`GET /api/templates` lists published ones for every signed-in user); *Stop offering* retires it. **Pages and notebooks that already use a retired template keep drawing it**, and it still appears in the *Change template* menu of the page that has it, but nobody new can choose it.
 - **Editing restyles every page that uses it**, since a page points at the template by id. The version number goes up when the look changes (it is a counter, not a snapshot).
 - **Delete** works only for a template nobody uses (the editor shows how many notebooks and pages do); one in use is refused, so use *Stop offering*.
 - **Sections for the AI.** A template can also have up to 12 **sections** (writing areas), which is what lets the AI and voice notes write on it the way a person would, instead of treating the page as blank. A section is a region of the page with a label, an id, a short purpose (the AI reads it) and optional other names, and a kind: a **writing area** (text on lines, or at the top of a block), a **single line** (a title, a date), **rows** (each entry takes the next row, or the one it names: an hour, if the rows are hours) or **cells** (boxes in columns, such as days or cards; an entry can name a weekday or a day of the month). Rows can have a checkbox or a number marker. Each section can **print its own guides** (writing lines, row dividers and markers, cell borders) in a colour, so what is drawn and where text goes cannot drift apart. The template names which section a `#` title goes to, and may carry a short note to the AI on how to shape notes; without one the backend makes it from the sections. A `##` heading in a reply that matches a section's label (or other name) sends the text that follows into that section, and an hour or weekday at the start of an entry picks its row or cell. In the editor the preview shows the sections as dashed outlines.
-- **Written on the paper.** An admin-made paper looks the same in the light and the dark theme, so what people write on it follows the paper (dark writing on a light paper, light on a dark one), not the theme.
+- **Written on the paper.** A paper that has one colour in both themes looks the same in the light and the dark theme, so what people write on it follows the paper (dark writing on a light paper, light on a dark one), not the theme. A paper with colour pairs follows the theme.
+- **More section kinds.** Besides the four above, a section can be a **box** (one printed box that holds text, code or both, with a placeholder shown until it is filled) or **spots** (up to 12 separate boxes, each with its own key, such as the bubbles of a mind map). Rows and cells can sit on lines with their own rule, and a *table* section has up to 8 named columns. A template can state **default sections** that a page starts with.
+
 - Every change is in the [audit log](#audit-log).
+
+### Built-in templates
+
+The 15 built-in templates (Blank, Lined, Grid, Dotted, Daily, Weekly, Monthly, ContentPlan, Brainstorm, IdeaJournal, StudyNotes, Cornell, Research, ProjectPlan, TechNotes) are rows of `custom_templates` with a `built_in_key` (for example `cornell`). They are described in `Application/Templates/builtin-templates.json` (an embedded file, made once from the original drawings), and `BuiltInTemplateSeeder` adds any that are missing each time the API starts; it never overwrites a row, so what an admin changed stays.
+
+- **Editable like any template.** An admin can restyle one, change its sections, and *Stop offering* it.
+- **Not deletable.** Deleting a built-in is refused (`400`), since pages store its key.
+- **Retired built-ins** keep working on the notebooks and pages that already use them, and can't be chosen for new ones. The usage count in the list includes pages that use a built-in by its key.
+- **Pages are unchanged.** A page still stores a built-in as its enum value (`Page.Template`); the frontend finds the row by key. No data was migrated, only a `built_in_key` column was added.
+- **The AI is told the same way for every template.** The prompt is built from the template's sections (`TemplateGuides.Describe`), so there is no per-template guide file.
+
+
+## The admin demo
+
+A visitor who is not an admin (a recruiter, a reviewer) can press **Explore the admin demo** on `/admin/sign-in`. The backend makes a **throwaway account** (`POST /api/auth/demo`: role `DemoAdmin`, a guest with no email and no guest token, so nothing can sign in to it again) and signs it in. A banner on every admin page says so and offers *Exit demo*.
+
+| The demo can | The demo can't |
+| --- | --- |
+| Open every admin page: overview, live view, traffic, revenue, users, plans, templates, integrations, audit log | See an **email** (shown as `k***@gmail.com` in the users list, a user's page, subscriptions, payments and the audit log) or a **key** (only dots; a setting that looks like an address is masked too) |
+| Search users by **name** (the search does not look at emails, which would give them away a letter at a time) | Give Pro, change a role, delete an account, sync from Stripe, save or test an integration (`403`, `Disabled in the demo.`) |
+| Make **templates** (up to `Demo:MaxTemplates`), change or delete **its own**, and see all the others | Offer a template to everyone, or change, retire or delete a built-in or someone else's template |
+| Use the notebooks like a guest on the Free plan (it has no Google account, so no AI, tasks or voice) | Be made an admin or a member, or turn anyone into a demo account |
+
+- **It is cleaned up.** After `Demo:SessionHours` (24) the account, its notebooks and the templates it made are deleted by a background service (`DemoAccountCleanupService`, every `Demo:CleanupMinutes`), which keeps running even while the demo is off.
+- **It is not counted.** Demo accounts are left out of the overview's user counts, sign-ups and the funnel; the users list shows them with a *Demo* badge so a real admin can delete one.
+- **Where the rules live.** The backend decides everything: the `FullAdmin` authorization policy refuses the actions above before they run; masking is done on the way out by one MediatR pipeline step (`DemoPrivacyBehavior`), so a new admin answer can't forget it; the template rules are in the template handlers. The frontend only disables the buttons and shows the same message.
+- **Switch it off** with `Demo:AdminEnabled` (the button disappears and `POST /api/auth/demo` answers `404`). Starting a demo is limited per network address, like guest sign-ups.
 
 ## Where the numbers come from
 
@@ -140,7 +170,7 @@ An admin can make page templates at `/admin/templates` that people choose **next
 See [roadmap.md](roadmap.md#not-built-yet) for the reasons and order.
 
 - **Tax and discounts.** A payment is recorded as charged (tax included, not split out), and monthly revenue is the list price (a coupon is not taken off). Money in a currency other than `Plans:Currency` is left out and reported, not converted.
-- **Built-in templates as data.** The 15 built-in templates are still frontend code (their paper is drawn by `page-surface.tsx` and their zones are measured from it). Moving them into the same editor is possible now that a template can state its sections as data; what is left is describing each paper's parts and a background image part, and the editable slot labels.
+- **A background image part** for templates, and a way to restore a built-in to its original look after it was edited.
 - **More admin actions** (for example suspending an account, or resending a receipt) and a filter on the audit log by action.
 
 ## Trying it
@@ -167,5 +197,6 @@ How to check each part by hand is in [testing.md](testing.md#checking-things-by-
 | Keys and live settings | `Infrastructure/Settings` (`ServiceSettings`, `AesGcmSecretProtector`, `ReloadableProxy`, `ExternalServiceFactories`, `ServiceProbe`), wired in `InfrastructureServiceCollectionExtensions.cs` |
 | Places | `Infrastructure/ExternalServices/Geo/IpInfoGeoLocator.cs` |
 | Realtime | `Api/Realtime` (`LiveViewHub`, `LiveViewNotifier`, `LiveViewBroadcaster`, `UserHub`, `UserNotifier`), `Api/Controllers/RealtimeController.cs`, `Infrastructure/Identity/RealtimeTicketService.cs`; the interfaces `ILiveNotifier` and `IUserNotifier` in Application; the browser side in `frontend/lib/realtime` and `components/admin/live-dashboard.tsx` |
+| Admin demo | `Application/Demo` (`DemoOptions`, `DemoPrivacy`, `DemoPrivacyBehavior`, `DemoErrors`), `Application/Commands/Users` (`SignInAsDemoAdmin`, `PurgeDemoAccounts`), `Api/Authentication/AdminAuthorization.cs` (`FullAdmin` policy), `Infrastructure/Demo/DemoAccountCleanupService.cs`; the sign-in page `frontend/app/(auth)/admin/sign-in`, `components/auth/demo-admin-button.tsx`, `components/admin/demo-*.tsx` |
 | Pages | `frontend/app/(admin)` |
 | Building blocks | `frontend/components/admin`, `frontend/lib/admin` (`service.ts` reads, `actions.ts` changes) |

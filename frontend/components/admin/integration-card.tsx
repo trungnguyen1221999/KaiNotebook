@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { saveIntegration, testIntegration } from "@/lib/admin/actions";
+import { DEMO_DISABLED, useIsDemo } from "@/components/admin/demo-context";
 import type { Integration, IntegrationField, IntegrationTest, SettingSource } from "@/lib/admin/types";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ const initialDrafts = (fields: IntegrationField[]) => Object.fromEntries(fields.
  * Nothing is sent until Save. A secret is only replaced when something is typed; it is never shown whole, only its last four characters.
  */
 export function IntegrationCard({ initial, canStoreSecrets }: { initial: Integration; canStoreSecrets: boolean }) {
+  const demo = useIsDemo();
   const [service, setService] = useState(initial);
   const [drafts, setDrafts] = useState(() => initialDrafts(initial.fields));
   const [test, setTest] = useState<IntegrationTest | null>(null);
@@ -102,7 +104,7 @@ export function IntegrationCard({ initial, canStoreSecrets }: { initial: Integra
                   <span className="flex items-center gap-2">
                     <Badge className={source.className}>{source.label}</Badge>
                     {field.source === "Database" && (
-                      <Button type="button" size="xs" variant="ghost" disabled={saving} onClick={() => save({ [field.key]: "" }, "Back to the configuration value")}>
+                      <Button type="button" size="xs" variant="ghost" disabled={saving || demo} onClick={() => save({ [field.key]: "" }, "Back to the configuration value")}>
                         Use configuration
                       </Button>
                     )}
@@ -115,7 +117,7 @@ export function IntegrationCard({ initial, canStoreSecrets }: { initial: Integra
                   autoComplete="off"
                   spellCheck={false}
                   value={drafts[field.key]}
-                  disabled={locked}
+                  disabled={locked || demo}
                   placeholder={field.secret ? (field.value ? `${field.value}  (type a new key to replace it)` : "Paste the key") : "Not set"}
                   onChange={(e) => setDrafts((d) => ({ ...d, [field.key]: e.target.value }))}
                 />
@@ -133,7 +135,7 @@ export function IntegrationCard({ initial, canStoreSecrets }: { initial: Integra
         )}
       </CardContent>
       <CardFooter className="flex flex-wrap justify-between gap-2">
-        <Button type="button" variant="outline" disabled={testing || dirty} onClick={runTest} title={dirty ? "Save first: the test uses the saved settings" : undefined}>
+        <Button type="button" variant="outline" disabled={testing || dirty || demo} onClick={runTest} title={demo ? DEMO_DISABLED : dirty ? "Save first: the test uses the saved settings" : undefined}>
           <KeyRound data-icon="inline-start" />
           {testing ? "Testing…" : "Test connection"}
         </Button>
@@ -141,7 +143,7 @@ export function IntegrationCard({ initial, canStoreSecrets }: { initial: Integra
           <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={() => setDrafts(initialDrafts(service.fields))}>
             Discard
           </Button>
-          <Button type="submit" form={`integration-${service.id}`} disabled={!dirty || saving}>
+          <Button type="submit" form={`integration-${service.id}`} disabled={!dirty || saving || demo} title={demo ? DEMO_DISABLED : undefined}>
             {saving ? "Saving…" : "Save"}
           </Button>
         </div>

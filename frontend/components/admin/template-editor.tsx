@@ -26,6 +26,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { createTemplate, deleteTemplate, setTemplatePublished, updateTemplate } from "@/lib/admin/actions";
+import { DEMO_DISABLED, useIsDemo } from "@/components/admin/demo-context";
 import type { AdminTemplate } from "@/lib/admin/types";
 import { TEMPLATE_CATEGORIES, type TemplateCategory, type TemplateLayer, type TemplateSpec, type TemplateZone } from "@/lib/notebooks/templates";
 
@@ -98,6 +99,7 @@ let lastKey = 0;
 const item = (layer: TemplateLayer): Item => ({ key: ++lastKey, layer });
 
 export function TemplateEditor({ existing }: { existing?: AdminTemplate }) {
+  const demo = useIsDemo();
   const router = useRouter();
   const [pending, start] = useTransition();
 
@@ -314,13 +316,14 @@ export function TemplateEditor({ existing }: { existing?: AdminTemplate }) {
             {saved ? "Save changes" : "Save as draft"}
           </Button>
           {saved && (
-            <Button variant="outline" disabled={pending} onClick={() => onPublish(!t?.published)}>
+            <Button variant="outline" disabled={pending || demo} title={demo ? DEMO_DISABLED : undefined} onClick={() => onPublish(!t?.published)}>
               {t?.published ? "Stop offering" : "Offer to everyone"}
             </Button>
           )}
           {saved && !t?.builtInKey && <DeleteTemplateButton id={saved.template.id} name={t?.name ?? ""} inUse={inUse > 0} />}
         </div>
         {saved && t?.builtInKey && <p className="text-xs text-muted-foreground">One of the templates the app started with: you can change it or stop offering it, but not delete it.</p>}
+        {demo && <p className="text-xs text-muted-foreground">In the demo you can make templates and change the ones you made. Offering a template to everyone, and changing the built-in ones or other people&apos;s, is disabled.</p>}
         {saved && <p className="text-xs text-muted-foreground">Saving restyles every page that uses this template at once. Offering it also needs it saved first.</p>}
       </div>
 

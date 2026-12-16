@@ -24,7 +24,8 @@ Server code runs in Node and calls the backend over HTTPS, which is why local de
 | Route | What it is |
 | --- | --- |
 | `/` | Landing page. The header shows **Sign in** for a signed-out visitor, and **Open notebooks** plus the account menu for a signed-in one |
-| `/sign-in`, `/sign-up` | Google sign-in and "Continue as guest" |
+| `/sign-in`, `/sign-up` | Google sign-in and "Continue as guest", with a small link to the admin tour |
+| `/admin/sign-in` | Admin sign-in: Continue with Google (admin accounts only) and **Explore the admin demo** (shown when the backend says it is on, `GET /api/auth/options`) |
 | `/shared/[id]` | What a signed-out visitor opening an invite link sees: the notebook's name and a sign-in button |
 | `/auth/callback` | Receives the token after Google sign-in and starts the session |
 | `/dashboard` | The notebook shelf (own and shared), search, create |
@@ -72,6 +73,7 @@ Per area:
 - After sign-in the backend's JWT is stored in an HTTP-only cookie, `an_session`, for 7 days (`lib/auth/session.ts`).
 - `getCurrentUser()` decodes the token **without calling the backend** (id, email, name, picture, role, account type). An expired token counts as signed out. `requireUser(next)` redirects to sign-in when there is no user.
 - A guest keeps a guest token in `localStorage` (`an_guest_token`) so the same guest can return; "Sign in with Google" sends it along so the guest becomes the Google account.
+- `requireAdmin()` (`lib/admin/service.ts`) sends a signed-out visitor to `/admin/sign-in` and a non-admin to `/dashboard`, and returns the account. The admin layout puts `DemoProvider` around the pages when it is the demo account, so `useIsDemo()` can disable what the backend would refuse (user actions, Stripe sync, saving or testing keys, offering a template, with the message `Disabled in the demo.`), and shows `DemoBanner` with *Exit demo*.
 - `AccountProvider` tells client components whether the visitor is a guest. `BillingProvider` hands them the plan and usage and opens the upgrade or sign-in dialog.
 
 The token is not revocable: sign-out just deletes the cookie.
@@ -116,7 +118,7 @@ proxy.ts                 sign-in redirect
 | --- | --- |
 | `use-notebook-doc.ts` | The open notebook's pages and elements in memory, with undo and redo. Every change goes through `update`; continuous gestures (drag, resize, typing) take one checkpoint and then update without recording each frame |
 | `use-autosave.ts` | Saves a moment after edits stop, or every few seconds during a long edit, sending only what changed since the last successful save (`POST /api/notebooks/{id}/content`) |
-| `page-surface.tsx`, `template-zones.ts` | Draws each template's paper (816 × 1056 px, US Letter at 96 dpi) and defines the built-in templates' writing zones. **The look of the 15 built-in templates is frontend code on purpose**; a page with an admin-made template is drawn by `components/templates/custom-paper.tsx` from the data the backend sends (a template key is then `custom:<id>`, see `lib/notebooks/templates.ts`). Its sections work like a built-in's zones, except that their places are stated as numbers and worked out in `components/workspace/custom-zones.ts` instead of measured from a hidden render; `lib/notebooks/template-guides.ts` (`guideFor`, `setCustomTemplates`) gives the placement code one answer for both kinds, and `CustomTemplatesProvider` tells it which admin-made templates exist. Text written on such a paper follows the paper's brightness, not the theme (`paper-light` / `paper-dark` switch the `dark:` variant in `globals.css`). Edits to a template's slots are saved through the backend |
+| `page-surface.tsx`, `template-zones.ts` | Draws a page's paper (816 × 1056 px, US Letter at 96 dpi) from the template the backend sends. **Every template, built-in or admin-made, is data**: `components/templates/custom-paper.tsx` (`CustomPaper`) draws its parts and slots as SVG, and `lib/notebooks/templates.ts` (`indexTemplates`, `templateFor`) finds a template by id or built-in key (`cornell`; an admin-made one is `custom:<id>`). `CustomTemplatesProvider` holds the list for the whole app and `lib/notebooks/template-guides.ts` (`guideFor`, `setCustomTemplates`) gives the placement code one answer for every template. A section's place is stated as numbers and worked out in `components/workspace/custom-zones.ts` (nothing is measured from a hidden render). Colours go through `paper-colors.ts` (CSS `light-dark()`); text written on a paper follows the paper's brightness (`paper-light` / `paper-dark` switch the `dark:` variant in `globals.css`). Slot edits (rename, hide, drag) are saved through the backend (`slot-editing.ts`) |
 | `page-canvas.tsx`, `elements/` | Positions and renders elements (text, list, table, code, equation, ink, link, image, file, shape, sticky) |
 | `agent/` | The chat panel (`agent-panel.tsx`), the stream reader (`use-agent-chat.ts`), and `apply-ops.ts`, which applies the backend's ops as a preview waiting for Keep or Discard |
 | `ai-cursor/` | Select something on the page and ask the AI about it, or Explain it as a note |

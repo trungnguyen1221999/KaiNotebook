@@ -3,6 +3,7 @@ using KaiNoteBook.Api.Authentication;
 using KaiNoteBook.Api.RateLimiting;
 using KaiNoteBook.Application.Commands.Users;
 using KaiNoteBook.Application.Common.Models;
+using KaiNoteBook.Application.Demo;
 using KaiNoteBook.Infrastructure;
 using MediatR;
 using Microsoft.AspNetCore.Authentication;
@@ -13,17 +14,41 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace KaiNoteBook.Api.Controllers;
 
+/// <summary>What the sign-in pages may offer on this server.</summary>
+public sealed record AuthOptionsDto(bool AdminDemo, int AdminDemoHours);
+
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController : ControllerBase
 {
     private readonly ISender _sender;
     private readonly IConfiguration _configuration;
+    private readonly DemoOptions _demo;
 
-    public AuthController(ISender sender, IConfiguration configuration)
+    public AuthController(ISender sender, IConfiguration configuration, DemoOptions demo)
     {
         _sender = sender;
         _configuration = configuration;
+        _demo = demo;
+    }
+
+    /// <summary>Whether the admin demo button is on and how long a demo lasts, so the admin pages can say so.</summary>
+    [HttpGet("options")]
+    [AllowAnonymous]
+    public ActionResult<AuthOptionsDto> Options() => Ok(new AuthOptionsDto(_demo.AdminEnabled, _demo.SessionHours));
+
+    /// <summary>
+    /// Starts an admin demo: signs in a throwaway account that can look around the admin site (emails and keys hidden) and make its own
+    /// things, and is deleted after <c>Demo:SessionHours</c>. <c>404</c> when the demo is off, <c>429</c> past a few a day from one network.
+    /// </summary>
+    [HttpPost("demo")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.SignIn)]
+    public async Task<ActionResult<AuthResult>> SignInAsDemoAdmin(CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(new SignInAsDemoAdminCommand(RateLimitingExtensions.ClientKey(HttpContext)), cancellationToken);
+        if (result.IsSuccess) return Ok(result.Value);
+        return result.Error == DemoErrors.Disabled ? NotFound(result.Error) : StatusCode(StatusCodes.Status429TooManyRequests, result.Error);
     }
 
     /// <summary>

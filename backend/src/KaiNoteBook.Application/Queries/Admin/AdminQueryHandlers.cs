@@ -150,7 +150,7 @@ public sealed class ListAdminUsersQueryHandler : IRequestHandler<ListAdminUsersQ
             _ => "newest",
         };
 
-        var filter = new AdminUserFilter(search, request.AccountType, request.Role, plan, sort);
+        var filter = new AdminUserFilter(search, request.AccountType, request.Role, plan, sort, request.SearchEmails);
         return _store.ListUsersAsync(filter, _clock.GetUtcNow(), _clock.GetUtcNow() - _plans.PastDueGrace, Math.Max(request.Page, 1), pageSize, cancellationToken);
     }
 }

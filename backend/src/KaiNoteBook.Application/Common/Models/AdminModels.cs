@@ -49,7 +49,8 @@ public sealed record AdminOverviewDto(
 /// <param name="Search">Part of the email or name, any case.</param>
 /// <param name="Plan">"Free" or "Pro", or null for both.</param>
 /// <param name="Sort">"newest" (default), "oldest" or "email".</param>
-public sealed record AdminUserFilter(string? Search, AccountType? AccountType, Role? Role, string? Plan, string Sort);
+/// <param name="SearchEmails">False in the admin demo, where the search looks at names only: matching on an email would give it away letter by letter.</param>
+public sealed record AdminUserFilter(string? Search, AccountType? AccountType, Role? Role, string? Plan, string Sort, bool SearchEmails = true);
 
 /// <summary>One line of the admin Users list.</summary>
 public sealed record AdminUserRowDto(

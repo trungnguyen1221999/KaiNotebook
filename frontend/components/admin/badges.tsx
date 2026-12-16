@@ -32,6 +32,7 @@ export function AccountBadge({ type, role }: { type: AccountType; role: Role }) 
     <span className="inline-flex items-center gap-1.5">
       <Badge variant="outline">{type}</Badge>
       {role === "Admin" && <Badge variant="secondary">Admin</Badge>}
+      {role === "DemoAdmin" && <Badge variant="secondary">Demo</Badge>}
     </span>
   );
 }

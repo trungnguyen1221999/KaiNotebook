@@ -101,6 +101,8 @@ public sealed class ChangeRoleCommandHandler : IRequestHandler<ChangeRoleCommand
         var user = await _users.FindByIdAsync(request.UserId, cancellationToken);
         if (user is null) return Result.Failure(UserApplicationErrors.NotFound);
         if (user.Role == request.Role) return Result.Success();
+        // A demo account is made by the demo button only, and a real one can't be turned into one.
+        if (user.IsDemo || request.Role == Role.DemoAdmin) return Result.Failure(AdminActionErrors.DemoRole);
 
         if (request.Role == Role.Member)
         {

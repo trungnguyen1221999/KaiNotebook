@@ -10,4 +10,7 @@ public enum Role
 {
     Member,
     Admin,
+
+    /// <summary>A short-lived account for trying the admin site: it can look at everything (with emails and keys hidden) and make its own things, but not touch other people's data.</summary>
+    DemoAdmin,
 }

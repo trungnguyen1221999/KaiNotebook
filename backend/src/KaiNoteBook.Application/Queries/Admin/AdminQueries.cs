@@ -20,7 +20,7 @@ public sealed record GetAdminOverviewQuery(DateOnly? From = null, DateOnly? To =
 }
 
 /// <summary>One page of users. <paramref name="PageSize"/> is capped at <see cref="MaxPageSize"/>.</summary>
-public sealed record ListAdminUsersQuery(string? Search, AccountType? AccountType, Role? Role, string? Plan, string? Sort, int Page, int PageSize) : IRequest<PagedDto<AdminUserRowDto>>
+public sealed record ListAdminUsersQuery(string? Search, AccountType? AccountType, Role? Role, string? Plan, string? Sort, int Page, int PageSize, bool SearchEmails = true) : IRequest<PagedDto<AdminUserRowDto>>
 {
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;

@@ -9,7 +9,10 @@ public static class ApplicationServiceCollectionExtensions
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
-        services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(ApplicationServiceCollectionExtensions).Assembly));
+        services.AddMediatR(cfg => {
+            cfg.RegisterServicesFromAssembly(typeof(ApplicationServiceCollectionExtensions).Assembly);
+            cfg.AddOpenBehavior(typeof(Demo.DemoPrivacyBehavior<,>));
+        });
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<Ai.SearchTools>();
         services.AddScoped<Scheduling.TaskDtoFactory>();

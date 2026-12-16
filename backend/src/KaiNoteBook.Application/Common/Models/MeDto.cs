@@ -13,7 +13,8 @@ public sealed record MeDto(
     DateTimeOffset CreatedAt,
     bool NotifyOnShare,
     bool NotifyOnTaskRun,
-    bool IsAdmin)
+    bool IsAdmin,
+    bool IsDemo)
 {
     public static MeDto From(User user) => new(
         user.Id,
@@ -24,5 +25,6 @@ public sealed record MeDto(
         user.CreatedAt,
         user.NotifyOnShare,
         user.NotifyOnTaskRun,
-        user.Role == Role.Admin);
+        user.Role is Role.Admin or Role.DemoAdmin,
+        user.IsDemo);
 }
