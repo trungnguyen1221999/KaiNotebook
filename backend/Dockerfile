@@ -15,6 +15,13 @@ RUN dotnet publish src/KaiNoteBook.Api/KaiNoteBook.Api.csproj -c Release --no-re
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+
+# Cài native library Kerberos/GSSAPI khi còn là root, rồi mới chuyển sang user app
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /app .
 
 # The base image ships an unprivileged "app" user.
