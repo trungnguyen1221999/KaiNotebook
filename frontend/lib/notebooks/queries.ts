@@ -92,11 +92,11 @@ export async function getSharedNotebooks(): Promise<Shared[]> {
     .map((r) => ({ ...toNotebook(r.notebook), role: fromApiRole(r.role) }))
 }
 
-/** The sample notebooks the app provides, in reading order. Anyone signed in can open them, but not change them. */
-export async function getSampleNotebooks(): Promise<Shared[]> {
+/** The sample notebooks the app provides, in reading order. Anyone signed in can open them, but not change them. `art` names the drawing shown as the cover. */
+export async function getSampleNotebooks(): Promise<(Shared & { art: string })[]> {
   const res = await backendApi("/api/notebooks/samples");
-  const rows = (await res.json()) as { notebook: NotebookApiDto; role: string }[];
-  return rows.map((r) => ({ ...toNotebook(r.notebook), role: fromApiRole(r.role) }));
+  const rows = (await res.json()) as { notebook: NotebookApiDto; role: string; art: string }[];
+  return rows.map((r) => ({ ...toNotebook(r.notebook), role: fromApiRole(r.role), art: r.art }));
 }
 
 /**
