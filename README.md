@@ -3,7 +3,8 @@
 A digital notebook with a built-in AI agent. The agent answers questions, writes on your pages, draws diagrams, searches the web and YouTube, and runs tasks on a schedule while you are away.
 
 The app is two parts: a **.NET 10 backend** that owns all the logic and data, and a **Next.js 16 frontend** that shows it.
-
+- **Live Web App:** <https://kainotebook.netlify.app/>
+- **Admin Dashboard:** <https://kainotebook.netlify.app/admin>
 ## Features
 
 - **Notebook workspace:** text, sticky notes, lists, tables, code, equations, shapes, links, images, files and pen drawing, on pages that never run out.
