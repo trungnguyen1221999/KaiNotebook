@@ -5,6 +5,7 @@ using KaiNoteBook.Api.RateLimiting;
 using KaiNoteBook.Api.Realtime;
 using KaiNoteBook.Application;
 using KaiNoteBook.Infrastructure;
+using KaiNoteBook.Infrastructure.Identity;
 using KaiNoteBook.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Formatters;
 
@@ -36,11 +37,12 @@ builder.Services.AddRealtime();
 // The frontend (a different origin: different scheme/port) calls this API
 // directly from the browser (e.g. the guest sign-in fetch), so it needs an
 // explicit CORS allow — browsers block cross-origin fetches by default.
+var frontendOrigins = FrontendOrigins.From(builder.Configuration);
+builder.Services.AddSingleton(frontendOrigins);
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCorsPolicy, policy =>
-        policy.WithOrigins(builder.Configuration[AppSettings.Frontend.Origin]
-                ?? throw new InvalidOperationException($"Missing configuration: {AppSettings.Frontend.Origin}"))
+        policy.WithOrigins([.. frontendOrigins.All])
             .AllowAnyHeader()
             .AllowAnyMethod());
 });

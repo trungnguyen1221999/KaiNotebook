@@ -1,6 +1,6 @@
 using KaiNoteBook.Api.RateLimiting;
 using KaiNoteBook.Application.Commands.Visitors;
-using KaiNoteBook.Infrastructure;
+using KaiNoteBook.Infrastructure.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,12 +18,12 @@ namespace KaiNoteBook.Api.Controllers;
 public sealed class TrackController : ControllerBase
 {
     private readonly ISender _sender;
-    private readonly IConfiguration _configuration;
+    private readonly FrontendOrigins _frontend;
 
-    public TrackController(ISender sender, IConfiguration configuration)
+    public TrackController(ISender sender, FrontendOrigins frontend)
     {
         _sender = sender;
-        _configuration = configuration;
+        _frontend = frontend;
     }
 
     /// <summary><c>path</c> is the page; <c>referrer</c> is where the visitor came from (the first page of a visit); <c>heartbeat</c> only says the visitor is still there.</summary>
@@ -34,7 +34,7 @@ public sealed class TrackController : ControllerBase
     [EnableRateLimiting(RateLimitPolicies.Track)]
     public async Task<IActionResult> Track([FromBody] TrackRequest request, CancellationToken cancellationToken)
     {
-        var ownHost = Uri.TryCreate(_configuration[AppSettings.Frontend.Origin], UriKind.Absolute, out var origin) ? origin.Host : null;
+        var ownHost = Uri.TryCreate(_frontend.Primary, UriKind.Absolute, out var origin) ? origin.Host : null;
         await _sender.Send(new TrackVisitCommand(
             request.Path, request.Referrer, request.Heartbeat,
             HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ownHost), cancellationToken);

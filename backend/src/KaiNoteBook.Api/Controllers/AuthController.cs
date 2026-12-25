@@ -22,13 +22,13 @@ public sealed record AuthOptionsDto(bool AdminDemo, int AdminDemoHours);
 public sealed class AuthController : ControllerBase
 {
     private readonly ISender _sender;
-    private readonly IConfiguration _configuration;
+    private readonly FrontendOrigins _frontend;
     private readonly DemoOptions _demo;
 
-    public AuthController(ISender sender, IConfiguration configuration, DemoOptions demo)
+    public AuthController(ISender sender, FrontendOrigins frontend, DemoOptions demo)
     {
         _sender = sender;
-        _configuration = configuration;
+        _frontend = frontend;
         _demo = demo;
     }
 
@@ -62,7 +62,7 @@ public sealed class AuthController : ControllerBase
     [HttpGet("google/login")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.SignIn)]
-    public IActionResult GoogleLogin(string? guestToken, string? next)
+    public IActionResult GoogleLogin(string? guestToken, string? next, string? origin)
     {
         var properties = new AuthenticationProperties
         {
@@ -70,6 +70,8 @@ public sealed class AuthController : ControllerBase
         };
         if (guestToken is not null) properties.Items["guestToken"] = guestToken;
         if (next is not null) properties.Items["next"] = next;
+        // The site the sign-in started from, so it returns there; only an allowed origin is kept, anything else falls back to the main one.
+        if (_frontend.Match(origin) is { } startedFrom) properties.Items["origin"] = startedFrom;
 
         return Challenge(properties, GoogleDefaults.AuthenticationScheme);
     }
@@ -100,6 +102,8 @@ public sealed class AuthController : ControllerBase
         authenticateResult.Properties?.Items.TryGetValue("guestToken", out guestToken);
         string? next = null;
         authenticateResult.Properties?.Items.TryGetValue("next", out next);
+        string? origin = null;
+        authenticateResult.Properties?.Items.TryGetValue("origin", out origin);
 
         var command = new SignInWithGoogleCommand(googleId, email, name, avatarUrl, guestToken);
         var result = await _sender.Send(command, cancellationToken);
@@ -107,8 +111,7 @@ public sealed class AuthController : ControllerBase
         // The external cookie has done its job — the JWT is the app's real session from here on.
         await HttpContext.SignOutAsync(GoogleAndJwtAuthenticationExtensions.ExternalScheme);
 
-        var frontendCallbackUrl = _configuration[AppSettings.Frontend.CallbackUrl]
-            ?? throw new InvalidOperationException($"Missing configuration: {AppSettings.Frontend.CallbackUrl}");
+        var frontendCallbackUrl = _frontend.CallbackUrl(_frontend.Match(origin) ?? _frontend.Primary);
         var redirectUrl = $"{frontendCallbackUrl}?token={Uri.EscapeDataString(result.Token)}";
         if (next is not null) redirectUrl += $"&next={Uri.EscapeDataString(next)}";
         return Redirect(redirectUrl);

@@ -193,5 +193,8 @@ public static class AppSettings
 
         /// <summary>The frontend's origin (scheme + host + port, no path) — allowed through CORS.</summary>
         public const string Origin = "Frontend:Origin";
+
+        /// <summary>More frontend origins allowed through CORS (a list), for example <c>http://localhost:3000</c> so a local frontend can use a deployed API.</summary>
+        public const string AllowedOrigins = "Frontend:AllowedOrigins";
     }
 }
