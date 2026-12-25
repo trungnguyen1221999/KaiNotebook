@@ -1,3 +1,4 @@
+import { AdminHeader } from "@/components/admin/admin-header";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { DemoBanner } from "@/components/admin/demo-banner";
 import { DemoProvider } from "@/components/admin/demo-context";
@@ -13,6 +14,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <Toaster>
       <DemoProvider isDemo={me.isDemo}>
+      <AdminHeader name={me.name} email={me.email} image={me.avatarUrl} isDemo={me.isDemo} />
       <main className="mx-auto max-w-6xl px-4 pt-8 pb-20 sm:px-6 sm:pt-10">
         {me.isDemo && <DemoBanner hours={demoHours} />}
         <div className="mb-8">

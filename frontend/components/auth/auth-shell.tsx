@@ -24,7 +24,7 @@ const highlights = [
 
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid min-h-svh lg:grid-cols-[1.05fr_1fr]">
+    <div className="grid min-h-[calc(100svh-var(--site-bar-h))] lg:grid-cols-[1.05fr_1fr]">
       {/* Brand panel */}
       <aside className="relative hidden overflow-hidden bg-zinc-950 text-zinc-50 lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div

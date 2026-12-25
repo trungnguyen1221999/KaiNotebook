@@ -50,7 +50,7 @@ export default function AuthCallbackPage() {
   }, []);
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-8 bg-background px-4">
+    <main className="flex min-h-[calc(100svh-var(--site-bar-h))] flex-col items-center justify-center gap-8 bg-background px-4">
       <Logo />
       {error ? (
         <div className="w-full max-w-sm space-y-5 text-center">

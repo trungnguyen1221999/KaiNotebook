@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -1292,7 +1292,7 @@ export function NotebookWorkspace({
       <TooltipProvider delay={500}>
         <Toaster>
           <UserRealtime />
-          <div className="flex h-svh flex-col overflow-hidden bg-background text-foreground">
+          <div className="flex h-[calc(100svh-var(--site-bar-h))] flex-col overflow-hidden bg-background text-foreground">
             <InkDefs />
             <WorkspaceHeader
               notebookId={notebook.id}

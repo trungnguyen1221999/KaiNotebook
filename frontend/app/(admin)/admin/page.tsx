@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { BookOpen, CalendarClock, CircleAlert, Sparkles, TrendingUp, UserPlus, Users, Wallet } from "lucide-react";
 
 import { ActivityChart } from "@/components/admin/activity-chart";
-import { ServiceBadge } from "@/components/admin/badges";
 import { AutoRefresh } from "@/components/admin/auto-refresh";
 import { DateRangePicker } from "@/components/admin/date-range-picker";
 import { Delta } from "@/components/admin/delta";
@@ -88,22 +87,6 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
         <StatCard label="Paying subscribers" value={formatCount(o.activeSubscribers)} icon={Sparkles} hint={o.pastDueSubscribers > 0 ? `${o.pastDueSubscribers} with a failed payment` : "No failed payments"} />
         <StatCard label="Monthly revenue" value={formatMoney(o.monthlyRecurringRevenue, o.currency)} icon={Wallet} hint="Recurring, from paid-up subscriptions" />
       </section>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>System</CardTitle>
-          <CardDescription>Which outside services are set up</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <li><ServiceBadge on={o.system.ai} label="AI model" /></li>
-            <li><ServiceBadge on={o.system.webSearch} label="Web search" /></li>
-            <li><ServiceBadge on={o.system.videoSearch} label="YouTube search" /></li>
-            <li><ServiceBadge on={o.system.voice} label="Voice notes" /></li>
-            <li><ServiceBadge on={o.system.payments} label="Payments (Stripe)" testMode={o.system.paymentsTestMode} /></li>
-          </ul>
-        </CardContent>
-      </Card>
     </>
   );
 }

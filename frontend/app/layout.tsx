@@ -1,5 +1,6 @@
 import "./globals.css";
 import { VisitTracker } from "@/components/analytics/visit-tracker";
+import { SiteBar } from "@/components/site-bar";
 import { ThemeProvider } from "@/components/theme-provider";
 import type { Metadata } from "next";
 import { Caveat, Geist, Geist_Mono, Lora, Patrick_Hand } from "next/font/google";
@@ -27,6 +28,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning className={`${sans.variable} ${mono.variable} ${hand.variable} ${print.variable} ${serif.variable}`}>
       <body className="antialiased" suppressHydrationWarning>
         <ThemeProvider>
+          <SiteBar />
           {children}
           <VisitTracker />
         </ThemeProvider>

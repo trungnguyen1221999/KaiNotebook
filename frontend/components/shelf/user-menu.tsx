@@ -14,6 +14,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { LucideIcon } from "lucide-react";
+
 import { PLAN_NAMES, type PlanId } from "@/lib/billing/plans";
 
 type UserMenuProps = {
@@ -22,6 +24,10 @@ type UserMenuProps = {
   image: string | null;
   /** Left out where the plan isn't known (e.g. the landing page): no plan badge is shown. */
   plan?: PlanId;
+  /** Replaces the default links (Settings, Billing, Plans), for an area where those don't apply, such as the admin site. */
+  links?: { label: string; icon: LucideIcon; href: string }[];
+  /** A small label next to the name instead of the plan, for example "Demo". */
+  badge?: string;
 };
 
 function initials(name: string | null, email: string | null) {
@@ -33,10 +39,10 @@ function initials(name: string | null, email: string | null) {
     .join("");
 }
 
-export function UserMenu({ name, email, image, plan }: UserMenuProps) {
+export function UserMenu({ name, email, image, plan, links: customLinks, badge }: UserMenuProps) {
   const router = useRouter();
   const [signingOut, startSignOut] = useTransition();
-  const links = [
+  const links = customLinks ?? [
     { label: "Settings", icon: Settings, href: "/dashboard/settings/profile" },
     { label: "Billing", icon: CreditCard, href: "/dashboard/settings/billing" },
     { label: plan === "free" ? "Upgrade plan" : "Plans & pricing", icon: Sparkles, href: "/dashboard/pricing" },
@@ -65,6 +71,7 @@ export function UserMenu({ name, email, image, plan }: UserMenuProps) {
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-sm font-medium">
               <span className="truncate">{name ?? "Your account"}</span>
+              {badge && <span className="shrink-0 rounded-full bg-muted px-1.5 text-[10px] leading-4 font-medium text-muted-foreground">{badge}</span>}
               {plan && (
                 <span
                   className={

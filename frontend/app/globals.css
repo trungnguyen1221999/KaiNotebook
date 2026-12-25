@@ -62,6 +62,8 @@
 }
 
 :root {
+  /* Height of the copyright line above every page (components/site-bar.tsx); full-screen pages subtract it. */
+  --site-bar-h: 1.75rem;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);

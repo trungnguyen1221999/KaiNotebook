@@ -47,15 +47,3 @@ const RUN: Record<AdminRun["status"], string> = {
 export function RunBadge({ status }: { status: AdminRun["status"] }) {
   return <Badge className={RUN[status]}>{status}</Badge>;
 }
-
-/** A service is set up, or it isn't. */
-export function ServiceBadge({ on, label, testMode }: { on: boolean; label: string; testMode?: boolean }) {
-  return (
-    <span className="inline-flex items-center gap-2 text-sm">
-      <span className={cn("size-2 rounded-full", on ? "bg-emerald-500" : "bg-muted-foreground/40")} aria-hidden />
-      <span className={on ? "" : "text-muted-foreground"}>{label}</span>
-      <span className="sr-only">{on ? "is set up" : "is not set up"}</span>
-      {on && testMode && <Badge variant="outline">test mode</Badge>}
-    </span>
-  );
-}

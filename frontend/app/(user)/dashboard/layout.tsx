@@ -34,7 +34,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <BillingProvider initial={entitlements}>
           <CustomTemplatesProvider offered={templates}>
           <CreateNotebookProvider>
-            <div className="min-h-svh bg-background">
+            <div className="min-h-[calc(100svh-var(--site-bar-h))] bg-background">
               <header className="sticky top-0 z-20 border-b bg-background/80 backdrop-blur-lg">
                 <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-3 px-4 pt-3 sm:px-6">
                   <Link href="/dashboard" className="mr-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
