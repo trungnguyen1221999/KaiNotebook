@@ -99,6 +99,21 @@ public sealed class User : AuditableEntity
         };
     }
 
+    /// <summary>The owner of the app's own sample notebooks, with a fixed id. It has no email and no guest token, so nothing can sign in to it.</summary>
+    public static User CreateSystem(Guid id, string name)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new User
+        {
+            Id = id,
+            AccountType = AccountType.Guest,
+            Role = Role.System,
+            Name = name,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+    }
+
     public bool IsDemo => Role == Role.DemoAdmin;
 
     /// <summary>
@@ -107,7 +122,7 @@ public sealed class User : AuditableEntity
     /// </summary>
     public void UpgradeToGoogle(string googleId, Email email, string? name, string? avatarUrl)
     {
-        if (AccountType != AccountType.Guest || IsDemo) throw new DomainException(UserErrors.OnlyGuestsCanUpgrade);
+        if (AccountType != AccountType.Guest || IsDemo || Role == Role.System) throw new DomainException(UserErrors.OnlyGuestsCanUpgrade);
         if (string.IsNullOrWhiteSpace(googleId)) throw new DomainException(UserErrors.GoogleIdRequired);
 
         AccountType = AccountType.Google;

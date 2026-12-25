@@ -53,25 +53,24 @@ function AgentVisual() {
     <div className="grid gap-4 sm:grid-cols-[1.1fr_1fr]">
       <div className="relative rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/5 [background-image:linear-gradient(rgb(56_189_248/0.18)_1px,transparent_1px)] [background-size:100%_28px] [background-position:0_14px] dark:bg-card dark:ring-white/10">
         <p className="font-hand text-3xl leading-7 font-bold">
-          <span className="marker-mark marker-green">The Water Cycle</span>
+          <span className="marker-mark marker-green">Commands vs Queries</span>
         </p>
         <ol className="mt-3 space-y-0 font-hand text-xl leading-7 text-zinc-700 dark:text-zinc-200">
           <li>
-            1. <span className="text-sky-600 dark:text-sky-400">Evaporation</span> — sun heats the sea
+            1. <span className="text-sky-600 dark:text-sky-400">Command</span> — changes state
           </li>
           <li>
-            2. <span className="text-violet-600 dark:text-violet-400">Condensation</span> → clouds ☁️
+            2. <span className="text-violet-600 dark:text-violet-400">Query</span> → reads, never writes 🔍
           </li>
           <li>
-            3. <span className="marker-mark marker-blue">Precipitation</span> 🌧️
+            3. <span className="marker-mark marker-blue">One handler</span> each ⚙️
           </li>
-        </ol>
-      </div>
+        </ol>      </div>
       <div className="flex flex-col gap-2 text-sm">
         {[
-          "Explain the water cycle as a sketchnote",
-          "Summarize this PDF into study notes",
-          "Make a weekly plan from my to-dos",
+          "Explain CQRS as a sketchnote",
+          "Summarize this RFC into design notes",
+          "Make a sprint plan from my to-dos",
         ].map((prompt, i) => (
           <div
             key={prompt}
@@ -94,12 +93,12 @@ function BrowserVisual() {
     <div className="overflow-hidden rounded-2xl border bg-background text-xs">
       <div className="flex items-center gap-2 border-b bg-muted/50 px-3 py-2">
         <Search className="size-3 text-muted-foreground" />
-        <span className="truncate text-muted-foreground">web search: best study techniques</span>
+        <span className="truncate text-muted-foreground">web search: EF Core compiled queries</span>
       </div>
       <ul className="space-y-2 p-3">
         {[
-          { label: "Search the web for recent studies", done: true },
-          { label: "Find 3 helpful videos", done: true },
+          { label: "Search the docs and the web", done: true },
+          { label: "Find 3 conference talks", done: true },
           { label: "Write findings to page 4", done: false },
         ].map(({ label, done }) => (
           <li key={label} className="flex items-center gap-2">
@@ -122,9 +121,9 @@ function ScheduleVisual() {
   return (
     <ul className="space-y-2 text-xs">
       {[
-        { name: "Morning AI trends", when: "Weekdays · 8:00", dot: "bg-emerald-500" },
-        { name: "Weekly review page", when: "Sundays · 18:00", dot: "bg-sky-500" },
-        { name: "Daily planner", when: "Every day · 6:30", dot: "bg-violet-500" },
+        { name: "Morning .NET news", when: "Weekdays · 8:00", dot: "bg-emerald-500" },
+        { name: "Weekly changelog page", when: "Fridays · 17:00", dot: "bg-sky-500" },
+        { name: "Daily standup planner", when: "Every day · 9:00", dot: "bg-violet-500" },
       ].map(({ name, when, dot }) => (
         <li key={name} className="flex items-center gap-3 rounded-xl border bg-background px-3 py-2.5">
           <span className={cn("size-2 rounded-full", dot)} />
@@ -148,7 +147,7 @@ function VoiceVisual() {
           />
         ))}
       </div>
-      <p className="mt-3 font-hand text-xl leading-tight text-muted-foreground">“…remind me to email the lab results”</p>
+      <p className="mt-3 font-hand text-xl leading-tight text-muted-foreground">“…add a retry policy to the payment handler”</p>
     </div>
   );
 }
@@ -198,7 +197,7 @@ function ExportVisual() {
       ))}
       <div className="ml-auto flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5 text-xs text-muted-foreground">
         <Link2 className="size-3" />
-        /share/biology
+        /share/clean-architecture
       </div>
     </div>
   );
@@ -270,7 +269,7 @@ export function FeatureGrid() {
       <Card
         icon={PenLine}
         title="Comes with the whole toolbox"
-        body="Pens, highlighters, shapes, tables, code blocks that actually highlight syntax, equations that don't look like ransom notes, link previews, files — on pages that never run out."
+        body="Pens, highlighters, shapes, tables, code blocks that actually highlight syntax (C#, TypeScript, SQL…), equations that don't look like ransom notes, link previews, files — on pages that never run out."
         className="lg:col-span-2"
       >
         <ElementsVisual />

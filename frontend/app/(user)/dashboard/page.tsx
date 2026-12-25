@@ -7,7 +7,7 @@ import { NewNotebookCard } from "@/components/shelf/new-notebook-card";
 import { NotebookCard } from "@/components/shelf/notebook-card";
 import { requireUser } from "@/lib/auth/session";
 import { indexTemplates } from "@/lib/notebooks/templates";
-import { getNotebooks, getPublishedTemplates, getSharedNotebooks } from "@/lib/notebooks/queries";
+import { getNotebooks, getPublishedTemplates, getSampleNotebooks, getSharedNotebooks } from "@/lib/notebooks/queries";
 
 export const metadata: Metadata = { title: "Notebooks · Kai NoteBook" };
 
@@ -61,9 +61,10 @@ export default async function NotebookShelfPage({
 }) {
   const [user, { q }] = await Promise.all([requireUser("/dashboard"), searchParams]);
   const query = q?.trim() ?? "";
-  const [notebooks, shared, offered] = await Promise.all([
+  const [notebooks, shared, samples, offered] = await Promise.all([
     getNotebooks(query),
     query ? Promise.resolve([]) : getSharedNotebooks().catch(() => []),
+    query ? Promise.resolve([]) : getSampleNotebooks().catch(() => []),
     // Names the admin-made templates that notebooks use.
     getPublishedTemplates(),
   ]);
@@ -78,6 +79,22 @@ export default async function NotebookShelfPage({
           Pick up where you left off, or start something new.
         </p>
       </section>
+
+      {samples.length > 0 && (
+        <section className="mt-12" aria-labelledby="samples-heading">
+          <div className="mb-5 flex items-baseline justify-between gap-4">
+            <h2 id="samples-heading" className="text-lg font-semibold tracking-tight">
+              Sample notebooks
+            </h2>
+            <p className="text-sm text-muted-foreground">Read-only, to see what a notebook can hold</p>
+          </div>
+          <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {samples.map((notebook) => (
+              <NotebookCard key={notebook.id} notebook={notebook} sharedRole="view" subtitle="Sample notebook" customTemplates={customTemplates} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="mt-12" aria-labelledby="shelf-heading">
         <div className="mb-5 flex items-baseline justify-between gap-4">

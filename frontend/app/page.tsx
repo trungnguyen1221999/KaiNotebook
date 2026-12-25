@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, LayoutTemplate, MessageSquareText, Share2, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpenText, LayoutTemplate, MessageSquareText, Share2, Sparkles } from "lucide-react";
 
 import { Logo } from "@/components/auth/logo";
 import { PricingFaq } from "@/components/billing/pricing-plans";
@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 export const metadata: Metadata = {
   title: "Kai NoteBook · The notebook with a mind of its own",
   description:
-    "Doodle, type, or just ramble out loud — Kai NoteBook's AI sidekick turns it all into tidy handwritten notes, goes hunting for answers on the web, and keeps your pages fresh on a schedule.",
+    "Developer notes with an AI sidekick: sketch architecture diagrams, keep code and equations on the page, ramble out loud and get tidy notes, research the docs on the web, and keep pages fresh on a schedule.",
 };
 
 const accentText = "text-brand-accent";
@@ -38,7 +38,7 @@ const STEPS = [
   {
     icon: LayoutTemplate,
     title: "Grab a page",
-    body: "Pick from 15 templates — lined paper, Cornell notes, planners, mind maps, project boards — or a blank sheet if you're feeling brave.",
+    body: "Pick from 15 templates — technical notes, project boards, mind maps, Cornell notes, planners — or a blank sheet if you're feeling brave.",
   },
   {
     icon: MessageSquareText,
@@ -102,8 +102,8 @@ export default async function Home() {
               for you.
             </h1>
             <p className="mx-auto mt-6 max-w-2xl text-lg text-pretty text-muted-foreground">
-              Kai NoteBook is a cozy little notebook with an AI buddy living inside it. Ask it to sketch your study notes, go dig through
-              the internet for you, or quietly keep your pages updated while you do literally anything else.
+              Kai NoteBook is a cozy little notebook with an AI buddy living inside it. Ask it to sketch your architecture diagrams, go dig
+              through the docs and the internet for you, or quietly keep your engineering notes updated while you ship.
             </p>
 
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -115,8 +115,9 @@ export default async function Home() {
                 {primary.label}
                 <ArrowRight data-icon="inline-end" />
               </Button>
-              <Button nativeButton={false} variant="outline" render={<a href="#features" />} className="h-11 w-full rounded-xl px-5 text-base sm:w-auto">
-                See what it can do
+              <Button nativeButton={false} variant="outline" render={<Link href="/sample" />} className="h-11 w-full rounded-xl px-5 text-base sm:w-auto">
+                <BookOpenText data-icon="inline-start" />
+                View sample notebook
               </Button>
             </div>
             <p className="mt-4 text-xs text-muted-foreground">Free forever. No credit card, no catch, no fine print.</p>
@@ -174,7 +175,7 @@ export default async function Home() {
                   A page for <span className="text-brand-accent underline decoration-2 underline-offset-4">every</span> kind of thinking
                 </>
               }
-              body="Planners, study layouts, creator boards and developer notes — basically everything except an app for your taxes. Every notebook remembers its favourite template for next time."
+              body="Technical notes, project boards, mind maps, planners and study layouts — basically everything except an app for your taxes. Every notebook remembers its favourite template for next time."
             />
           </div>
           <div className="mt-12">

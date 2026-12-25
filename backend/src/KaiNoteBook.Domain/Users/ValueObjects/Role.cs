@@ -13,4 +13,7 @@ public enum Role
 
     /// <summary>A short-lived account for trying the admin site: it can look at everything (with emails and keys hidden) and make its own things, but not touch other people's data.</summary>
     DemoAdmin,
+
+    /// <summary>The account that owns the sample notebooks the app provides. Nobody signs in as it, and it is left out of every count and list.</summary>
+    System,
 }

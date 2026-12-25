@@ -11,7 +11,18 @@ import { templateInfo, type CustomTemplates } from "@/lib/notebooks/templates";
  * `sharedRole` marks a notebook someone else shared with the user: no owner actions, a role badge instead. `customTemplates` names the
  * admin-made templates (a notebook using one that isn't known reads as "Custom template").
  */
-export function NotebookCard({ notebook, sharedRole, customTemplates = {} }: { notebook: Notebook; sharedRole?: ShareRole; customTemplates?: CustomTemplates }) {
+export function NotebookCard({
+  notebook,
+  sharedRole,
+  customTemplates = {},
+  subtitle,
+}: {
+  notebook: Notebook;
+  sharedRole?: ShareRole;
+  customTemplates?: CustomTemplates;
+  /** Replaces the template and "updated" line, for a notebook where those mean nothing (a sample). */
+  subtitle?: string;
+}) {
   return (
     <div className="group relative">
       <Link
@@ -36,8 +47,12 @@ export function NotebookCard({ notebook, sharedRole, customTemplates = {} }: { n
         <div className="space-y-0.5 px-1">
           <p className="truncate text-sm font-medium group-hover:text-foreground">{notebook.title}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {templateInfo(notebook.template, customTemplates).name} ·{" "}
-            {formatDistanceToNowStrict(notebook.updatedAt, { addSuffix: true })}
+            {subtitle ?? (
+              <>
+                {templateInfo(notebook.template, customTemplates).name} ·{" "}
+                {formatDistanceToNowStrict(notebook.updatedAt, { addSuffix: true })}
+              </>
+            )}
           </p>
         </div>
       </Link>

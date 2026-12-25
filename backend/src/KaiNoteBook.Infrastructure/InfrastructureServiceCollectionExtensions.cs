@@ -83,6 +83,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IServiceSettings>(provider => provider.GetRequiredService<ServiceSettings>());
         services.AddHostedService<ServiceSettingsHost>();
         services.AddHostedService<Templates.BuiltInTemplateSeeder>();
+        services.AddHostedService<Samples.SampleNotebookSeeder>();
         services.AddSingleton<IIntegrationProbe, ServiceProbe>();
         return services;
     }

@@ -37,7 +37,7 @@ public sealed class Element : AuditableEntity
     internal static Element Create(string type, double x, double y, double width, double height, int zIndex, string dataJson, Guid? id = null)
     {
         if (string.IsNullOrWhiteSpace(type)) throw new DomainException(NotebookErrors.ElementTypeRequired);
-        if (width <= 0 || height <= 0) throw new DomainException(NotebookErrors.ElementSizeInvalid);
+        if (!IsValidSize(type.Trim(), width, height)) throw new DomainException(NotebookErrors.ElementSizeInvalid);
 
         var now = DateTimeOffset.UtcNow;
         return new Element
@@ -53,6 +53,15 @@ public sealed class Element : AuditableEntity
             CreatedAt = now,
             UpdatedAt = now,
         };
+    }
+
+    // A shape can be a line or an arrow, whose width and height are the vector to its end point: it can point left or up (negative) or run
+    // straight across (zero on one side), but it has to go somewhere. Everything else is a box and needs a real size.
+    private static bool IsValidSize(string type, double width, double height)
+    {
+        if (!double.IsFinite(width) || !double.IsFinite(height)) return false;
+        if (type == "shape") return width != 0 || height != 0;
+        return width > 0 && height > 0;
     }
 
     public void MoveTo(double x, double y)

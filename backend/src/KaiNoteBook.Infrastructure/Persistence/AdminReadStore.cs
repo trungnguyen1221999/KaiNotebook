@@ -1,6 +1,7 @@
 using KaiNoteBook.Application.Common.Interfaces;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Domain.Billing;
+using KaiNoteBook.Domain.Notebooks;
 using KaiNoteBook.Domain.Notebooks.ValueObjects;
 using KaiNoteBook.Domain.Scheduling.ValueObjects;
 using KaiNoteBook.Domain.Templates;
@@ -28,12 +29,13 @@ internal sealed class AdminReadStore : IAdminReadStore
         var stuck = stuckBefore.ToUniversalTime();
 
         // One after the other: a DbContext runs one query at a time.
-        var users = _db.Users.AsNoTracking().Where(u => u.Role != Role.DemoAdmin);
+        var users = _db.Users.AsNoTracking().Where(u => u.Role != Role.DemoAdmin && u.Role != Role.System);
         var total = await users.CountAsync(cancellationToken);
         var google = await users.CountAsync(u => u.AccountType == AccountType.Google, cancellationToken);
         var admins = await users.CountAsync(u => u.Role == Role.Admin, cancellationToken);
 
-        var notebooks = await _db.Notebooks.AsNoTracking().CountAsync(cancellationToken);
+        // The samples belong to the system account and are not anyone's work, so they are not counted.
+        var notebooks = await _db.Notebooks.AsNoTracking().CountAsync(n => n.OwnerId != SampleNotebooks.OwnerId, cancellationToken);
         var tasks = await _db.ScheduledTasks.AsNoTracking().CountAsync(cancellationToken);
         var enabled = await _db.ScheduledTasks.AsNoTracking().CountAsync(t => t.Enabled, cancellationToken);
         var stuckRuns = await _db.TaskRuns.AsNoTracking()
@@ -47,8 +49,8 @@ internal sealed class AdminReadStore : IAdminReadStore
         var start = from.ToUniversalTime();
         var end = to.ToUniversalTime();
 
-        var signups = await _db.Users.AsNoTracking().CountAsync(u => u.CreatedAt >= start && u.CreatedAt < end && u.Role != Role.DemoAdmin, cancellationToken);
-        var notebooks = await _db.Notebooks.AsNoTracking().CountAsync(n => n.CreatedAt >= start && n.CreatedAt < end, cancellationToken);
+        var signups = await _db.Users.AsNoTracking().CountAsync(u => u.CreatedAt >= start && u.CreatedAt < end && u.Role != Role.DemoAdmin && u.Role != Role.System, cancellationToken);
+        var notebooks = await _db.Notebooks.AsNoTracking().CountAsync(n => n.CreatedAt >= start && n.CreatedAt < end && n.OwnerId != SampleNotebooks.OwnerId, cancellationToken);
 
         var events = _db.Set<UsageEventRow>().AsNoTracking().Where(e => e.OccurredAt >= start && e.OccurredAt < end);
         var aiUses = await events.CountAsync(e => e.Kind == UsageEventRow.AiUse, cancellationToken);
@@ -67,7 +69,7 @@ internal sealed class AdminReadStore : IAdminReadStore
         var end = to.ToUniversalTime();
 
         var signups = await _db.Users.AsNoTracking()
-            .Where(u => u.CreatedAt >= start && u.CreatedAt < end)
+            .Where(u => u.CreatedAt >= start && u.CreatedAt < end && u.Role != Role.System)
             .GroupBy(u => new { u.CreatedAt.Year, u.CreatedAt.Month, u.CreatedAt.Day })
             .Select(g => new { g.Key.Year, g.Key.Month, g.Key.Day, Count = g.Count() })
             .ToListAsync(cancellationToken);
@@ -135,6 +137,7 @@ internal sealed class AdminReadStore : IAdminReadStore
             users = _db.Users.AsNoTracking();
         }
 
+        users = users.Where(u => u.Role != Role.System);
         if (filter.AccountType is { } accountType) users = users.Where(u => u.AccountType == accountType);
         if (filter.Role is { } role) users = users.Where(u => u.Role == role);
 

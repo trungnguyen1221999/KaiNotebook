@@ -7,7 +7,7 @@ import { BrandIcon } from "@/components/ui/brand-icon";
 import { cn } from "@/lib/utils";
 
 /*
- * A static, animated picture of the workspace: the agent sketching a study page.
+ * A static, animated picture of the workspace: the agent sketching a page about the dependency rule.
  * The page is a 4:3 container; strokes live in a 400×300 SVG and text is placed
  * in percentages of the same box, sized with container units so it scales as one.
  */
@@ -31,10 +31,20 @@ const at = (x: number, y: number, w?: number, h?: number): CSSProperties => ({
   height: h === undefined ? undefined : `${(h / 300) * 100}%`,
 });
 
+/** The four layers, outermost first: each one depends on the next. */
+const BOX_W = 74;
 const BOXES = [
-  { x: 22, label: "☀️ Light energy", tone: "text-amber-500" },
-  { x: 150, label: "🌿 Chloroplast", tone: "text-emerald-600 dark:text-emerald-400" },
-  { x: 278, label: "🍬 Glucose + O₂", tone: "text-violet-600 dark:text-violet-400" },
+  { x: 20, icon: "🌐", label: "API", tone: "text-amber-500" },
+  { x: 115, icon: "🔌", label: "Infrastructure", tone: "text-sky-600 dark:text-sky-400" },
+  { x: 210, icon: "⚙️", label: "Application", tone: "text-emerald-600 dark:text-emerald-400" },
+  { x: 305, icon: "🧠", label: "Domain", tone: "text-violet-600 dark:text-violet-400" },
+];
+
+/** The layers as rings, drawn in the corner: the domain in the middle, everything else around it. */
+const RINGS = [
+  { r: 9, tone: "text-emerald-500" },
+  { r: 19, tone: "text-amber-400" },
+  { r: 29, tone: "text-sky-500" },
 ];
 
 function NotebookPage() {
@@ -48,28 +58,19 @@ function NotebookPage() {
 
       {/* Strokes */}
       <svg viewBox="0 0 400 300" aria-hidden className="absolute inset-0 size-full" fill="none" strokeLinecap="round" strokeLinejoin="round">
-        {/* Sun */}
-        <g className="text-amber-400" stroke="currentColor" strokeWidth={2}>
-          <path d="M345 28 a17 17 0 1 0 0.1 0" pathLength={1} strokeDasharray={1} className={draw} style={delay(300)} />
-          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg, i) => {
-            const rad = (deg * Math.PI) / 180;
-            const x1 = 345 + Math.cos(rad) * 23;
-            const y1 = 45 + Math.sin(rad) * 23;
-            const x2 = 345 + Math.cos(rad) * 31;
-            const y2 = 45 + Math.sin(rad) * 31;
-            return (
-              <path
-                key={deg}
-                d={`M${x1.toFixed(1)} ${y1.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}`}
-                pathLength={1}
-                strokeDasharray={1}
-                className={draw}
-                style={delay(700 + i * 60)}
-              />
-            );
-          })}
-        </g>
-
+        {/* The layers as rings */}
+        {RINGS.map(({ r, tone }, i) => (
+          <path
+            key={r}
+            d={`M${345 - r} 45 a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0`}
+            className={cn(tone, draw)}
+            stroke="currentColor"
+            strokeWidth={2}
+            pathLength={1}
+            strokeDasharray={1}
+            style={delay(300 + i * 300)}
+          />
+        ))}
         {/* Title underline */}
         <path
           d="M24 62 C 70 57, 120 66, 168 59 S 220 60, 232 58"
@@ -85,19 +86,19 @@ function NotebookPage() {
         {BOXES.map((box, i) => (
           <path
             key={box.x}
-            d={wobbleBox(box.x, 100, 100, 44)}
+            d={wobbleBox(box.x, 100, BOX_W, 44)}
             className={cn(box.tone, draw)}
             stroke="currentColor"
             strokeWidth={1.8}
             pathLength={1}
             strokeDasharray={1}
-            style={delay(1200 + i * 450)}
+            style={delay(1200 + i * 400)}
           />
         ))}
-        {[126, 254].map((x, i) => (
+        {[96, 191, 286].map((x, i) => (
           <g key={x} className="text-zinc-700 dark:text-zinc-300" stroke="currentColor" strokeWidth={1.8}>
-            <path d={`M${x} 123 Q${x + 10} 118 ${x + 20} 122`} pathLength={1} strokeDasharray={1} className={draw} style={delay(1600 + i * 450)} />
-            <path d={`M${x + 14} 116 L${x + 21} 122 L${x + 13} 127`} pathLength={1} strokeDasharray={1} className={draw} style={delay(1850 + i * 450)} />
+            <path d={`M${x} 123 Q${x + 8} 119 ${x + 17} 122`} pathLength={1} strokeDasharray={1} className={draw} style={delay(1500 + i * 400)} />
+            <path d={`M${x + 11} 117 L${x + 18} 122 L${x + 10} 127`} pathLength={1} strokeDasharray={1} className={draw} style={delay(1700 + i * 400)} />
           </g>
         ))}
 
@@ -116,20 +117,21 @@ function NotebookPage() {
       {/* Title */}
       <div className={cn("absolute font-hand leading-none", reveal)} style={{ ...at(24, 18), ...delay(100) }}>
         <p className="text-[7.5cqw] font-bold text-zinc-900 dark:text-zinc-50">
-          <span className="marker-mark marker-yellow">Photosynthesis</span>
+          <span className="marker-mark marker-yellow">Dependency Rule</span>
         </p>
       </div>
       <p className={cn("absolute font-hand text-[3.6cqw] leading-none text-zinc-500", reveal)} style={{ ...at(26, 70), ...delay(1000) }}>
-        how plants turn sunlight into food
+        keep business rules free of frameworks
       </p>
 
       {/* Flow labels */}
       {BOXES.map((box, i) => (
         <div
           key={box.x}
-          className={cn("absolute flex items-center justify-center text-center font-print text-[3.2cqw] leading-tight text-zinc-800 dark:text-zinc-100", reveal)}
-          style={{ ...at(box.x, 100, 100, 44), ...delay(1500 + i * 450) }}
+          className={cn("absolute flex flex-col items-center justify-center text-center font-print text-[2.5cqw] leading-tight text-zinc-800 dark:text-zinc-100", reveal)}
+          style={{ ...at(box.x, 100, BOX_W, 44), ...delay(1400 + i * 400) }}
         >
+          <span className="text-[3.2cqw] leading-none">{box.icon}</span>
           {box.label}
         </div>
       ))}
@@ -140,9 +142,9 @@ function NotebookPage() {
       </div>
       <ul className="absolute space-y-[1.2cqw] font-hand text-[3.8cqw] leading-none text-zinc-700 dark:text-zinc-200" style={at(28, 202, 210)}>
         {[
-          <>happens inside the <span className="text-emerald-600 dark:text-emerald-400">leaves</span></>,
-          <>needs CO₂ + water + light</>,
-          <>releases <span className="marker-mark marker-pink">oxygen</span> 🌬️</>,
+          <>dependencies point <span className="text-emerald-600 dark:text-emerald-400">inward</span></>,
+          <>the domain knows no framework</>,
+          <>swap the <span className="marker-mark marker-pink">database</span> freely 🔌</>,
         ].map((item, i) => (
           <li key={i} className={reveal} style={delay(2900 + i * 250)}>
             <span className="text-brand-accent">•</span> {item}
@@ -159,9 +161,14 @@ function NotebookPage() {
         style={{ ...at(258, 172, 120, 104), ...delay(3900) }}
       >
         <p className="text-[3.2cqw] leading-tight font-semibold">Recap ✏️</p>
-        <p className="mt-[1cqw] text-[2.7cqw] leading-snug">
-          6CO₂ + 6H₂O + light
-          <br />→ C₆H₁₂O₆ + 6O₂
+        <p className="mt-[1cqw] text-[2.4cqw] leading-snug whitespace-nowrap">
+          inner declares:
+          <br />
+          <span className="font-mono text-[2.2cqw]">interface IRepo</span>
+          <br />
+          outer implements:
+          <br />
+          <span className="font-mono text-[2.2cqw]">EfRepo : IRepo</span>
         </p>
       </div>
 
@@ -177,7 +184,7 @@ function NotebookPage() {
   );
 }
 
-const STEPS = ["Read the page and template", "Planned a 3-part layout", "Drew the flow diagram", "Wrote key points", "Added a recap sticky"];
+const STEPS = ["Read the page and template", "Planned a 3-part layout", "Drew the layer diagram", "Wrote key points", "Added a recap sticky"];
 
 function AgentPanel() {
   return (
@@ -192,7 +199,7 @@ function AgentPanel() {
 
       <div className="flex flex-1 flex-col gap-3 p-4 text-sm">
         <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-primary-foreground">
-          Turn chapter 4 into an illustrated study page
+          Explain the dependency rule on one page
         </p>
 
         <div className="rounded-xl border bg-muted/40 p-3">
@@ -226,7 +233,7 @@ function AgentPanel() {
 
 export function HeroMockup({ templates }: { templates: CustomTemplate[] }) {
   // The page thumbnails down the side: a few of the templates the app started with, as the backend has them.
-  const thumbnails = (["study-notes", "cornell", "blank", "research"] as const).map((key) => templates.find((t) => t.builtInKey === key));
+  const thumbnails = (["tech-notes", "project-plan", "grid", "research"] as const).map((key) => templates.find((t) => t.builtInKey === key));
   return (
     <div className="relative mx-auto max-w-6xl">
       <div className="overflow-hidden rounded-2xl border bg-card shadow-2xl shadow-brand/10 ring-1 ring-black/5 dark:ring-white/10">
@@ -238,9 +245,9 @@ export function HeroMockup({ templates }: { templates: CustomTemplate[] }) {
             <span className="size-3 rounded-full bg-emerald-400/80" />
           </div>
           <div className="flex min-w-0 items-center gap-2 text-sm">
-            <span aria-hidden>🔬</span>
-            <span className="truncate font-medium">Biology · Photosynthesis</span>
-            <span className="hidden text-muted-foreground sm:inline">· Page 3 of 8</span>
+            <span aria-hidden>🏛️</span>
+            <span className="truncate font-medium">Clean Architecture with ASP.NET</span>
+            <span className="hidden text-muted-foreground sm:inline">· Page 3 of 10</span>
           </div>
           <span className="flex-1" />
           <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
@@ -291,7 +298,7 @@ export function HeroMockup({ templates }: { templates: CustomTemplate[] }) {
             />
           ))}
         </div>
-        <p className="mt-2 font-hand text-lg leading-tight text-muted-foreground">“…chlorophyll absorbs red and blue light”</p>
+        <p className="mt-2 font-hand text-lg leading-tight text-muted-foreground">“…the domain should never import EF Core”</p>
       </div>
 
       <div className="absolute -right-12 bottom-20 hidden w-56 rounded-2xl border bg-card/90 p-3.5 shadow-xl backdrop-blur xl:block motion-safe:animate-[landing-float_8s_ease-in-out_infinite] [animation-delay:1.5s]">
@@ -301,7 +308,7 @@ export function HeroMockup({ templates }: { templates: CustomTemplate[] }) {
           </span>
           Scheduled task
         </div>
-        <p className="mt-2 text-sm font-medium">Morning AI trends</p>
+        <p className="mt-2 text-sm font-medium">Morning .NET news</p>
         <p className="text-xs text-muted-foreground">Weekdays at 8:00 · next run in 9h</p>
         <div className="mt-3 flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
           <span className="size-1.5 rounded-full bg-emerald-500" />

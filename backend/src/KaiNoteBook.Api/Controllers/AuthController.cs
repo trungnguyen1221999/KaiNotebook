@@ -5,6 +5,7 @@ using KaiNoteBook.Application.Commands.Users;
 using KaiNoteBook.Application.Common.Models;
 using KaiNoteBook.Application.Demo;
 using KaiNoteBook.Infrastructure;
+using KaiNoteBook.Infrastructure.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Google;

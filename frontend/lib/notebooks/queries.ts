@@ -90,7 +90,13 @@ export async function getSharedNotebooks(): Promise<Shared[]> {
   const rows = (await res.json()) as { notebook: NotebookApiDto; role: string }[];
   return rows
     .map((r) => ({ ...toNotebook(r.notebook), role: fromApiRole(r.role) }))
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+}
+
+/** The sample notebooks the app provides, in reading order. Anyone signed in can open them, but not change them. */
+export async function getSampleNotebooks(): Promise<Shared[]> {
+  const res = await backendApi("/api/notebooks/samples");
+  const rows = (await res.json()) as { notebook: NotebookApiDto; role: string }[];
+  return rows.map((r) => ({ ...toNotebook(r.notebook), role: fromApiRole(r.role) }));
 }
 
 /**

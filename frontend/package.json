@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "build:drawing": "esbuild ../backend/drawing-engine/src/drawing-engine.ts --bundle --format=iife --global-name=DrawingEngine --target=es2020 --platform=neutral --main-fields=module,main --minify --tsconfig=../backend/drawing-engine/tsconfig.json --outfile=../backend/src/KaiNoteBook.Application/Drawing/drawing-engine.js",
-    "build:sample": "esbuild ../backend/samples/clean-architecture.ts --bundle --platform=node --format=cjs --target=node20 --tsconfig=../backend/samples/tsconfig.json --outfile=.sample-build.cjs --log-level=warning && node .sample-build.cjs && node -e \"require('fs').rmSync('.sample-build.cjs')\"",
+    "build:sample": "esbuild ../backend/samples/build.ts --bundle --platform=node --format=cjs --target=node20 --tsconfig=../backend/samples/tsconfig.json --outfile=.sample-build.cjs --log-level=warning && node .sample-build.cjs && node -e \"require('fs').rmSync('.sample-build.cjs')\"",
     "typecheck": "tsc --noEmit",
     "postinstall": "patch-package"
   },

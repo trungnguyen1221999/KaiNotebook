@@ -66,6 +66,20 @@ public sealed class Notebook : AuditableEntity
         return notebook;
     }
 
+    /// <summary>
+    /// A notebook the app itself provides (a sample): it keeps the same id in every database, anyone signed in can open it but nobody
+    /// can change it, and creating it raises no event, so it never shows in the live feed.
+    /// </summary>
+    public static Notebook CreateSample(Guid id, string title, string emoji, Cover cover)
+    {
+        var notebook = Create(SampleNotebooks.OwnerId, title, TemplateChoice.BuiltIn(Template.Blank), emoji);
+        notebook.ClearDomainEvents();
+        notebook.Id = id;
+        notebook.Cover = cover;
+        notebook.LinkAccess = LinkAccess.View;
+        return notebook;
+    }
+
     public void Rename(string title)
     {
         if (string.IsNullOrWhiteSpace(title)) throw new DomainException(NotebookErrors.TitleRequired);

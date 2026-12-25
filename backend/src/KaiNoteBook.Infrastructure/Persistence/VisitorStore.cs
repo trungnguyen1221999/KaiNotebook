@@ -99,7 +99,7 @@ internal sealed class VisitorStore : IVisitorStore
         var visitorsNow = await sessions.Where(s => s.LastSeenAt >= onlineSince).Select(s => s.VisitorHash).Distinct().CountAsync(cancellationToken);
         var sessionsToday = await sessions.CountAsync(s => s.StartedAt >= todayStart, cancellationToken);
         var viewsToday = await views.CountAsync(p => p.OccurredAt >= todayStart, cancellationToken);
-        var signupsToday = await _db.Users.AsNoTracking().CountAsync(u => u.CreatedAt >= todayStart, cancellationToken);
+        var signupsToday = await _db.Users.AsNoTracking().CountAsync(u => u.CreatedAt >= todayStart && u.Role != Role.System, cancellationToken);
 
         // Thirty minutes of views is small, so the minute buckets are made here rather than in SQL.
         var times = await views.Where(p => p.OccurredAt >= chartStart).Select(p => p.OccurredAt).ToListAsync(cancellationToken);
