@@ -45,6 +45,8 @@ export function GoogleButton({ next, label = "Continue with Google" }: { next?: 
         const guestToken = window.localStorage.getItem(GUEST_TOKEN_STORAGE_KEY);
         if (guestToken) params.set("guestToken", guestToken);
         if (next) params.set("next", next);
+        // The backend sends the sign-in back to the site it started from (it only accepts origins on its allowed list).
+        params.set("origin", window.location.origin);
 
         window.location.href = backendUrl(`/api/auth/google/login?${params}`);
       }}

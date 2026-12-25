@@ -55,6 +55,20 @@ Section `Scheduler`. Code: `Application/Scheduling/SchedulerOptions.cs`, used by
 
 ---
 
+## Frontend addresses
+
+Section `Frontend`. Code: `Infrastructure/Identity/FrontendOrigins.cs`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Frontend:Origin` | (required) | The main address of the web app, no path, no trailing slash. It goes in emails and payment return links |
+| `Frontend:CallbackUrl` | (required) | Where the Google sign-in sends the browser back to for the main origin (`<origin>/auth/callback`) |
+| `Frontend:AllowedOrigins` | `["http://localhost:3000"]` | More addresses allowed to call the API from a browser (CORS). A Google sign-in returns to the origin it started from, if it is the main one or on this list. In an environment variable: `Frontend__AllowedOrigins__0`, `__1`... |
+
+This is what lets one deployed API serve both the deployed site and a developer's local frontend. The API uses bearer tokens, not cookies, so allowing `http://localhost:3000` does not let another site act as a signed-in user. Remove it from `appsettings.json` (or override index 0) if you don't want it on a public API.
+
+---
+
 ## Database
 
 Section `Database`. Code: `Infrastructure/Persistence/DatabaseSetup.cs`.

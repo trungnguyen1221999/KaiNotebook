@@ -34,8 +34,8 @@ Roles on a notebook: **View**, **Edit**, **Owner** (see [business-logic.md](busi
 
 | Method and path | Who | Body | Returns |
 | --- | --- | --- | --- |
-| `GET /api/auth/google/login?guestToken=&next=` | anonymous | | Redirects to Google. A guest's token and the return path travel through the handshake |
-| `GET /api/auth/google/callback` | anonymous | | Signs in, upgrades or creates the account, then redirects to `Frontend:CallbackUrl?token=<JWT>&next=` |
+| `GET /api/auth/google/login?guestToken=&next=&origin=` | anonymous | | Redirects to Google. A guest's token, the return path and the origin the sign-in started from travel through the handshake |
+| `GET /api/auth/google/callback` | anonymous | | Signs in, upgrades or creates the account, then redirects to the callback of the origin the sign-in started from (`<origin>` plus the path of `Frontend:CallbackUrl`; the main origin when it wasn't one of the allowed ones) with `?token=<JWT>&next=` |
 | `POST /api/auth/guest` | anonymous | a JSON string: the guest token to reuse, or `null` | `{ userId, token, guestToken }`. Reuses the guest account for that token, or creates a new guest |
 | `POST /api/auth/demo` | anonymous | | `{ userId, token, guestToken: null }`. Starts an [admin demo](admin-dashboard.md#the-admin-demo): a throwaway account with role `DemoAdmin`. `404` when `Demo:AdminEnabled` is off, `429` past the per-network limit |
 | `GET /api/auth/options` | anonymous | | `{ adminDemo, adminDemoHours }`: whether the demo button works and how long a demo lasts |

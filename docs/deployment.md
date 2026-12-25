@@ -122,7 +122,7 @@ What to know about these two hosts:
 
 - **Railway's Free plan puts services to sleep** after 5 to 10 minutes without outbound traffic, and its $5 of monthly usage stops the services when it is used up. The **Hobby plan (5 USD a month, which includes 5 USD of usage)** keeps services always on; an API like this one, with a Postgres next to it, is meant to fit in that. The scheduler only runs while the API is awake, so for scheduled tasks use Hobby. Check Railway's current prices and limits before you rely on them.
 - **A Netlify function may run for 60 seconds** (a fixed limit), and a buffered request body may be 6 MB. Normal chats, voice phrases and documents fit; a very long agent run (several searches and drawings in one answer) or a chat with several large attachments can be cut. The `maxDuration = 300` the AI routes declare is not honoured there. If that bites, deploy the web app from `frontend/Dockerfile` on a host without such a limit, or let the browser call the API for chat (it would need a short-lived ticket instead of the session cookie, which is not built).
-- **One CORS origin.** The API allows exactly `Frontend__Origin`, so a Netlify deploy-preview address or a custom domain needs that value changed.
+- **CORS origins.** The API allows `Frontend__Origin` and the addresses in `Frontend__AllowedOrigins__0`, `__1`... (`http://localhost:3000` by default, so a local frontend can use the deployed API). A Netlify deploy-preview address or a custom domain has to be added there, and to the Google sign-in it returns to the origin it started from.
 - The API keeps nothing it needs on disk (files go to the S3 bucket).
 ## Docker and docker compose
 
@@ -148,7 +148,7 @@ Inside compose the web server reaches the API as `http://api:8080` (`BACKEND_URL
 - **Streaming.** The AI chat is a long-lived streamed response. Do not let the proxy buffer it (the response already sends `X-Accel-Buffering: no`) and give it a read timeout above 120 seconds; a model call alone can take that long.
 - **WebSockets.** The live pages connect **from the browser straight to the API** (`NEXT_PUBLIC_API_URL`, `wss://…/hubs/live` and `/hubs/me`), so the proxy must pass WebSocket upgrades and not close idle connections too soon (SignalR pings every 15 seconds). Without them the admin's Live View falls back to refreshing every 10 seconds and users simply get no toasts. With more than one API instance add a Redis backplane first ([roadmap.md](roadmap.md#not-built-yet)).
 - **Request size.** The chat accepts up to 16 MB, Explain up to 12 MB and a voice phrase 2 MB. Raise the proxy's body limit to at least 16 MB for the chat route.
-- **CORS** allows exactly one origin (`Frontend:Origin`), so a second frontend address (a preview URL, a `www` variant) is blocked until added.
+- **CORS** allows `Frontend:Origin` and `Frontend:AllowedOrigins`, so a second frontend address (a preview URL, a `www` variant) is blocked until it is added to the list.
 - **Cookies.** The session cookie is `Secure` in production, so the frontend must be served over HTTPS.
 
 ## Scaling and the scheduler

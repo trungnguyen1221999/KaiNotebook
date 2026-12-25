@@ -152,6 +152,7 @@ export const CODE_LANGUAGES = [
   "javascript",
   "tsx",
   "python",
+  "csharp",
   "sql",
   "json",
   "bash",

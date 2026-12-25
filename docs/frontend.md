@@ -153,7 +153,7 @@ One variable is needed: `NEXT_PUBLIC_API_URL`, the backend's public address (the
 | Netlify | `frontend/netlify.toml`: the Railway address. A variable set in Netlify's own settings wins over the file |
 | Docker | The `NEXT_PUBLIC_API_URL` build argument (`docker-compose.yml` uses `API_PUBLIC_URL`), plus `BACKEND_URL` for the server |
 
-`.env` is not in git, so it never reaches a build; a local frontend pointed at the deployed API would be refused by CORS (the API only allows `Frontend:Origin`), so run the backend locally when you run the frontend locally.
+`.env` is not in git, so it never reaches a build. A local frontend may use either backend: your own (`https://localhost:7238`) or the deployed one, because the API allows `http://localhost:3000` (`Frontend:AllowedOrigins`, see [configuration.md](configuration.md#frontend-addresses)) and a Google sign-in returns to the site it started from. Switch by commenting one `NEXT_PUBLIC_API_URL` line in `.env` and restarting `npm run dev`.
 
 ## Working on it
 
