@@ -4,3 +4,5 @@
 [build.environment]
   # Next.js 16 needs Node 20.9 or newer.
   NODE_VERSION = "22"
+  # The API's public address. It is compiled into the browser bundle, so changing it needs a new deploy.
+  NEXT_PUBLIC_API_URL = "https://kainotebook-production.up.railway.app"
