@@ -411,6 +411,7 @@ export function build(): Sample {
     id: ID,
     order: 2,
     key: "cqrs",
+    art: "lanes",
     title: "CQRS with MediatR",
     emoji: "🔀",
     cover: "Sunset",

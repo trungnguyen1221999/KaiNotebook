@@ -55,7 +55,7 @@ public sealed class NotebooksController : ControllerBase
 
     /// <summary>The sample notebooks the app provides, in reading order. Anyone signed in can open them, but not change them.</summary>
     [HttpGet("samples")]
-    public async Task<ActionResult<IReadOnlyList<NotebookWithRoleDto>>> GetSampleNotebooks(CancellationToken cancellationToken) =>
+    public async Task<ActionResult<IReadOnlyList<SampleNotebookDto>>> GetSampleNotebooks(CancellationToken cancellationToken) =>
         Ok(await _sender.Send(new GetSampleNotebooksQuery(), cancellationToken));
 
     /// <summary>A notebook the caller can open, with their role on it. 404 whether it doesn't exist or they have no access.</summary>

@@ -18,11 +18,14 @@ public static class SampleCatalog
 
     private sealed record PageSpec(Guid Id, string Template, List<ElementSpec> Elements);
 
-    private sealed record Spec(Guid Id, int Order, string Key, string Title, string Emoji, string Cover, List<PageSpec> Pages);
+    private sealed record Spec(Guid Id, int Order, string Key, string Art, string Title, string Emoji, string Cover, List<PageSpec> Pages);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static readonly Lazy<IReadOnlyList<Spec>> Specs = new(Load);
+
+    /// <summary>The name of the drawing the app shows as a sample's cover, by notebook id; the screens know how to draw each one. Null for a notebook that is not a sample.</summary>
+    public static string? ArtOf(Guid id) => Specs.Value.FirstOrDefault(s => s.Id == id)?.Art;
 
     /// <summary>The ids of the sample notebooks, in the order they are shown.</summary>
     public static IReadOnlyList<Guid> Ids => [.. Specs.Value.Select(s => s.Id)];

@@ -19,7 +19,7 @@ export const AFTER_TABLE = 58;
 
 export type Template = "Blank" | "Dotted" | "Grid" | "Lined";
 export type SamplePage = { id: string; template: Template; elements: PageElement[] };
-export type Sample = { id: string; order: number; key: string; title: string; emoji: string; cover: string; pages: SamplePage[] };
+export type Sample = { id: string; order: number; key: string; art: string; title: string; emoji: string; cover: string; pages: SamplePage[] };
 
 export class PageBuilder {
   readonly id: string;

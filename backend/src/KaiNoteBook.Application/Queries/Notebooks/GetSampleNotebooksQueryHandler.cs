@@ -9,7 +9,7 @@ using MediatR;
 
 namespace KaiNoteBook.Application.Queries.Notebooks;
 
-public sealed class GetSampleNotebooksQueryHandler : IRequestHandler<GetSampleNotebooksQuery, IReadOnlyList<NotebookWithRoleDto>>
+public sealed class GetSampleNotebooksQueryHandler : IRequestHandler<GetSampleNotebooksQuery, IReadOnlyList<SampleNotebookDto>>
 {
     private readonly IRepository<Notebook> _notebooks;
     private readonly IFileStorage _storage;
@@ -20,15 +20,15 @@ public sealed class GetSampleNotebooksQueryHandler : IRequestHandler<GetSampleNo
         _storage = storage;
     }
 
-    public async Task<IReadOnlyList<NotebookWithRoleDto>> Handle(GetSampleNotebooksQuery request, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<SampleNotebookDto>> Handle(GetSampleNotebooksQuery request, CancellationToken cancellationToken)
     {
         var stored = await _notebooks.ListAsync(new NotebooksByOwnerSpecification(SampleNotebooks.OwnerId), cancellationToken);
         var order = SampleCatalog.Ids.Select((id, index) => (id, index)).ToDictionary(x => x.id, x => x.index);
 
-        var result = new List<NotebookWithRoleDto>();
+        var result = new List<SampleNotebookDto>();
         foreach (var notebook in stored.Where(n => order.ContainsKey(n.Id)).OrderBy(n => order[n.Id]))
         {
-            result.Add(new NotebookWithRoleDto(await NotebookDtoFactory.CreateAsync(_storage, notebook, cancellationToken), NotebookRole.View));
+            result.Add(new SampleNotebookDto(await NotebookDtoFactory.CreateAsync(_storage, notebook, cancellationToken), NotebookRole.View, SampleCatalog.ArtOf(notebook.Id) ?? string.Empty));
         }
 
         return result;

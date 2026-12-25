@@ -399,6 +399,7 @@ export function build(): Sample {
     id: ID,
     order: 3,
     key: "ddd",
+    art: "blocks",
     title: "DDD building blocks",
     emoji: "🧱",
     cover: "Forest",

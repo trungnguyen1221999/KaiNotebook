@@ -31,7 +31,7 @@ function overview(): SamplePage {
       },
       "overview-mindmap",
     ),
-    { x: M, y: 232, w: CW, h: 570 },
+    { x: M, y: 262, w: CW, h: 540 },
   );
 
   const half = (CW - 24) / 2;
@@ -472,6 +472,7 @@ export function build(): Sample {
     id: ID,
     order: 1,
     key: "clean-architecture",
+    art: "onion",
     title: "Clean Architecture with ASP.NET",
     emoji: "🏛️",
     cover: "Cobalt",
