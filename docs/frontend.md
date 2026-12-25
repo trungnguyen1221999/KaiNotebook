@@ -145,7 +145,15 @@ Element types and their data live in `lib/notebooks/elements.ts` (a zod schema p
 
 ## Environment
 
-One variable is needed: `NEXT_PUBLIC_API_URL`, the backend's public address (the browser and the server both use it). `npm run dev` also sets `NODE_EXTRA_CA_CERTS` for the local certificate. Nothing secret lives in the frontend.
+One variable is needed: `NEXT_PUBLIC_API_URL`, the backend's public address (the browser uses it, and the server too unless `BACKEND_URL` is set). It is compiled into the browser bundle, so a change needs a new build. Nothing secret lives in the frontend.
+
+| Where it runs | Where the value comes from |
+| --- | --- |
+| Local (`npm run dev`) | `frontend/.env` (copy `.env.example`): `https://localhost:7238`, your own backend. `npm run dev` also sets `NODE_EXTRA_CA_CERTS` for the local certificate |
+| Netlify | `frontend/netlify.toml`: the Railway address. A variable set in Netlify's own settings wins over the file |
+| Docker | The `NEXT_PUBLIC_API_URL` build argument (`docker-compose.yml` uses `API_PUBLIC_URL`), plus `BACKEND_URL` for the server |
+
+`.env` is not in git, so it never reaches a build; a local frontend pointed at the deployed API would be refused by CORS (the API only allows `Frontend:Origin`), so run the backend locally when you run the frontend locally.
 
 ## Working on it
 

@@ -1,8 +1,15 @@
 [build]
   command = "npm run build"
+  # Where Next.js writes its output. The Netlify plugin below turns it into the site and its server functions.
+  publish = ".next"
 
 [build.environment]
   # Next.js 16 needs Node 20.9 or newer.
   NODE_VERSION = "22"
   # The API's public address. It is compiled into the browser bundle, so changing it needs a new deploy.
   NEXT_PUBLIC_API_URL = "https://kainotebook-production.up.railway.app"
+
+# Named here because Netlify did not pick it up by itself for this project: without it the repository's source folder was
+# published as a static site (no server functions) and every address answered 404.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
